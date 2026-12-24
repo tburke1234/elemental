@@ -1,0 +1,69 @@
+// Puts the golem into the fight: turns the state of a fighter in sim.js into a pose, and blends between poses.
+import * as THREE from 'three';
+import { Golem } from './golem.js';
+import { blank, evalPose, blendPose, ANIM } from './poses.js';
+import { ABILITIES, ELEMENTS, RULES, ULTS } from './data.js';
+
+// The eight blows of the combo: animation and the frame it connects on.
+const BLOWS = [['jab', 6], ['kick', 9], ['cross', 7], ['elbow', 11], ['round', 15], ['hammer', 13], ['boot', 11], ['upper', 9]];
+const last = a => ANIM[a][ANIM[a].length - 1][0], HALF = Math.PI / 2;
+
+/** Which animation a state shows, how far into it, and how fast to blend into it (steps). */
+function show(f, o) {
+  switch (f.state) {
+    case 'attack': {
+      const m = f.move; if (m.kind === 'fly') return ['fly', f.t, 4];
+      const [a, hit] = m.step < 0 ? ['boot', 11] : BLOWS[m.step], end = m.active + m.recovery;
+      return [a, f.t < m.startup ? f.t / m.startup * hit : hit + (f.t - m.startup) / end * (last(a) - hit), 4];
+    }
+    case 'ability': return [f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.ab === 'grab' && f.caught ? 'slam' : f.ab, f.t, 4];
+    case 'guard': return o.blocked < 14 ? ['blockHit', o.blocked, 3] : ['block', f.t, 4];
+    case 'hit': if (f.tow) return ['tow', f.t, 4]; return f.stun > 40 ? ['stagger', f.t, 3] : [f.took === 'kick' ? 'hitM' : 'hitH', f.t / f.stun * 26, 3];
+    case 'kneel': return ['kneel', f.t, 3];
+    case 'held': return ['held', f.t, 4];
+    case 'launch': return [f.spin ? 'spin' : 'air', f.t, 4];
+    case 'ko': return f.y > 0 || f.t < 4 ? [f.spin ? 'spin' : 'air', f.t, 4] : ['down', f.t, 3];
+    case 'down': return ['down', f.t, 5];
+    case 'getup': return ['getup', f.t, 5];
+    case 'dash': return [f.dashDir * f.face > 0 ? 'dash' : 'bdash', Math.min(8, f.t), 2];
+    case 'ult': return [{ whirlpool: 'whirl', phoenix: 'phoenix', skybreaker: 'sky' }[f.r.ult] || 'ult', f.t, 3];
+    case 'bubble': return ['float', f.t, 6];
+    case 'win': return ['win', f.t, 10];
+  }
+  if (f.y !== 0 || Math.abs(f.x) > RULES.edge + .1) return ['jump', f.t, 5];
+  if (Math.abs(f.vx) > .004) return [f.vx * f.face > 0 ? 'walkF' : 'walkB', f.t, 7];
+  return ['idle', o.time * 60, 9];
+}
+const S = { walk: 0, vy: 0, flip: 0 }, FLYING = new Set(['launch', 'ko']);   // thrown by a mountain: drawn in front of it
+
+export class Fighter extends Golem {
+  constructor(look) {
+    super(look.stone, ELEMENTS[look.id || 'earth'].colors); this.look = look; this.key = JSON.stringify(look); this.time = Math.random() * 9; this.blocked = 99; this.flash = 0; this.z = 0;
+    this.pose = blank(); this.want = blank(); this.from = blank(); this.anim = ''; this.fade = 0; this.fadeT = 1; this.sg = 0; this.turn = 1;
+    this.joints = Object.values(this.J); this.old = this.joints.map(j => [j.position.clone(), j.quaternion.clone()]);
+  }
+  /** f: a fighter from sim.js. sub: how far we are between two steps, 0 to 1. */
+  show(f, dt, x = f.x, y = f.y, sub = 1) {
+    this.time += dt; this.blocked += dt * 60;
+    const t = f.t; f.t = Math.max(0, t - 1 + sub); const [name, at, blend] = show(f, this); f.t = t;
+    const key = name + (f.state === 'attack' ? f.move.step : '') + (f.state === 'hit' ? f.hitN : '') + (f.state === 'launch' ? f.hitN : '');
+    if (key !== this.anim) { if (this.anim) { Object.assign(this.from, this.pose); this.fadeT = blend / 60; this.fade = 0; } this.anim = key; }
+    S.walk = f.walk; S.vy = f.vy * 60; evalPose(this.want, name, at, S);
+    this.fade += dt; const u = Math.min(1, this.fade / this.fadeT); if (u < 1) blendPose(this.pose, this.from, this.want, u * u * (3 - 2 * u)); else Object.assign(this.pose, this.want);
+    // he turns through facing the camera
+    const goal = f.face > 0 ? -HALF : -3 * HALF; this.yaw ??= goal; this.yaw += (goal - this.yaw) * (1 - Math.exp(-20 * dt)); if (Math.abs(goal - this.yaw) < .002) this.yaw = goal;
+    const sg = this.yaw > -2 * HALF ? 1 : -1; if (sg !== this.sg) { if (this.sg) { this.joints.forEach((j, i) => { this.old[i][0].copy(j.position); this.old[i][1].copy(j.quaternion); }); this.turn = 0; } this.sg = sg; }
+    const shiver = f.state === 'hit' && this.rattle > .5 ? (Math.random() - .5) * .03 : 0;
+    this.z += ((f.spin && FLYING.has(f.state) ? 1.7 : 0) - this.z) * (1 - Math.exp(-12 * dt)); this.root.visible = !f.gone; this.root.position.set(x + shiver, y, this.z); this.root.rotation.y = this.yaw + (this.spinY || 0); this.apply(this.pose, sg);
+    if (this.turn < 1) { this.turn = Math.min(1, this.turn + dt * 9); const k = this.turn * this.turn * (3 - 2 * this.turn); this.joints.forEach((j, i) => { j.position.lerpVectors(this.old[i][0], j.position, k); j.quaternion.copy(q.copy(this.old[i][1]).slerp(j.quaternion, k)); }); }
+    this.flash = Math.max(0, this.flash - dt * 9); this.own.uFlash.value = this.flash * .16 + (f.back > 0 ? .14 + .12 * Math.sin(this.time * 24) : 0);
+    const hurt = Math.max(0, 1 - (f.max ? f.hp / f.max : 1)); this.own.uDamage.value = hurt < .35 ? 0 : (hurt - .35) / .65;                        // cracks open as he loses health
+    const call = f.state === 'ult' ? (f.t < ULTS[f.r.ult].land + 8 ? 2.4 : 0) : f.state === 'ability' ? Math.min(1, f.t / (ABILITIES[f.ab].at || 12)) : f.r && f.ult >= ULTS[f.r.ult].need ? .5 + .35 * Math.sin(this.time * 6) : 0; this.charge = (this.charge || 0) + (call - (this.charge || 0)) * Math.min(1, dt * 10); this.own.uCharge.value = this.charge * .35; this.setGlow(1 + this.charge * .22);
+    this.update(dt);
+  }
+  /** World position of a fist or foot. side: 'N' is the one nearer the camera. */
+  tip(out, part = 'fist', side = 'N') { return this.world(part + ((side === 'N') === (this.sg > 0) ? 'R' : 'L'), out); }
+}
+const q = new THREE.Quaternion();
+/** What a menu or an empty stage shows: a fighter standing still. */
+export const standing = (x, face) => ({ x, y: 0, face, state: 'idle', t: 0, vx: 0, vy: 0, walk: 0, hitN: 0, hp: 1, max: 1 });
