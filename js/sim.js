@@ -26,7 +26,7 @@ export const aloft = (w, f) => f.y !== 0 || !over(w, f.x);
 export const footing = (w, x, inn = .5) => clamp(x, inn - EDGE, EDGE - inn);
 export const gap = (a, b) => Math.abs(a.x - b.x);
 export const other = (w, f) => w.f[1 - f.i];
-const set = (f, s) => { f.state = s; f.t = 0; f.tow = f.gone = false; };
+const set = (f, s) => { f.state = s; f.t = 0; f.tow = f.gone = f.fly = false; };
 const emit = (w, type, o) => w.events.push({ type, ...o });
 /** Can this fighter be hit or grabbed right now? */
 /** Sets him on fire. Water puts it out. */
@@ -50,7 +50,7 @@ function startMove(w, f, kind, step) {
 }
 export function tryAbility(w, f, n) {
   const id = f.r.abilities[n], a = ABILITIES[id], air = aloft(w, f);
-  if (!id || f.cds[n] > 0 || air && !a.air) return false;
+  if (!id || f.cds[n] > 0 || air && !a.air || id === 'phoenix' && !over(w, f.x, 0)) return false;
   const foe = other(w, f); f.face = foe.x >= f.x ? 1 : -1;
   f.ab = id; f.air = air; f.caught = false; f.buf = {}; f.link = -1; f.cds[n] = a.cd;
   set(f, 'ability'); emit(w, 'ability', { i: f.i, id, air });
@@ -197,11 +197,11 @@ function runAbility(w, f, inp) {
   else if (id === 'fireball') {
     const A = f.air ? a.air : a, shot = f.air ? A.at.indexOf(t) : t === a.at ? 0 : -1; total = A.total;
     if (shot >= 0) { f.face = foe.x >= f.x ? 1 : -1; const b = { by: f.i, x: f.x + f.face * .85, y: f.y + 1.22, vx: f.face * A.v, vy: 0, t: 0, r: A.r, air: f.air, n: shot }; if (f.air) { const dx = foe.x - b.x, dy = foe.y + 1 - b.y, l = Math.max(.6, Math.hypot(dx, dy)); if (dx * f.face > .2) { b.vx = dx / l * A.v; b.vy = dy / l * A.v; } } w.balls.push(b); emit(w, 'shoot', { i: f.i, x: b.x, y: b.y, small: f.air }); }
-  } else if (id === 'flames') runFlames(w, f, foe, a);
+  } else if (id === 'flames') runFlames(w, f, foe, a, inp);
   else if (id === 'power') {
     if (t === 2) emit(w, 'gather', { i: f.i, x: f.x });
     if (t === a.at) { f.power = a.time; emit(w, 'power', { i: f.i, x: f.x, y: f.y }); if (gap(f, foe) < a.r && Math.abs(foe.y - f.y) < 1.2) strike(w, f, foe, { dmg: a.dmg / a.more, kind: 'ability', ability: 'power', step: -1, knock: 1, up: .1, away: foe.x >= f.x ? 1 : -1, burn: a.burn }); }
-  } else if (id === 'sun') runSun(w, f, foe, a);
+  } else if (id === 'phoenix') { runPhoenix(w, f, foe, a); if (f.caught) total = a.slamTotal; }
   else if (id === 'blade') {
     const A = f.air ? a.air : a, shot = f.air ? A.at.indexOf(t) : t === a.at ? 0 : -1; total = A.total;
     if (shot >= 0) { f.face = foe.x >= f.x ? 1 : -1; const b = { by: f.i, x: f.x + f.face * .8, y: f.y + 1.18, vx: f.face * A.v, vy: 0, t: 0, r: a.r, air: f.air, n: shot }; if (f.air) { const dx = foe.x - b.x, dy = foe.y + 1 - b.y, l = Math.max(.6, Math.hypot(dx, dy)); if (dx * f.face > .2) { b.vx = dx / l * A.v; b.vy = dy / l * A.v; } } w.blades.push(b); emit(w, 'slash', { i: f.i, x: b.x, y: b.y, small: f.air }); }
@@ -267,22 +267,45 @@ function float(w, f) {
   if (f.t >= B.trap) { const by = other(w, f); emit(w, 'pop', { i: f.i, x: f.x, y: f.y + 1 }); if (!hurt(w, f, by, B.pop, { away: by.x < f.x ? 1 : -1 })) launch(f, by.x < f.x ? 1 : -1, .5, .07); }
 }
 // ---------- Fire ----------
-function runFlames(w, f, foe, a) {
-  const t = f.t; if (t === a.at) { w.jets.push({ by: f.i, t: 0, len: 0, n: 0, hit: false }); emit(w, 'roar', { i: f.i }); }
-  const j = w.jets.find(j => j.by === f.i); if (!j) return; if (t >= a.end) { w.jets = w.jets.filter(q => q !== j); return; }
-  j.t++; j.len = Math.min(a.reach, j.len + .5); const q = (foe.x - f.x) * f.face; j.hit = q > -.2 && q < j.len + .2 && Math.abs(foe.y - f.y) < 1.1;
+/** The flamethrower goes on while the button is held. */
+function runFlames(w, f, foe, a, inp) {
+  if (f.t === a.at) { w.jets.push({ by: f.i, t: 0, len: 0, n: 0, hit: false }); emit(w, 'roar', { i: f.i }); }
+  const j = w.jets.find(j => j.by === f.i), n = f.r.abilities.indexOf('flames'); if (!j) return;
+  j.t++; j.len = Math.min(a.reach, j.len + .42); const q = (foe.x - f.x) * f.face; j.hit = q > -.2 && q < j.len + .2 && Math.abs(foe.y - f.y) < 1.1;
   w.bubbles = w.bubbles.filter(b => b.by === f.i || (b.x - f.x) * f.face < 0 || (b.x - f.x) * f.face > j.len || (emit(w, 'steam', { x: b.x, y: b.y }), false));
-  if (j.hit && j.t % a.every === 6) { const end = t + a.every >= a.end; j.n++; strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'flames', step: -1, stun: end ? 26 : a.stun, push: end ? a.blow : a.push, chip: a.chip, guard: a.guard, keep: true, free: !end, small: true, burn: a.burn }); }
+  const end = j.t > a.max || j.t > a.min && !inp['a' + (n + 1)];
+  if (j.hit && (end || j.t % a.every === 6)) { j.n++; strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'flames', step: -1, stun: end ? 26 : a.stun, push: end ? a.blow : a.push, chip: a.chip, guard: a.guard, keep: true, free: !end, small: true, burn: a.burn }); }
+  if (end) { w.jets = w.jets.filter(q => q !== j); f.cds[n] = a.cd; f.t = a.total - a.tail; emit(w, 'gutter', { i: f.i }); }
 }
-/** He floats up while the sun grows over his head, then throws it at the spot where they stand. */
-function runSun(w, f, foe, a) {
-  const t = f.t; if (t === 3 && f.y === 0 && over(w, f.x)) f.y = .001; if (t < a.at) f.face = foe.x >= f.x ? 1 : -1; f.vx *= .8;
-  if (t === a.grow) { w.suns.push({ by: f.i, x: f.x, y: f.y + 2.4, R: .1, t: 0, go: false, to: 0, vx: 0, vy: 0 }); emit(w, 'sunrise', { i: f.i }); }
-  const s = w.suns.find(s => s.by === f.i && !s.go); if (!s) return;
-  if (t === a.at) { s.go = true; s.t = 0; s.to = clamp(foe.x + foe.vx * 20, 1 - EDGE, EDGE - 1); const dx = s.to - s.x, dy = a.R * .45 - s.y, l = Math.hypot(dx, dy); s.vx = dx / l * a.v; s.vy = dy / l * a.v; s.len = l / a.v; emit(w, 'hurl', { i: f.i, x: s.x, y: s.y, to: s.to }); }
+/** Burning wings: a swoop, and whoever he catches goes up into the sky with him and comes down hard. */
+function runPhoenix(w, f, foe, a) {
+  const t = f.t, s = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+  if (f.caught) {
+    f.vx = 0; f.fly = true; const [x0, y0, x1] = f.path;
+    if (t === a.rise) emit(w, 'takeoff', { i: f.i, x: f.x, y: f.y });
+    if (t === a.dive) emit(w, 'swoop', { i: f.i, x: f.x, y: f.y, down: true });
+    if (t < a.land) {                              // up in one long curve, over the top, and straight down with them underneath
+      const up = s((t - a.rise) / (a.top - a.rise)), hang = clamp((t - a.top) / (a.dive - a.top), 0, 1), dn = clamp((t - a.dive + 1) / (a.land - a.dive), 0, 1) ** 1.8, under = s((t - a.top + 6) / (a.dive - a.top + 4)), top = a.high + .22 * Math.sin(hang * Math.PI);
+      f.x = clamp(x0 + (x1 - x0) * up - f.face * .75 * Math.sin(up * Math.PI), .4 - EDGE, EDGE - .4); f.y = y0 + (top - y0) * up; if (t >= a.dive) f.y = a.high + (1 - a.high) * dn;
+      const q = Math.min(1, .2 + t * .1); foe.x += (clamp(f.x + f.face * (.82 - .52 * under), .1 - EDGE, EDGE - .1) - foe.x) * q; foe.y += (Math.max(.03, f.y - .08 - .90 * under) - foe.y) * q; foe.vx = foe.vy = 0; foe.t = t;
+    }
+    if (t === a.land) { if (foe.state === 'held') { foe.state = 'hit'; foe.y = .04; strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'phoenix', step: -1, knock: .9, up: .12, spin: true, grab: true, burn: a.burn }); } emit(w, 'smash', { x: foe.x, i: f.i }); w.stop = Math.max(w.stop, 12); }
+    if (t >= a.land) { const k = clamp((t - a.land) / 24, 0, 1); f.y = k < 1 ? (1 - s(k)) + .55 * Math.sin(k * Math.PI) : 0; if (k >= 1) f.fly = false; }
+    return;
+  }
+  if (t === 1) { f.air = false; f.fly = true; f.vy = 0; f.path = [f.x, f.y]; emit(w, 'wings', { i: f.i, x: f.x, y: f.y }); }
+  if (t < a.go) { f.face = foe.x >= f.x ? 1 : -1; f.vx *= .8; f.y = f.path[1] + .42 * s(t / a.go); }
+  if (t === a.go) { f.path[1] = clamp(foe.y * .8, 0, 2.6) + .15; emit(w, 'swoop', { i: f.i, x: f.x, y: f.y }); }
+  if (t >= a.go && t < a.end) {
+    const k = (t - a.go) / (a.end - a.go); f.vx = f.face * Math.min(a.v * (1 - .65 * k * k), Math.max(.03, gap(f, foe) - BODY)); f.y += (f.path[1] - f.y) * .2;
+    if ((foe.x - f.x) * f.face > -.3 && gap(f, foe) <= a.reach && Math.abs(foe.y - f.y) < .74 && open(foe) && !armored(foe)) {
+      const mid = clamp(f.x + f.face * 1.1, 1.7 - EDGE, EDGE - 1.7); f.vx = 0; f.caught = true; f.t = 0; f.inv = a.land + 6; f.path = [f.x, f.y, mid]; set(foe, 'held'); Object.assign(foe, { vx: 0, vy: 0, face: -f.face, link: -1, move: null, ab: null, inv: 0 }); emit(w, 'caught', { x: foe.x, y: foe.y + 1.2, i: f.i }); w.stop = 5; return;
+    }
+  }
+  if (t === a.end) f.fly = false;
 }
 function runFire(w) {
-  const F = ABILITIES.fireball, A = ABILITIES.sun, poof = b => { emit(w, 'poof', { x: b.x, y: b.y, small: b.air }); return false; }, wet = b => { emit(w, 'steam', { x: b.x, y: b.y }); return false; };
+  const F = ABILITIES.fireball, A = ULTS.sun, poof = b => { emit(w, 'poof', { x: b.x, y: b.y, small: b.air }); return false; }, wet = b => { emit(w, 'steam', { x: b.x, y: b.y }); return false; };
   w.jets = w.jets.filter(j => w.f[j.by].state === 'ability' && w.f[j.by].ab === 'flames');
   w.balls = w.balls.filter(b => {
     const by = w.f[b.by], foe = other(w, by), S = b.air ? F.air : F; b.t++; b.x += b.vx; b.y += b.vy;
@@ -296,10 +319,15 @@ function runFire(w) {
   });
   w.suns = w.suns.filter(s => {
     const by = w.f[s.by], foe = other(w, by); s.t++;
-    if (!s.go) { if (by.state !== 'ability' || by.ab !== 'sun') { emit(w, 'poof', { x: s.x, y: s.y, big: true }); return false; } const g = Math.min(1, s.t / (A.at - A.grow - 8)); s.R = .12 + (A.R - .12) * g * g * (3 - 2 * g); s.x = by.x; s.y = by.y + 2.05 + s.R; return true; }
-    s.x += s.vx; s.y += s.vy; if (Math.hypot(foe.x - s.x, foe.y + 1 - s.y) < s.R + .2 && foe.inv <= 0) ignite(w, foe, 90);
-    if (s.y > s.R * .46) return true;
-    emit(w, 'sunfall', { x: s.x, i: s.by }); const d = Math.abs(foe.x - s.x); if (d < A.r && foe.y < 3.4 && foe.y > -1) strike(w, by, foe, { dmg: Math.round(A.dmg * (d < A.near ? 1 : A.far)), kind: 'ability', ability: 'sun', step: -1, knock: .7, up: .19, hard: true, spin: true, breaks: true, burn: A.burn, away: d > .1 ? Math.sign(foe.x - s.x) : by.face });
+    if (!s.go) { if (by.state !== 'ult') { emit(w, 'poof', { x: s.x, y: s.y, big: true }); return false; } const g = Math.min(1, s.t / (A.at - A.grow - 14)); s.R = .12 + (A.R - .12) * g * g * (3 - 2 * g); s.x = by.x; s.y = by.y + 2.05 + s.R; return true; }
+    if (!s.down) {
+      s.x += s.vx; s.y += s.vy; if (Math.hypot(foe.x - s.x, foe.y + 1 - s.y) < s.R + .2 && foe.inv <= 0) ignite(w, foe, 90); if (s.y > s.R * .5) return true;
+      s.down = 1; emit(w, 'sunfall', { x: s.x, i: s.by }); w.stop = Math.max(w.stop, 8); const d = foe.x - s.x;       // get out of the circle, or block and take half
+      if (Math.abs(d) < A.r && foe.y < 4 && foe.y > -1) s.hit = strike(w, by, foe, { dmg: A.dmg, kind: 'ability', ability: 'sun', ult: true, step: -1, knock: .22, up: .17, spin: true, breaks: true, chip: A.blocked, guard: 999, burn: A.burn, away: Math.abs(d) > .1 ? Math.sign(d) : by.face });
+      return true;
+    }
+    s.down++; s.R += .012; s.y += (s.R * .42 - s.y) * .06; if (s.down < A.burst) return true;
+    emit(w, 'sunburst', { x: s.x, y: s.y, i: s.by }); if (s.hit === 'hit' && foe.state === 'launch') strike(w, by, foe, { dmg: A.spikeDmg, kind: 'ability', ability: 'sun', ult: true, step: -1, knock: 1, up: .15, spin: true, grab: true, burn: A.burn, away: Math.abs(foe.x - s.x) > .1 ? Math.sign(foe.x - s.x) : by.face });
     w.fires.push({ by: s.by, x: s.x, r: A.fire, t: 0 }); return false;
   });
   w.fires = w.fires.filter(q => {
@@ -381,21 +409,15 @@ function runSky(w, f) {
   if (t === (f.swept === 'done' ? u.land + 14 : got ? -1 : u.pass + 8)) f.inv = 0;
   if (t >= u.total || !got && f.swept !== 'done' && t >= u.miss) { f.path = null; f.inv = Math.min(f.inv, 6); set(f, 'idle'); }
 }
-// ---------- Phoenix ----------
-/** Up on wings of fire, then one long swoop from his side of the stage to the other. */
-function runPhoenix(w, f) {
-  const u = ULTS.phoenix, t = f.t, foe = other(w, f), s = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }; f.vx = f.vy = 0;
-  if (t === u.rise) emit(w, 'wings', { i: f.i, x: f.x, y: f.y });
-  if (t >= u.rise && t < u.dive) { const k = s((t - u.rise) / (u.top - u.rise)), back = clamp(foe.x - f.face * 4.2, .5 - EDGE, EDGE - .5), near = foe.x - f.face * 6, to = (back - f.from[0]) * f.face < 0 ? back : (near - f.from[0]) * f.face > 0 ? near : f.from[0]; f.y = f.from[1] + (u.high - f.from[1]) * k + .08 * Math.sin((t - u.top) * .25) * k; f.x = f.from[0] + (to - f.from[0]) * k; }
-  if (t === u.dive) { const b = clamp(foe.x + f.face * 2.8, .9 - EDGE, EDGE - .9); f.path = [f.x, b, f.y, clamp((foe.x - f.x) / (b - f.x || 1), .4, .88)]; f.swept = false; emit(w, 'swoop', { i: f.i, x: f.x, y: f.y }); }
-  if (t >= u.dive && t < u.end) {
-    const k = (t - u.dive + 1) / (u.end - u.dive), [a, b, y0, c] = f.path, e = .35 * k + .65 * s(k), dip = Math.sin((e < c ? e / c * .5 : .5 + (e - c) / (1 - c) * .5) * Math.PI) ** .75; f.x = a + (b - a) * e; f.y = (e < c ? y0 : 3.5) + (u.low - (e < c ? y0 : 3.5)) * dip;
-    if (!f.swept && k < .96 && Math.abs(foe.x - f.x) < 1.05 && foe.y < f.y + u.span && foe.y > f.y - 1.6 && foe.state !== 'ko') { const res = strike(w, f, foe, { dmg: u.dmg, kind: 'ability', ability: 'phoenix', ult: true, step: -1, knock: .05, up: .1, spin: true, breaks: true, chip: u.blocked, guard: 999, burn: u.burn, away: f.face }); if (res !== 'miss') f.swept = res; }
-  }
-  if (f.swept === 'hit' && foe.state === 'launch' && t < u.end) { foe.x = clamp(foe.x + (f.x + f.face * .75 - foe.x) * .5, -EDGE + .2, EDGE - .2); foe.y += (Math.max(.1, f.y - .1) - foe.y) * .5; foe.vx = foe.vy = 0; }
-  if (t === u.end) { emit(w, 'nova', { i: f.i, x: f.x, y: f.y + 1 }); if (f.swept === 'hit' && foe.state === 'launch') strike(w, f, foe, { dmg: u.spikeDmg, kind: 'ability', ability: 'phoenix', ult: true, step: -1, knock: 1, up: -.04, spin: true, grab: true, burn: u.burn, away: f.face }); }
-  if (t > u.end) f.y = Math.max(0, f.y - Math.min(.16, .008 * (t - u.end))); if (t === u.end + 14) f.inv = 0;
-  if (t >= u.total) { f.path = null; set(f, 'idle'); }
+// ---------- the Sun ----------
+/** He floats up while the sun grows over his head, then throws it at the spot where they stand. */
+function runSun(w, f) {
+  const u = ULTS.sun, t = f.t, foe = other(w, f), k = clamp((t - 4) / 40, 0, 1); f.vx = f.vy = 0; if (t < u.at) f.face = foe.x >= f.x ? 1 : -1;
+  if (t <= u.at + 8) f.y = f.from[1] + (Math.max(u.high, f.from[1]) - f.from[1]) * k * k * (3 - 2 * k) + .06 * Math.sin(t * .09) * k; else f.y = Math.max(0, f.y - Math.min(.16, .007 * (t - u.at - 8)));
+  if (t === u.grow) { w.suns.push({ by: f.i, x: f.x, y: f.y + 2.2, R: .1, t: 0, go: false, down: 0, hit: '', to: 0, vx: 0, vy: 0 }); emit(w, 'sunrise', { i: f.i }); }
+  const s = w.suns.find(s => s.by === f.i && !s.go);
+  if (s && t === u.at) { s.go = true; s.t = 0; s.to = clamp(foe.x + foe.vx * 18, 1 - EDGE, EDGE - 1); const dx = s.to - s.x, dy = u.R * .5 - s.y, l = Math.hypot(dx, dy); s.len = Math.max(66, l / u.v); s.vx = dx / s.len; s.vy = dy / s.len; emit(w, 'hurl', { i: f.i, x: s.x, y: s.y, to: s.to }); }
+  if (t === u.at + 20) f.inv = 0; if (t >= u.total) set(f, 'idle');
 }
 // ---------- Whirlpool ----------
 function runWhirl(w, f) {
@@ -456,7 +478,7 @@ function runHills(w) {
 
 // ---------- Earthquake ----------
 function runUlt(w, f) {
-  if (f.r.ult === 'whirlpool') return runWhirl(w, f); if (f.r.ult === 'phoenix') return runPhoenix(w, f); if (f.r.ult === 'skybreaker') return runSky(w, f); const u = ULTS[f.r.ult], t = f.t, foe = other(w, f), ease = k => 1 - (1 - k) ** 3; f.vx = f.vy = 0;
+  if (f.r.ult === 'whirlpool') return runWhirl(w, f); if (f.r.ult === 'sun') return runSun(w, f); if (f.r.ult === 'skybreaker') return runSky(w, f); const u = ULTS[f.r.ult], t = f.t, foe = other(w, f), ease = k => 1 - (1 - k) ** 3; f.vx = f.vy = 0;
   if (t === u.leap) emit(w, 'leap', { i: f.i, x: f.x });
   if (t >= u.leap && t < u.drop) {                // up, drifting to a spot in front of them, with room for the whole crater
     const k = ease(clamp((t - u.leap) / (u.top - u.leap), 0, 1)), to = footing(w, f.from[0] + clamp(foe.x - f.face * 1.3 - f.from[0], -u.drift, u.drift), u.r);
@@ -492,10 +514,10 @@ function touch(w, f) {                             // back on his feet
 function travel(w, f, inp) {
   const px = f.x, py = f.y, was = aloft(w, f); f.x += f.vx;
   if (f.state === 'held' || f.state === 'ult' || f.state === 'bubble') return;
+  if (f.fly) { f.x = clamp(f.x, .4 - EDGE, EDGE - .4); f.vy = 0; return; }       // on wings
   if (!was && !over(w, f.x) && HOLDS.has(f.state)) { f.x = over(w, px) ? px : footing(w, px, 0); f.vx = 0; }
   if (!was && over(w, f.x)) { f.jumps = 1; f.airDash = f.climb = false; return; }
   if (f.state === 'dash') f.vy = 0;
-  else if (f.state === 'ability' && f.ab === 'sun' && f.t < ABILITIES.sun.at + 8) { const H = ABILITIES.sun.high + .07 * Math.sin(f.t * .09); f.vy += (clamp((H - f.y) * .07, -.04, .055) - f.vy) * .14; if (f.y + f.vy < .02 && over(w, f.x)) f.vy = Math.max(f.vy, .012); }
   else if (f.state === 'ability' && f.air && f.t < ABILITIES[f.ab].air.float) f.vy += (.004 - f.vy) * .2; else f.vy = Math.max(-.32, f.vy - G);       // he hangs in the air while he lifts the rock
   f.y += f.vy;
   if (f.y <= 0 && py >= 0 && over(w, f.x)) { touch(w, f); if (f.state === 'ability' && f.air) { set(f, 'idle'); f.ab = null; } if (f.state === 'idle') emit(w, 'touch', { x: f.x }); return; }

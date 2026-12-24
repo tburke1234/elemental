@@ -105,7 +105,12 @@ const SUN_T = K({ rp: .30, hp: .45, sp: .32, cp: .14, nx: 1.06, ny: 1.16, nz: .3
 const WING_1 = K({ hy: .96, hp: -.06, sp: -.12, cp: -.12, ht: .95, st: .16, ct: .16, nx: -.86, ny: 1.98, nz: .48, np: .3, fx: .92, fy: 2.00, fz: .10, fp: .3, nfx: -.16, nfy: .10, nft: -.9, ffx: .06, ffy: .24, fft: -.8, dp: -.10, look: .7 });     // arms spread into wings
 const WING_2 = K({ nx: -.98, ny: 1.50, nz: .52, fx: 1.04, fy: 1.52, fz: .14, hp: .02 }, WING_1);
 const WING_D = K({ rp: 1.08, hy: .95, hp: .02, sp: -.12, cp: -.12, ht: .20, st: 0, ct: 0, dp: -.55, look: 0, nx: -.34, ny: 1.30, nz: .92, fx: -.34, fy: 1.34, fz: -.90, nfx: -.12, nfy: .06, nft: -1.2, ffx: -.02, ffy: .16, fft: -1.1 }, WING_1);      // flat out, head first
-const WING_E = K({ rp: -.14, sp: -.30, cp: -.26, nx: -.92, ny: 2.14, fx: .74, fy: 2.18, dp: -.25 }, WING_1);
+const WING_W = K({ rp: -.22, sp: -.26, cp: -.22, nx: -.90, ny: 2.02, fx: .60, fy: 2.10 }, WING_1);                          // both wings drawn back
+const CLAW = K({ rp: 1.02, hp: .02, ht: 0, st: 0, ct: 0, dp: -.55, look: 0, nx: .52, ny: 2.12, nz: .42, fx: .52, fy: 2.12, fz: -.42, nfx: -.16, nfy: .06, nft: -1.2, ffx: -.04, ffy: .16, fft: -1.1 }, WING_1);      // flat out, hands first
+const HUG = K({ rp: -.04, hy: .95, hp: .10, sp: .04, cp: 0, ht: .05, st: 0, ct: 0, dp: -.05, look: .1, nx: .84, ny: 1.42, nz: .40, np: 0, fx: .84, fy: 1.36, fz: -.40, fp: 0, nfx: -.30, nfy: .06, nft: -.8, ffx: -.06, ffy: .22, fft: -.7 }, WING_1);   // he has them
+const HUG_B = K({ rp: -.12, sp: -.06, ny: 1.52, fy: 1.46, nfx: -.40, nfy: .14 }, HUG);
+const HURL_W = K({ rp: .42, hp: .40, sp: .22, cp: .10, dp: .10, nx: .74, ny: .66, nz: .34, fx: .74, fy: .66, fz: -.34, nfx: -.40, nfy: .52, nft: -.8, ffx: -.22, ffy: .70, fft: -.7 }, HUG);    // over the top, with them underneath
+const HURL_D = K({ rp: .66, hp: .52, sp: .30, nx: .66, ny: .44, fx: .66, fy: .44, nfx: -.44, nfy: .74, ffx: -.28, ffy: .92 }, HURL_W);
 // ---- the ultimate: a leap with both fists overhead, then down on both fists
 const ULT_C = K({ hx: .02, hy: .40, hp: .72, sp: .34, cp: .14, ht: .05, nx: -.10, ny: .56, nz: .74, np: .3, fx: -.10, fy: .56, fz: -.74, fp: .3, nfx: -.24, nfz: .32, ffx: .30, ffz: .30, dp: -.35 });       // gather
 const ULT_UP = K({ hy: .97, hp: -.06, sp: -.10, cp: -.08, ht: .05, nx: .22, ny: 2.36, nz: .30, fx: .22, fy: 2.36, fz: -.30, nfx: -.22, nfy: .05, nft: -.9, ffx: .06, ffy: .24, fft: -.8, dp: .25 });       // both fists lead him up
@@ -157,10 +162,11 @@ export const ANIM = {
   sky: [[0, STANCE], [14, ULT_C, "o"], [26, SKY_G, "x"], [32, SKY_G, "l"], [43, SKY_E, "o"], [58, SKY_E, "l"], [80, STANCE, "x"], [88, SKY_UP, "o"], [102, SKY_UP, "l"], [107, SKY_DN, "i"], [112, ULT_HIT, "i"], [126, ULT_HIT, "l"], [146, STANCE, "x"]],
   fireball: [[0, STANCE], [7, CAST_W, "o"], [11, CAST_H, "o"], [18, CAST_H, "l"], [30, STANCE, "x"]],
   fireballAir: [[0, JUMP_TUCK], [4, ACAST, "o"], [8, ACAST_N, "o"], [12, ACAST, "x"], [17, ACAST_F, "o"], [21, ACAST, "x"], [27, ACAST_B, "o"], [34, ACAST_B, "l"], [44, JUMP_DN, "x"]],
-  flames: [[0, STANCE], [8, BLOW_W, "o"], [13, SPRAY, "o"], [52, SPRAY, "l"], [72, STANCE, "x"]],
+  flames: [[0, STANCE], [8, BLOW_W, "o"], [13, SPRAY, "o"], [133, SPRAY, "l"], [147, STANCE, "x"]],
   power: [[0, STANCE], [9, FUME_1, "o"], [22, FUME_2, "x"], [27, FUME_3, "o"], [38, FUME_3, "l"], [49, STANCE, "x"]],
-  sun: [[0, STANCE], [8, CROUCH, "o"], [26, SUN_1, "o"], [70, SUN_2, "x"], [115, SUN_1, "x"], [155, SUN_2, "x"], [168, SUN_W, "x"], [176, SUN_T, "i"], [188, SUN_T, "l"], [206, JUMP_DN, "x"]],
-  phoenix: [[0, STANCE], [12, ULT_C, "o"], [16, ULT_C, "l"], [24, WING_1, "o"], [36, WING_2, "x"], [46, WING_1, "x"], [56, WING_E, "x"], [64, WING_D, "o"], [88, WING_D, "l"], [100, WING_E, "x"], [112, JUMP_DN, "x"], [122, CROUCH, "x"], [134, STANCE, "x"]],
+  sun: [[0, STANCE], [8, CROUCH, "o"], [22, SUN_1, "o"], [50, SUN_2, "x"], [76, SUN_1, "x"], [92, SUN_2, "x"], [98, SUN_W, "x"], [104, SUN_T, "i"], [116, SUN_T, "l"], [130, JUMP_DN, "x"], [148, STANCE, "x"]],
+  phoenix: [[0, STANCE], [6, ULT_C, "o"], [13, WING_1, "o"], [17, WING_W, "x"], [23, CLAW, "o"], [38, CLAW, "l"], [50, JUMP_DN, "x"], [60, CROUCH, "x"], [76, STANCE, "x"]],
+  carry: [[0, CLAW], [8, HUG, "o"], [24, HUG_B, "x"], [38, HUG, "x"], [50, HUG_B, "x"], [60, HURL_W, "x"], [70, HURL_D, "i"], [73, ULT_HIT, "o"], [86, ULT_HIT, "l"], [104, STANCE, "x"]],
   whirl: [[0, STANCE], [12, CALL_1, "o"], [24, STIR_A, "x"], [38, STIR_B, "x"], [52, STIR_A, "x"], [66, STIR_B, "x"], [84, CALL_3, "x"], [92, CALL_UP, "o"], [126, CALL_UP, "l"], [142, STANCE, "x"]],
   ult: [[0, STANCE], [11, ULT_C, "o"], [14, ULT_C, "l"], [20, ULT_UP, "o"], [40, ULT_UP, "l"], [54, ULT_TOP, "x"], [60, ULT_TOP, "l"], [66, ULT_DN, "i"], [68, ULT_HIT, "i"], [94, ULT_HIT, "l"], [112, STANCE, "x"]],
   win: [[0, STANCE], [16, WIN0, "x"], [30, WIN1, "b"], [600, WIN1, "l"]],

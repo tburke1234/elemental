@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SHARED } from './golem.js';
 import { RULES } from './data.js';
-import { noise, HEAT } from './flow.js';
+import { noise, soft, BLAZE } from './flow.js';
 
 /** A net of n by m points. Row i runs along the flow, column j across it. round: the columns close into a tube. */
 export class Skin {
@@ -72,44 +72,64 @@ vec3 C=mix(vec3(.012,.24,.74),vec3(.30,.78,1.),f)+film*vec3(.22,.16,.30)*f*.6+ve
 #include <colorspace_fragment>
 }` }), { userData: u });
 }
-/** Burning cloth: a skin that is eaten away by flames toward its edges. aF.x: how solid (1 = middle, 0 = edge), aF.y: alpha, aF.z: extra heat. */
-/** Deep reds to gold, kept dark enough to stay colourful on big surfaces (heat() is for the small, bright flames). */
-const GOLD = `vec3 gold(float h){vec3 c=mix(vec3(.16,.008,.001),vec3(.80,.085,.003),smoothstep(.05,.36,h));c=mix(c,vec3(1.30,.36,.008),smoothstep(.32,.62,h));c=mix(c,vec3(1.62,.78,.05),smoothstep(.60,.90,h));return mix(c,vec3(2.3,1.7,.55),smoothstep(.92,1.25,h));}`;
-export function flameSkin({ scale = [1, 1], speed = 1.4, thick = .5 } = {}) {
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uN: { value: noise() }, uTime: SHARED.uTime, uS: { value: new THREE.Vector4(scale[0], scale[1], speed, thick) } }, vertexShader: V,
-    fragmentShader: `varying vec3 vF;varying vec2 vU;uniform sampler2D uN;uniform float uTime;uniform vec4 uS;${GOLD}
-void main(){vec2 q=vU*uS.xy;float n=texture2D(uN,q-vec2(uTime*uS.z*.5,0.)).x*.6+texture2D(uN,q*2.3-vec2(uTime*uS.z*1.25,.4)).y*.4,d=vF.x*1.25+(n-.5)*1.75-.12;float cov=smoothstep(0.,.18,d)*vF.y;if(cov<.003)discard;vec3 C=gold(.18+clamp(d,0.,1.3)*.52+vF.z*.7);gl_FragColor=vec4(C,1.);
+/** One big, clean, flowing flame. u runs along the flow and v across it, both in metres. aF.x: how solid it is there (1 = heart, 0 = rim, below = gone), aF.y: alpha, aF.z: extra heat.
+    long, wide: the size of the tongues in metres. speed: metres a second. lick: how deep the tongues cut in. thick: how much it covers. */
+export function flameSkin({ long = 1.5, wide = .55, speed = 5, lick = 1, thick = .86, glow = .16 } = {}) {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime, uS: { value: new THREE.Vector4(.25 / long, .25 / wide, speed * .25 / long, lick) }, uK: { value: new THREE.Vector2(thick, glow) } }, vertexShader: V,
+    fragmentShader: `varying vec3 vF;varying vec2 vU;uniform sampler2D uM;uniform float uTime;uniform vec4 uS;uniform vec2 uK;${BLAZE}
+void main(){vec2 q=vU*uS.xy;float t=uTime*uS.z;vec2 w=texture2D(uM,q*vec2(.5,.35)-vec2(t*.55,.13)).xy-.5;q+=w*vec2(.12,.36);
+float a=texture2D(uM,q-vec2(t,0.)).z,b=texture2D(uM,q*vec2(1.25,2.1)-vec2(t*1.55,.41)).w,c=texture2D(uM,q*vec2(1.7,4.3)-vec2(t*2.3,.77)).x,n=a*.46+b*.36+c*.18;
+float d=vF.x+(n-.5)*uS.w*2.3;
+float cov=smoothstep(0.,.10,d)*vF.y,halo=smoothstep(-.60,.05,d)*uK.y*vF.y;if(halo<.003)discard;gl_FragColor=vec4(blaze(d*.62+vF.z+(b*.55+c*.45-.5)*.62*smoothstep(.05,.5,d)),1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
-gl_FragColor=vec4(gl_FragColor.rgb*cov,cov*uS.w);}` }); return m;
+gl_FragColor=vec4(gl_FragColor.rgb*cov+vec3(1.,.34,.06)*halo*(1.-cov),cov*mix(uK.x*.60,uK.x,smoothstep(.0,.40,d)));}` });
 }
-/** Wind you can see: streaks that race along the skin, clear in between. aF.x: how solid and white, aF.y: alpha, aF.z: how teal. stripes: bands that wind around a tube, spin: how fast they turn, wind: how steep they climb. */
-export function windSkin({ scale = [1, 1], speed = 1.6, thick = .8, stripes = 0, spin = 1, wind = 1 } = {}) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uN: { value: noise() }, uTime: SHARED.uTime, uS: { value: new THREE.Vector4(scale[0], scale[1], speed, thick) } }, vertexShader: V,
-    fragmentShader: `varying vec3 vN,vP,vF;varying vec2 vU;uniform sampler2D uN;uniform float uTime;uniform vec4 uS;
-void main(){vec2 q=vU*uS.xy;float n=texture2D(uN,q-vec2(uTime*uS.z,0.)).x*.58+texture2D(uN,q*vec2(1.9,2.7)-vec2(uTime*uS.z*2.1,.3)).y*.42;${stripes ? `float st=.5+.5*sin(6.28319*(vU.y*${stripes.toFixed(1)}+vU.x*${wind.toFixed(2)}-uTime*${spin.toFixed(2)})+(n-.5)*5.);n=mix(n,.30+st*.40,.62);` : ''}
-float s=smoothstep(.43,.62,n+vF.x*.26),w=smoothstep(.56,.76,n+vF.x*.34);vec3 nn=normalize(vN);float rim=pow(1.-abs(dot(nn,normalize(-vP))),2.2);
-vec3 C=mix(vec3(.030,.30,.23),vec3(.26,.80,.62),s);C=mix(C,vec3(.90,1.,.96),w);C=mix(C,vec3(.04,.36,.28),vF.z);
-float al=clamp((s*.62+w*.34+rim*.22+vF.x*.18)*vF.y*uS.w,0.,1.);if(al<.004)discard;gl_FragColor=vec4(C,al);
+/** Wind you can see: long, clean white lines that race along the skin over a thin veil of mint. aF.x: how solid and white, aF.y: alpha, aF.z: how teal.
+    scale: how many lines along and across. stripes: ribbons that wind around a tube, spin: how fast they turn, wind: how steep they climb, wide: how wide each one is (0 to 1), veil: how much there is between them.
+    solid: 1 makes one bold ribbon out of a thin tube, white in the middle and teal along its edges. */
+export function windSkin({ scale = [1, 1], speed = 1.6, thick = .8, stripes = 0, spin = 1, wind = 1, wide = .5, veil = 1, solid = 0 } = {}) {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime, uS: { value: new THREE.Vector4(scale[0], scale[1], speed, thick) } }, vertexShader: V,
+    fragmentShader: `varying vec3 vN,vP,vF;varying vec2 vU;uniform sampler2D uM;uniform float uTime;uniform vec4 uS;
+void main(){vec2 q=vU*uS.xy;float t=uTime*uS.z;float a=texture2D(uM,q*vec2(.5,1.)-vec2(t*.5,0.)).x,b=texture2D(uM,q*vec2(.7,2.)-vec2(t*.9,.31)).y,c=texture2D(uM,q*vec2(.9,5.)-vec2(t*1.4,.67)).z;
+float body=smoothstep(.30,.75,a*.65+b*.35+vF.x*.22),line=smoothstep(.60,.72,a*.22+b*.38+c*.40+vF.x*.20);
+${stripes ? `float ph=fract(vU.y*${stripes.toFixed(1)}+vU.x*${wind.toFixed(2)}-uTime*${spin.toFixed(2)}+(a-.5)*.22),wd=${wide.toFixed(2)}*(.70+.6*b),e=ph/wd,rb=smoothstep(0.,.10,e)*(1.-smoothstep(.55,1.,e));line=max(line*.35,rb*smoothstep(.0,.35,e+.2)*(.55+.45*smoothstep(.35,.0,abs(e-.22))));body=body*.5+rb*.5;` : ''}
+vec3 nn=normalize(vN);float fc=abs(dot(nn,normalize(-vP))),rim=pow(1.-fc,2.6);
+${solid ? `line=smoothstep(.30,.78,fc+(b-.5)*.55);body=1.;rim*=.0;` : ''}
+vec3 C=mix(vec3(.012,.22,.17),vec3(.12,.66,.49),body);C=mix(C,vec3(.92,1.12,1.03),line);C=mix(C,vec3(.03,.34,.26),vF.z*(1.-line));C+=vec3(.10,.42,.32)*rim;
+float al=clamp((body*${solid ? '.50' : `.26*${veil.toFixed(2)}`}+line*${solid ? '.42' : '.86'}+rim*.20+max(0.,vF.x-.6)*.5)*vF.y*uS.w,0.,1.);if(al<.004)discard;gl_FragColor=vec4(C,al);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` });
 }
-/** Balls of fire that always face the camera. sun: a burning ball with a crown of flames. Otherwise a comet: head in front, flames streaming back. */
+/** A cutting edge of wind: razor-white at the front, mint behind it, and gone at the back. uv.x: 0 = the edge, 1 = the back, uv.y: along the edge. */
+export function edgeSkin() {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime }, vertexShader: V,
+    fragmentShader: `varying vec3 vF;varying vec2 vU;uniform sampler2D uM;uniform float uTime;
+void main(){float x=vU.x,n=texture2D(uM,vec2(x*.22-uTime*1.3,vU.y*1.6)).x*.5+texture2D(uM,vec2(x*.30-uTime*2.1,vU.y*4.)).y*.5;
+float edge=1.-smoothstep(.05,.17,x),glow=exp(-x*5.5),line=smoothstep(.54,.70,n+.10-x*.16)*(1.-x);vec3 C=mix(vec3(.02,.42,.32),vec3(.20,.92,.70),glow);C=mix(C,vec3(1.,1.25,1.15),max(edge,line*.85));
+float al=clamp(edge+glow*.62+line*.70+.10*(1.-x),0.,1.)*vF.y;if(al<.004)discard;gl_FragColor=vec4(C,al);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
+}
+/** Balls of fire that always face the camera. sun: a burning ball with a crown of long, curling flames. Otherwise a comet: head in front, flames streaming back. */
 export function fireBall(sun) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uN: { value: noise() }, uTime: SHARED.uTime, uK: { value: new THREE.Vector4(1, 1, 0, 0) } },
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime, uK: { value: new THREE.Vector4(1, 1, 0, 0) } },
     vertexShader: 'varying vec2 v;uniform vec4 uK;void main(){v=position.xy;vec4 m=modelViewMatrix*vec4(0.,0.,0.,1.);float sx=length(modelMatrix[0].xyz),sy=length(modelMatrix[1].xyz);vec2 a=vec2(cos(uK.w),sin(uK.w)),p=vec2(v.x*sx,v.y*sy);m.xy+=a*p.x+vec2(-a.y,a.x)*p.y;gl_Position=projectionMatrix*m;}',
-    fragmentShader: `varying vec2 v;uniform sampler2D uN;uniform float uTime;uniform vec4 uK;${HEAT}${GOLD}
-void main(){vec3 C;float cov,al;float t=uTime;
-${sun ? `float r=length(v)*1.75,a=atan(v.y,v.x)/6.28318;vec2 s=v*1.75;float z=sqrt(max(0.,1.-r*r));vec2 q=s/(1.+z)*.42;
-float n=texture2D(uN,q+vec2(t*.035,t*.02)).x*.5+texture2D(uN,q*2.6-vec2(t*.05,-t*.07)).y*.32+texture2D(uN,q*6.+vec2(t*.09,0.)).z*.18;float ridge=pow(1.-abs(n-.5)*2.,3.);
-float f1=texture2D(uN,vec2(a*2.,r*.32-t*.30)).x*.6+texture2D(uN,vec2(a*5.,r*.55-t*.62)).y*.4;float d=1.-smoothstep(.96,1.02,r);
-float crown=smoothstep(0.,.22,(1.62-r)*.95+(f1-.5)*1.9-.42)*(1.-smoothstep(1.35,1.74,r));float glow=pow(max(0.,1.-r/1.75),1.6)*.55;
-vec3 S=gold(.20+(n-.5)*1.5+.5+ridge*.18+z*.10-(1.-z)*.30);C=mix(gold(.92-(r-.95)*.95+(f1-.5)*.5)*crown+vec3(1.2,.34,.04)*glow*.8,S,d);cov=1.;al=max(d,crown*.45);if(r>1.74)discard;` : `
-float x=v.x,y=v.y;float h=length(vec2((x-.52)*2.3,y*1.18));float w=mix(.10,.80,smoothstep(-1.,.55,x));float n=texture2D(uN,vec2(x*.26+t*1.5,y*.20+uK.z)).x*.6+texture2D(uN,vec2(x*.6+t*3.1,y*.46+.3)).y*.4;
-float body=max(1.05-h*.98,(1.-abs(y)/w)*.86*smoothstep(-1.02,.25,x)*(1.-smoothstep(.5,.95,x)));float d=body+(n-.5)*1.5*(1.-smoothstep(.0,.62,1.-h))-.16;cov=smoothstep(0.,.18,d);C=heat(d*1.02+max(0.,1.-h)*.48)*1.05;al=cov*.6;`}
+    fragmentShader: `varying vec2 v;uniform sampler2D uM;uniform float uTime;uniform vec4 uK;${BLAZE}
+void main(){vec3 C;float cov,al,halo=0.;float t=uTime;
+${sun ? `float r=length(v)*1.75;if(r>1.74)discard;float a=atan(v.y,v.x)/6.28318;vec2 s=v*1.75;float z=sqrt(max(0.,1.-r*r));vec2 q=s/(1.+z)*.95;
+vec2 w=texture2D(uM,q*.6+vec2(t*.04,t*.03)).xy-.5;q+=w*.55;float n=texture2D(uM,q+vec2(t*.06,-t*.03)).z,m=texture2D(uM,q*2.2-w*.8+vec2(-t*.07,t*.10)).w,k=texture2D(uM,q*4.6+w*1.2+vec2(t*.10,t*.05)).x;
+float g=n*.45+m*.33+k*.22,vein=smoothstep(.10,.0,abs(g-.5));
+float sw=a+(r-1.)*.10+(texture2D(uM,vec2(a*3.,t*.12)).y-.5)*.05,f1=texture2D(uM,vec2(sw*3.,r*.46-t*.36)).x*.52+texture2D(uM,vec2(sw*6.+.3,r*.62-t*.66)).y*.30+texture2D(uM,vec2(sw*11.,r*.8-t*1.0)).z*.18;float d=1.-smoothstep(.985,1.012,r);
+float e=(1.50-r)*1.45+(f1-.5)*2.1-.34,crown=smoothstep(0.,.10,e)*(1.-smoothstep(1.50,1.72,r));halo=pow(max(0.,1.-r/1.75),1.4)*.62;
+vec3 S=blaze(max(.24,.50+(g-.5)*1.75+vein*.20+z*.12-.12*(1.-z)))+vec3(.50,.13,.01)*smoothstep(.55,.0,z);C=mix(blaze(e*.62+.10),S,d);cov=max(d,crown);al=max(d,crown*.84);` : `
+float x=v.x,b=smoothstep(.50,-1.,x),y=v.y+(texture2D(uM,vec2(x*.20+t*.9,.3+uK.z)).x-.5)*.60*b;float h=length(vec2((x-.46)*2.35,y*1.55)),tail=mix(.02,.60,pow(smoothstep(-1.05,.46,x),.75));
+float n=texture2D(uM,vec2(x*.17+t*1.25,y*.62+uK.z)).z*.5+texture2D(uM,vec2(x*.24+t*1.9,y*1.25+uK.z*1.7)).w*.32+texture2D(uM,vec2(x*.30+t*2.7,y*2.3)).x*.18;
+float d=max(1.-h,(1.-abs(y)/tail)*.95*(1.-smoothstep(.36,.74,x)))+(n-.5)*mix(.35,1.9,b);cov=smoothstep(0.,.13,d)*smoothstep(-1.,-.72,x)*(1.-smoothstep(.92,1.,x));halo=max(0.,1.-length(vec2((x-.2)*.9,v.y)))*.42;C=blaze(d*.55+(n-.5)*.7+max(0.,1.-h)*.90);al=cov*mix(.6,.92,smoothstep(0.,.4,d));`}
 gl_FragColor=vec4(C,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
-gl_FragColor=vec4(gl_FragColor.rgb*cov,al)*uK.y;}` });
+gl_FragColor=vec4(gl_FragColor.rgb*cov+vec3(1.,.36,.07)*halo*halo*(1.-cov),al)*uK.y;}` });
 }

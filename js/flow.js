@@ -14,6 +14,19 @@ export function noise() {
   }
   NOISE = new THREE.DataTexture(d, N, N); NOISE.wrapS = NOISE.wrapT = THREE.RepeatWrapping; NOISE.magFilter = THREE.LinearFilter; NOISE.minFilter = THREE.LinearMipmapLinearFilter; NOISE.generateMipmaps = true; NOISE.needsUpdate = true; return NOISE;
 }
+let SOFT;
+/** Four noises with only big, round shapes in them: what makes flames and wind look clean instead of speckled. */
+export function soft() {
+  if (SOFT) return SOFT; const N = 128, d = new Uint8Array(N * N * 4); let s = 11; const R = () => (s = s * 16807 % 2147483647) / 2147483647, e = u => u * u * u * (u * (u * 6 - 15) + 10);
+  for (let ch = 0; ch < 4; ch++) {
+    const octs = [[4, .76], [8, .24]].map(([f, a]) => ({ f, a, g: Array.from({ length: f * f }, R) })), v = new Float32Array(N * N); let lo = 9, hi = -9;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let q = 0; for (const { f, a, g } of octs) { const X = x / N * f, Y = y / N * f, i = X | 0, j = Y | 0, u = e(X - i), w = e(Y - j), at = (m, n) => g[(m % f) + f * (n % f)]; q += a * ((at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - w) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * w); } v[y * N + x] = q; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+    for (let i = 0; i < N * N; i++) d[i * 4 + ch] = (v[i] - lo) / (hi - lo) * 255;
+  }
+  SOFT = new THREE.DataTexture(d, N, N); SOFT.wrapS = SOFT.wrapT = THREE.RepeatWrapping; SOFT.magFilter = THREE.LinearFilter; SOFT.minFilter = THREE.LinearMipmapLinearFilter; SOFT.generateMipmaps = true; SOFT.needsUpdate = true; return SOFT;
+}
+/** Clean fire in smooth steps: deep red at the rim, then orange, amber, gold, and a pale heart where it is hottest. */
+export const BLAZE = `vec3 blaze(float h){vec3 c=mix(vec3(.30,.010,.001),vec3(.92,.060,.002),smoothstep(-.02,.16,h));c=mix(c,vec3(1.25,.21,.004),smoothstep(.14,.38,h));c=mix(c,vec3(1.45,.42,.012),smoothstep(.38,.68,h));c=mix(c,vec3(1.70,.78,.05),smoothstep(.72,1.02,h));return mix(c,vec3(2.4,1.75,.60),smoothstep(1.12,1.5,h));}`;
 /** The colours of fire, from soot to white hot. */
 export const HEAT = `vec3 heat(float h){vec3 c=mix(vec3(.05,.006,.002),vec3(.62,.055,.008),smoothstep(0.,.30,h));c=mix(c,vec3(1.75,.36,.025),smoothstep(.24,.56,h));c=mix(c,vec3(2.6,1.15,.17),smoothstep(.52,.86,h));return mix(c,vec3(3.3,2.6,1.35),smoothstep(.84,1.25,h));}`;
 export const FLAME = 0, SMOKE = 1, SHEET = 2, MIST = 3, GLOW = 4, DROP = 5, EMBER = 6, AIR = 7, WIND = 8;
@@ -21,10 +34,10 @@ const rnd = (a = 0, b = 1) => a + (b - a) * Math.random();
 
 const VERT = `attribute vec4 iP,iR,iK;varying vec2 v;varying vec4 vK;varying vec2 vA;
 void main(){v=position.xy*2.;vK=iK;vA=iR.zw;vec2 ax=iR.xy;float l=length(ax);ax/=max(l,1e-4);vec2 o=v*iP.w*vec2(max(l,1.),1.);gl_Position=projectionMatrix*(modelViewMatrix*vec4(iP.xyz,1.)+vec4(ax*o.x+vec2(-ax.y,ax.x)*o.y,0.,0.));}`;
-const FRAG = `varying vec2 v;varying vec4 vK;varying vec2 vA;uniform sampler2D uN;uniform float uTime;${HEAT}
+const FRAG = `varying vec2 v;varying vec4 vK;varying vec2 vA;uniform sampler2D uN,uM;uniform float uTime;${HEAT}${BLAZE}
 void main(){float k=vK.x,seed=vA.x,age=vA.y,r=length(v);if(r>1.)discard;vec2 o=vec2(seed*7.31,seed*3.17);vec3 C=vec3(1.);float cov=0.,al=0.;
-if(k<.5){vec2 q=v*.17+o;float n=texture2D(uN,q-vec2(age*.16,0.)).x*.62+texture2D(uN,q*2.4-vec2(age*.42,.3)).y*.38,d=(1.-r*r)*1.12+(n-.5)*2.1-.20-age*age*1.05;
- cov=smoothstep(0.,.20,d)*vK.z;C=heat(d*1.05*vK.y*(1.08-.55*age));al=cov*(.38+.4*age);}
+if(k<.5){float x=v.x,b=(1.-x)*.5,y=v.y+(texture2D(uM,vec2(x*.26-age*.8,.2)+o).x-.5)*.7*(1.-b),n=texture2D(uM,vec2(x*.20-age*.9,v.y*.5)+o).y-.5,w=.50*sin(3.1416*pow(clamp(1.-b,0.,1.)*.96+.04,.55));
+ float d=1.-abs(y)/max(w,.02)*1.0-smoothstep(.55,1.,1.-b)*.4+n*.9-age*age*1.1;cov=smoothstep(0.,.30,d)*vK.z*smoothstep(0.,.25,1.-b);C=blaze(d*.55*vK.y+.24*(1.-age));al=cov*.62;}
 else if(k<1.5){vec2 q=v*.20+o;float n=texture2D(uN,q+vec2(0.,age*.1)).x*.6+texture2D(uN,q*2.2).y*.4,d=(1.-r)*1.1+(n-.5)*1.7;cov=al=smoothstep(.05,.95,d)*vK.z*smoothstep(0.,.12,age)*(1.-age);C=mix(vec3(.045,.038,.036),vec3(.16,.145,.14),n)+heat(.42)*vK.y*(1.-age)*(1.-age)*.35;}
 else if(k<2.5){vec2 q=v*vec2(.13,.24)+o;vec4 a=texture2D(uN,q-vec2(age*.10,0.));float n=a.x*.6+texture2D(uN,q*2.7-vec2(age*.2,.2)).y*.4,d=(1.-r*r)*1.05+(n-.5)*2.9-.22-age*1.0;float in1=smoothstep(0.,.16,d),e=1.-smoothstep(.04,.55,d),g=pow(1.-abs(a.w-.5)*2.,14.);
  C=mix(vec3(.012,.23,.70),vec3(.50,.84,1.),clamp(e*.75+g*.55,0.,1.));cov=al=in1*(.42+.34*e+.3*g)*vK.z*(1.-age*age*.7);}
@@ -33,7 +46,7 @@ else if(k<4.5){float g=1.-r*r;cov=g*g*g*vK.z*(1.-age);al=0.;C=mix(vec3(1.5,.48,.
 else if(k<5.5){float w=mix(.42,1.,smoothstep(-1.,.7,v.x)),s=length(vec2(v.x,v.y/w));cov=al=(1.-smoothstep(.72,1.,s))*vK.z*(1.-age*age*age);float h=smoothstep(.55,.05,length(vec2(v.x-.35,v.y/w-.25)));C=mix(vec3(.02,.30,.78),vec3(.55,.86,1.),smoothstep(.25,.95,s)*.7+h);}
 else if(k<6.5){float g=exp(-r*r*5.);cov=g*vK.z*(1.-age)*(.7+.3*sin(uTime*40.+seed*90.));al=0.;C=heat(1.2-.75*age)*1.3;}
 else if(k<7.5){float s=smoothstep(.62,.88,r)*(1.-smoothstep(.90,1.,r)),h=smoothstep(.34,.0,length(v-vec2(-.35,.38)));cov=al=(s*.75+h+.10)*vK.z*(1.-age*age);C=vec3(.82,.96,1.);}
-else{float n=texture2D(uN,vec2(v.x*.10-age*.5,v.y*.34)+o).x*.6+texture2D(uN,vec2(v.x*.22-age*1.1,v.y*.8)+o).y*.4,b=pow(max(0.,1.-abs(v.y)),1.3)*(1.-v.x*v.x),s=smoothstep(.40,.66,n+b*.16-.04);cov=s*b*vK.z*(1.-age)*smoothstep(0.,.12,age)*1.5;cov=min(cov,.95);al=cov*.85;C=mix(vec3(.05,.40,.31),vec3(.86,1.,.95),smoothstep(.12,.75,cov+vK.y*.35));}
+else{float x=v.x,y=v.y-(seed-.5)*1.1*(x*x-.5),w=.42*pow(max(0.,1.-x*x),.9)*(.65+.35*x),d=1.-abs(y)/max(w,.015);cov=smoothstep(0.,.55,d)*vK.z*smoothstep(0.,.14,age)*(1.-age*age);C=mix(vec3(.10,.62,.46),vec3(.95,1.15,1.05),smoothstep(.15,.7,d+vK.y*.25));al=cov*.9;}
 if(cov<.002)discard;gl_FragColor=vec4(C,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -45,7 +58,7 @@ export function makeFlow(scene, small) {
   const layer = (N, order) => {
     const g = new THREE.InstancedBufferGeometry(), at = n => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     g.index = quad.index; g.setAttribute('position', quad.attributes.position); const P = at('iP'), Q = at('iR'), K = at('iK');
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uN: { value: noise() }, uTime: SHARED.uTime }, vertexShader: VERT, fragmentShader: FRAG })); m.frustumCulled = false; m.renderOrder = order; scene.add(m);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uN: { value: noise() }, uM: { value: soft() }, uTime: SHARED.uTime }, vertexShader: VERT, fragmentShader: FRAG })); m.frustumCulled = false; m.renderOrder = order; scene.add(m);
     return { N, P, Q, K, g, m, at: 0, list: Array.from({ length: N }, () => ({ life: 0 })) };
   };
   const back = layer(small ? 110 : 220, 4), front = layer(small ? 520 : 1100, 6);
@@ -95,7 +108,7 @@ export function makeFlow(scene, small) {
   /** A burst of fire with embers and smoke. */
   function blaze(x, y, n, speed = 4, o = {}) {
     const go = () => o.dir === undefined ? rnd(0, 6.283) : o.dir + rnd(-1, 1) * (o.spread ?? .8), wide = o.wide ?? .1, tall = o.tall ?? .1, z = o.z ?? .15, deep = o.deep ?? .3, k = o.size ?? 1;
-    for (let i = Math.round(n * amount); i--;) { const a = go(), s = speed * Math.sqrt(rnd(.02, 1)); add(FLAME, x + rnd(-1, 1) * wide, y + rnd(-1, 1) * tall, z + rnd(-1, 1) * deep, Math.cos(a) * s, Math.sin(a) * s, rnd(-.4, .5) * s, k * rnd(.16, .38), rnd(.28, .62) * (o.long ?? 1), { g: -3.2, drag: 3.4, grow: 2.0, turb: 7, stretch: .05, spin: rnd(-2, 2), heat: rnd(.85, 1.2) }); }
+    for (let i = Math.round(n * .45 * amount); i--;) { const a = go(), s = speed * rnd(.35, 1.1); add(FLAME, x + rnd(-1, 1) * wide, y + rnd(-1, 1) * tall, z + rnd(-1, 1) * deep, Math.cos(a) * s, Math.sin(a) * s, rnd(-.4, .5) * s, k * rnd(.16, .28), rnd(.24, .46) * (o.long ?? 1), { g: -3.2, drag: 3.0, grow: 1.6, turb: 5, stretch: .34, heat: rnd(.85, 1.2) }); }
     for (let i = Math.round(n * .9 * amount); i--;) { const a = go(), s = speed * rnd(.4, 1.7); add(EMBER, x + rnd(-1, 1) * wide, y + rnd(-1, 1) * tall, z + rnd(-1, 1) * deep, Math.cos(a) * s, Math.sin(a) * s + .8, rnd(-.5, .6) * s, k * rnd(.018, .04), rnd(.5, 1.3), { g: 3, drag: 1.3, turb: 9, stretch: .12, floor: 2 }); }
     for (let i = Math.round(n * .22 * amount * (o.smoke ?? 1)); i--;) { const a = go(), s = speed * rnd(.1, .45); add(SMOKE, x + rnd(-1, 1) * wide, y + rnd(-1, 1) * tall, z - .1, Math.cos(a) * s, Math.sin(a) * s + .5, 0, k * rnd(.3, .55), rnd(.8, 1.5), { g: -1.1, drag: 1.8, grow: 2.6, alpha: .55, heat: 1, spin: rnd(-.6, .6) }); }
   }

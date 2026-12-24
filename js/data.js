@@ -22,7 +22,7 @@ export const ELEMENTS = {
   water: { name: 'Water', role: 'Stun and trap', hp: 2000, speed: 1, punch: 25, kick: 40, abilities: ['beam', 'bubble', 'whip', 'tsunami'], ult: 'whirlpool',
     colors: { c1: 0x1a78c2, c2: 0x74dcff, spark: '#62ccff', trail: '#a6e6f8', dust: '#dcf7ff' },
     about: 'The same stone, with the sea inside it. He is lighter on his feet, holds you where he wants you, and lets the wave do the rest.' },
-  fire: { name: 'Fire', role: 'Fast, burns', hp: 2000, speed: 1.1, punch: 25, kick: 40, abilities: ['fireball', 'flames', 'power', 'sun'], ult: 'phoenix',
+  fire: { name: 'Fire', role: 'Fast, burns', hp: 2000, speed: 1.1, punch: 25, kick: 40, abilities: ['fireball', 'flames', 'power', 'phoenix'], ult: 'sun',
     colors: { c1: 0xb01c04, c2: 0xff5a14, spark: '#ff5a1f', trail: '#ff9a4a', dust: '#eebf9c' },
     about: 'The same stone, with a furnace inside it. He is quick, and whatever he touches keeps burning after he has moved on.' },
   air: { name: 'Air', role: 'Quick, big pushes', hp: 2000, speed: 1.2, punch: 26, kick: 41, abilities: ['blade', 'gust', 'blink', 'tornado'], ult: 'skybreaker',
@@ -48,9 +48,10 @@ export const ABILITIES = {
   // Fire. burn: how long they go on burning (BURN damage a second, but it never takes the last of their health). Water puts it out.
   fireball: { name: 'Fireball', text: 'A fast shot that sets them on fire. In the air he throws three', cd: sec(2.4), total: 29, at: 11, dmg: 75, v: .165, r: .34, stun: 25, push: .09, burn: 132, chip: .2, guard: 29, range: [1.8, 8],
     air: { total: 43, at: [8, 17, 27], dmg: 40, v: .149, r: .25, burn: 72, float: 34 } },
-  flames: { name: 'Flames', text: 'A flamethrower, up close. The last of it blows them back', cd: sec(7), total: 72, at: 13, end: 52, every: 8, dmg: 24, hits: '24 damage a hit, up to 5 hits, and they burn', stun: 20, push: .012, blow: .2, reach: 3.1, burn: 150, chip: .1, guard: 11, range: [.5, 2.5] },
+  flames: { name: 'Flames', text: 'Hold the button to keep it going. A flamethrower, up close, and the last of it blows them back', cd: sec(7), total: 147, at: 13, min: 26, max: 120, tail: 14, every: 9, dmg: 14, hits: '14 damage a hit, up to 14 hits, and they burn', stun: 20, push: .03, blow: .2, reach: 3.3, burn: 150, chip: .1, guard: 8, range: [.5, 2.7] },
   power: { name: 'Power', text: 'Flames cover him for 10 seconds. He runs faster, hits harder, and every hit sets them on fire', cd: sec(20), total: 48, at: 25, dmg: 40, hits: '40 damage if they stand close', r: 1.35, time: sec(10), run: 1.38, more: 1.25, burn: 150, range: [1.5, 9] },
-  sun: { name: 'Sun', text: 'He floats up, grows a giant sun and throws it. Hits don\'t stop him, and a block doesn\'t stop it. The ground burns where it lands', cd: sec(60), ready: sec(15), total: 206, grow: 26, at: 176, high: 1.2, dmg: 380, far: .7, R: 1.4, v: .072, r: 2.9, near: 1.7, burn: 240, fire: 1.9, burns: sec(8), armored: true, range: [2, 9], air: { float: 0 } },
+  // go, end: the swoop. rise, top: he takes them up. dive, land: the way down. high: how far up.
+  phoenix: { name: 'Phoenix', text: 'He spreads burning wings, grabs them, flies them high into the sky and smashes them down. Ignores a block. Jump to get away', cd: sec(32), ready: sec(8), total: 76, at: 17, go: 17, end: 40, v: .27, reach: 1.25, rise: 10, top: 48, dive: 60, land: 71, slamTotal: 104, high: 4.3, dmg: 220, burn: 132, range: [1.4, 5.6], air: { float: 0 } },
   // Air. slide: how far a blocked gust still pushes. far: how far away he can step from, ahead: how far he goes if they are further off. life, hold: how long the tornado lasts, and how long it spins them.
   blade: { name: 'Blade', text: 'A fast crescent of wind. In the air he throws two, crossed', cd: sec(1.8), total: 28, at: 9, dmg: 60, v: .1875, r: .42, stun: 22, push: .11, chip: .2, guard: 23, range: [1.6, 8.5],
     air: { total: 36, at: [8, 17], dmg: 50, v: .17, float: 26 } },
@@ -70,9 +71,9 @@ export const ULTS = {
   // open: the whirlpool starts to turn. pull, grasp: how hard and from how far it drags. land: it shoots up into a spout, r wide. fling: the spout throws them out.
   whirlpool: { name: 'Whirlpool', text: 'A whirlpool opens under them and drags them in. Then it shoots up as a waterspout, spins them high in the air and throws them', need: 1200, taken: .7, idle: .05,
     open: 14, land: 92, fling: 40, total: 142, pull: .05, grasp: 5.2, r: 1.75, dmg: 340, spikeDmg: 160, then: 'when it throws them', blocked: .5, drift: 0 },
-  // rise, top: he goes up on burning wings. dive, end: the swoop across the stage. low, high: how deep it dips and where it ends. carry: he takes them with him, and bursts at `end`.
-  phoenix: { name: 'Phoenix', text: 'He goes up in flames, spreads burning wings and swoops across the stage. He carries them off into the sky, and there it all blows up. A double jump clears the swoop', need: 1200, taken: .7, idle: .05,
-    rise: 16, top: 46, dive: 60, end: 100, total: 134, land: 100, high: 2.5, low: .35, span: 1.15, dmg: 340, spikeDmg: 160, then: 'when it blows up', burn: 180, blocked: .5, drift: 0 },
+  // grow: the sun appears. at: he throws it. high: how far up he floats. R: how big it is, r: how far it burns where it lands. burst: it blows up that long after it lands. fire, burns: the ground that goes on burning.
+  sun: { name: 'Sun', text: 'He floats up, grows a giant sun over his head and throws it down. It lands, swells and blows up, and the ground goes on burning. Get out of the red circle', need: 1200, taken: .7, idle: .05,
+    grow: 16, at: 104, land: 104, total: 148, high: 1.1, R: 2.35, v: .088, r: 2.9, burst: 24, dmg: 340, spikeDmg: 160, then: 'when it blows up', burn: 180, fire: 2.5, burns: sec(8), blocked: .5, drift: 0 },
   // go, pass: the first rush, all along the floor. Only if it hits come the cuts (dmg is the rush and the cuts together), the hang in the sky and the drop. miss: when he can act again if it didn't.
   skybreaker: { name: 'Skybreaker', text: 'He turns into wind and vanishes. If his first rush hits, he cuts through them from every side, lifts them into the sky and breaks it with them. Jump twice to clear the rush', need: 1200, taken: .7, idle: .05,
     go: 32, pass: 43, cuts: [50, 57, 63, 69, 74, 79], hang: 90, fall: 106, land: 112, total: 146, miss: 80, high: 3.0, span: 1.5, rush: 100, cut: 40, dmg: 340, spikeDmg: 160, then: 'when they land', blocked: .5, drift: 0 },
