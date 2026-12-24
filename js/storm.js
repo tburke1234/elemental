@@ -4,6 +4,8 @@ import * as THREE from 'three';
 export const ORDER = ['fire', 'water', 'earth', 'air'];
 const FRAG = `
 precision highp float; varying vec2 vP; uniform float uT, uDuel, uBurst, uSpin; uniform vec4 uPow, uL, uR; uniform vec2 uLook;
+// a sine can overshoot by a hair, and a power of a number below zero is no number at all: it would show as black and spread
+float pw(float x, float y){ return pow(max(x, .0001), y); }
 float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 float fb(vec2 p){ return n(p) * .55 + n(p * 2.03 + 7.1) * .28 + n(p * 4.1 + 3.7) * .17; }
@@ -15,7 +17,7 @@ vec3 fire(vec2 c, float t){                      // long tongues that bend and b
 vec3 water(vec2 c, float t){                     // a deep current with light playing in it
   vec2 q = vec2(c.x * 1.35, c.y * .85 - t * 1.05); q.x += .30 * sin(q.y * 1.7 + t * .6) + .12 * sin(c.y * 4. - t * 3.4); float w = fb(q * 1.1); vec2 i = q * 2.2 + w * 1.6; float s = 0.;
   for (int k = 0; k < 3; k++) { float a = t * .55 + float(k) * 1.7; i += vec2(cos(a - i.y * .9), sin(a + i.x * .9)) * .55; s += 1. / (1. + 26. * abs(sin(i.x + float(k)) * cos(i.y * .8))); } s /= 3.;
-  vec3 k = mix(vec3(.004, .035, .12), vec3(.01, .20, .52), smoothstep(.25, .75, w)); k += vec3(.10, .62, 1.05) * smoothstep(.10, .5, s) * .95; return k + vec3(.75, .95, 1.) * smoothstep(.40, .78, s) * .8 + vec3(.05, .30, .50) * pow(.5 + .5 * sin(c.y * 3.2 - t * 3.6 + w * 6. + c.x * 1.5), 6.) * .55; }
+  vec3 k = mix(vec3(.004, .035, .12), vec3(.01, .20, .52), smoothstep(.25, .75, w)); k += vec3(.10, .62, 1.05) * smoothstep(.10, .5, s) * .95; return k + vec3(.75, .95, 1.) * smoothstep(.40, .78, s) * .8 + vec3(.05, .30, .50) * pw(.5 + .5 * sin(c.y * 3.2 - t * 3.6 + w * 6. + c.x * 1.5), 6.) * .55; }
 vec2 site(vec2 i, float t, float quake){ vec2 a = vec2(h(i), h(i + 31.7)); return .17 + .66 * a + .13 * sin(t * .85 + a.yx * 6.3) + quake * .055 * sin(t * (23. + 11. * a) + a.yx * 6.3); }
 vec3 earth(vec2 c, float t, float beat){         // plates of rock that drift, and the glow between them
   float quake = smoothstep(.15, .95, sin(t * 1.05) * .7 + sin(t * .43 + 1.) * .5); vec2 q = vec2(c.x * 2.1, c.y * 1.5 - t * .20) + quake * .030 * vec2(sin(t * 41.), sin(t * 53. + 1.)), i = floor(q), f = fract(q), id = vec2(0.), at = vec2(0.); float d = 9., e = 9.;
@@ -26,7 +28,7 @@ vec3 earth(vec2 c, float t, float beat){         // plates of rock that drift, a
   return k + vec3(1.5, .62, .14) * (smoothstep(.055, .0, e) * (.55 + .8 * hot) + smoothstep(.22, 0., e) * .16 * (.6 + hot)) * (1. + beat + 1.5 * quake); }
 vec3 air(vec2 c, float t){                       // ribbons of wind
   float g = t * 1.5 + .95 * sin(t * 1.35), rush = .5 + .5 * cos(t * 1.35); vec2 q = vec2(c.x * 1.6, c.y * .55 - g); float w = fb(q * vec2(1., 1.3)); q.x += (w - .5) * 1.3; float a = q.x * 5.2 + 1.2 * sin(c.y * 1.1 - g * 1.2), s = .5 + .5 * sin(a), z = .5 + .5 * sin(a * 2.3 + w * 7. + 1.);
-  vec3 k = mix(vec3(.006, .045, .055), vec3(.04, .24, .22), smoothstep(.3, .8, w)); k += vec3(.26, .86, .68) * pow(s, 11.) * .62; return k + vec3(.9, 1.15, 1.05) * pow(z, 16.) * smoothstep(.35, .7, w) * .9 + vec3(.55, 1., .9) * pow(.5 + .5 * sin(q.x * 9. + 2.), 14.) * pow(.5 + .5 * sin(c.y * 1.3 - g * 3.4 + floor(q.x * 1.43) * 2.1), 5.) * (.35 + 1.2 * rush); }
+  vec3 k = mix(vec3(.006, .045, .055), vec3(.04, .24, .22), smoothstep(.3, .8, w)); k += vec3(.26, .86, .68) * pw(s, 11.) * .62; return k + vec3(.9, 1.15, 1.05) * pw(z, 16.) * smoothstep(.35, .7, w) * .9 + vec3(.55, 1., .9) * pw(.5 + .5 * sin(q.x * 9. + 2.), 14.) * pw(.5 + .5 * sin(c.y * 1.3 - g * 3.4 + floor(q.x * 1.43) * 2.1), 5.) * (.35 + 1.2 * rush); }
 void main(){
   vec2 p = vP + uLook; float r = length(p) + .0001, t = uT, lr = log(r + .10);
   float turn = uSpin + lr * 1.15 + .10 * sin(lr * 5. - t * .7), cs = cos(turn), sn = sin(turn); vec2 d = mat2(cs, sn, -sn, cs) * p / r;      // everything winds up toward the middle
@@ -38,16 +40,16 @@ void main(){
   vec2 across = vec2(d.y - d.x, d.x + d.y) * .72, v = mix(vec2(0., -lr * 1.9), vec2(p.x * 1.25, p.y * .95), uDuel); float into = mix(1., .8, uDuel); vec3 c = vec3(0.);
   #define ARM(k, s) vec2(mix(k, v.x, uDuel), v.y * mix(s, 1., uDuel))
   if (w.x > .01) c += w.x * fire(ARM(across.x, -1.), t * into); if (w.y > .01) c += w.y * water(ARM(across.y, 1.) + 4., t * into); if (w.z > .01) c += w.z * earth(ARM(-across.x, 1.) + 9., t * into, seam); if (w.w > .01) c += w.w * air(ARM(-across.y, -1.) + 13., t * into);
-  float line = pow(seam, mix(9., 4., uDuel)) * (.35 + .75 * n(vec2(lr * 7. + p.y * 3. * uDuel - t * 2.2, r * 2.))); c += vec3(1.25, 1.1, .92) * line * mix(smoothstep(.2, .8, r) * .9, 1.15, uDuel);        // where two of them meet it sparks
+  float line = pw(seam, mix(9., 4., uDuel)) * (.35 + .75 * n(vec2(lr * 7. + p.y * 3. * uDuel - t * 2.2, r * 2.))); c += vec3(1.25, 1.1, .92) * line * mix(smoothstep(.2, .8, r) * .9, 1.15, uDuel);        // where two of them meet it sparks
   c += vec3(1.3, .95, .6) * (.022 / (r * r + .03)) * (1. - uDuel) * (.8 + .2 * sin(t * 1.7)) + c * uBurst * 1.6;                              // the hot middle
-  c *= mix(.92, .5, smoothstep(.8, 2.2, r)); gl_FragColor = vec4(c, 1.); }`;
+  c *= mix(.92, .5, smoothstep(.8, 2.2, r)); gl_FragColor = vec4(sqrt(clamp(c * .3333, 0., 1.)), 1.); }`;
 export class Storm {
   constructor(renderer, small) {
-    this.r = renderer; this.scale = small ? .5 : .7; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.back = new THREE.Scene(); this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.r = renderer; this.scale = small ? .5 : .7; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.back = new THREE.Scene(); this.rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
     this.u = { uT: { value: 0 }, uDuel: { value: 0 }, uBurst: { value: 0 }, uSpin: { value: 0 }, uPow: { value: new THREE.Vector4() }, uL: { value: new THREE.Vector4(1, 0, 0, 0) }, uR: { value: new THREE.Vector4(0, 1, 0, 0) }, uLook: { value: new THREE.Vector2() }, uA: { value: new THREE.Vector2(1, 1) } };
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: 'varying vec2 vP; uniform vec2 uA; void main(){ vP = position.xy * uA; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false })); quad.frustumCulled = false; this.back.add(quad);
     // the picture of it, right behind everything else in the menu
-    this.show = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tD: { value: this.rt.texture }, uDim: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 1., 1.); }', fragmentShader: 'varying vec2 vUv; uniform sampler2D tD; uniform float uDim; void main(){ gl_FragColor = vec4(texture2D(tD, vUv).rgb * uDim, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', depthTest: false, depthWrite: false })); this.show.frustumCulled = false; this.show.renderOrder = -10;
+    this.show = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tD: { value: this.rt.texture }, uDim: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 1., 1.); }', fragmentShader: 'varying vec2 vUv; uniform sampler2D tD; uniform float uDim; void main(){ vec3 c = texture2D(tD, vUv).rgb; gl_FragColor = vec4(c * c * 3. * uDim, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', depthTest: false, depthWrite: false })); this.show.frustumCulled = false; this.show.renderOrder = -10;
     this.pow = [0, 0, 0, 0]; this.want = [0, 0, 0, 0]; this.duel = 0; this.wantDuel = 0; this.L = [1, 0, 0, 0]; this.R = [0, 1, 0, 0]; this.wantL = [...this.L]; this.wantR = [...this.R]; this.burst = 0; this.t = 20; this.look = [0, 0];
   }
   resize(w, h) { this.w = w; this.h = h; this.rt.setSize(Math.max(8, Math.round(w * this.scale)), Math.max(8, Math.round(h * this.scale))); const m = Math.min(w, h); this.u.uA.value.set(w / m, h / m); }

@@ -11,7 +11,7 @@ const time = { value: 0 }, V = (h) => { const c = new THREE.Color(h); return new
 
 /** The same stone he is made of. o.text: a picture of carved words (r: the words, g: the light around them). */
 function stoneMaterial(el, o = {}) {
-  const [a, b, c, move] = GLOW[el], m = new THREE.MeshStandardMaterial({ color: o.color || '#63687b', roughness: .95, normalMap: ASSETS.sn, normalScale: new THREE.Vector2(.7, .7), flatShading: true, fog: false });
+  const [a, b, c, move] = GLOW[el], m = new THREE.MeshStandardMaterial({ color: o.color || '#63687b', roughness: .95, normalMap: ASSETS.sn, normalScale: new THREE.Vector2(.7, .7), fog: false });
   const u = m.userData.u = { uT: time, uA: { value: V(a) }, uB: { value: V(b) }, uC: { value: V(c) }, uMove: { value: new THREE.Vector4(...move) }, uHot: { value: 0 }, uM: { value: ASSETS.sm }, uText: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uLit: { value: o.lit ?? 1 }, uSize: { value: o.size || 1 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -25,7 +25,8 @@ ${NOISE}`)
         vec3 glow = mix(uA, uB, smoothstep(.22, .52, w)); glow = mix(glow, uC, smoothstep(.55, .82, w)) * 1.5; float beat = .85 + .15 * sin(uT * 1.7);
         totalEmissiveRadiance += glow * gT.r * (1. - .62 * gShade) * (1.05 + .55 * uHot) * uLit;
         totalEmissiveRadiance += uB * gT.g * (1. - gT.r) * (.20 + .34 * uHot) * uLit * (.4 + diffuseColor.rgb * 3.);
-        totalEmissiveRadiance += (uB * .9 + glow * .5) * pow(vR, 2.2) * (.55 + .9 * uHot) * beat * uLit; }`);
+        totalEmissiveRadiance += (uB * .9 + glow * .5) * pow(max(vR, .0001), 2.2) * (.55 + .9 * uHot) * beat * uLit; }`)
+      .replace('#include <opaque_fragment>', 'outgoingLight = min(max(outgoingLight, vec3(0.)), vec3(12.));\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'slab' + (o.text ? 1 : 0); return m;
 }
@@ -102,7 +103,7 @@ class Slab {
 // ---------- everything together ----------
 export class Realm {
   constructor(renderer, scene, camera, small) {
-    this.camera = camera; this.small = small; this.storm = new Storm(renderer, small); this.root = new THREE.Group(); this.slab = new Slab(); this.point = [0, 0]; this.aim = [0, 0]; this.dim = 1; this.wantDim = 1; scene.add(this.root, camera); this.root.add(this.storm.show); camera.add(this.slab.root); this.on = false; this.t = 0; this.dist = 9.2; this.scale = small ? .5 : .7; this.slowN = this.slowT = 0;
+    this.camera = camera; this.small = small; this.storm = new Storm(renderer, small); this.root = new THREE.Group(); this.slab = new Slab(); this.point = [0, 0]; this.aim = [0, 0]; this.dim = 1; this.wantDim = 1; scene.add(this.root, camera); this.root.add(this.storm.show); camera.add(this.slab.root); this.on = false; this.t = 0; this.dist = 9.2; this.scale = small ? .5 : .6; this.slowN = this.slowT = 0;
     // stones that drift through the storm
     const ball = new THREE.IcosahedronGeometry(1, 0), p = ball.attributes.position, pos = [], uv = [], r = []; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), k = .72 + .5 * rand(Math.round(v.x * 9) * 3 + Math.round(v.y * 9) * 7 + Math.round(v.z * 9) * 11); pos.push(v.x * k, v.y * k * .85, v.z * k); uv.push(v.x * .5 + v.z * .3, v.y * .5); r.push(0); }
     this.rocks = new THREE.InstancedMesh(geometry(pos, 0, uv, r), stoneMaterial('earth', { color: '#565a69' }), small ? 16 : 30); this.rocks.frustumCulled = false; this.root.add(this.rocks); this.d = new THREE.Object3D();
@@ -132,6 +133,9 @@ export class Realm {
     const t = this.t * (calm ? .1 : 1), d = this.d, spread = Math.max(.6, Math.min(1.5, this.w / this.h)); this.bits.forEach((q, i) => { const a = q.a + t * .035 * q.w; d.position.set(Math.cos(a) * q.r * spread, 1.2 + Math.sin(a) * q.r * .72 + Math.sin(t * .5 + q.y) * .12, q.z); d.rotation.set(t * .12 * q.w + q.y, t * .16 * q.w, q.a); d.scale.setScalar(q.s); d.updateMatrix(); this.rocks.setMatrixAt(i, d.matrix); }); this.rocks.instanceMatrix.needsUpdate = true;
   }
   /** The storm gets a little softer by itself on a device that can't keep up. */
-  pace(raw) { if (raw > .5 || document.hidden) { this.slowN = this.slowT = 0; return; } this.slowN++; this.slowT += raw; if (this.slowN < 45) return; const avg = this.slowT / this.slowN; this.slowN = this.slowT = 0; if (avg > 1 / 45 && this.scale > .24) { this.scale *= .78; this.storm.scale = this.scale * Math.min(1.25, this.pr); this.storm.resize(this.w, this.h); } }
+  pace(raw) {                                      // says yes when it can't get any softer
+    if (raw > .5 || document.hidden) { this.slowN = this.slowT = 0; return false; } this.slowN++; this.slowT += raw; if (this.slowN < 30 && this.slowT < .8 || this.slowN < 6) return this.scale <= .25;
+    const avg = this.slowT / this.slowN; this.slowN = this.slowT = 0; if (avg > 1 / 45 && this.scale > .25) { this.scale = Math.max(.25, this.scale * (avg > 1 / 25 ? .6 : .8)); this.storm.scale = this.scale * Math.min(1.25, this.pr); this.storm.resize(this.w, this.h); } return this.scale <= .25;
+  }
   draw() { this.storm.draw(); }
 }

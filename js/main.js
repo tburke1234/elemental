@@ -433,7 +433,7 @@ function advance(dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now;
-  if (!paused) advance(dt); else padMenu(); if (phase === 'over') padMenu(); draw(); if (phase === 'menu') realm.pace(raw); else if (!paused) pace(raw);
+  if (!paused) advance(dt); else padMenu(); if (phase === 'over') padMenu(); draw(); if (phase === 'menu' ? realm.pace(raw) : !paused) pace(raw);
 }
 
 // ---------- start ----------
