@@ -180,7 +180,7 @@ export const ANIM = {
   flames: [[0, STANCE], [7, BLOW_W, "o"], [12, SPRAY, "o"], [132, SPRAY, "l"], [146, STANCE, "x"]],
   blaze: [[0, STANCE], [6, SKY_G, "o"], [9, COMET, "o"], [20, COMET, "l"], [25, SKY_E, "o"], [33, STANCE, "x"]],
   sun: [[0, STANCE], [8, CROUCH, "o"], [22, SUN_1, "o"], [50, SUN_2, "x"], [76, SUN_1, "x"], [92, SUN_2, "x"], [98, SUN_W, "x"], [104, SUN_T, "i"], [116, SUN_T, "l"], [130, JUMP_DN, "x"], [148, STANCE, "x"]],
-  dragon: [[0, STANCE], [7, CALL_1, "o"], [20, LIFT, "x"], [28, GUST_W, "x"], [33, GUST_H, "o"], [46, GUST_H, "l"], [62, STANCE, "x"]],
+  dragon: [[0, STANCE], [10, CALL_1, "x"], [30, LIFT, "x"], [41, GUST_W, "x"], [48, GUST_H, "o"], [61, GUST_H, "l"], [76, STANCE, "x"]],
   whirl: [[0, STANCE], [12, CALL_1, "o"], [24, STIR_A, "x"], [38, STIR_B, "x"], [52, STIR_A, "x"], [66, STIR_B, "x"], [84, CALL_3, "x"], [92, CALL_UP, "o"], [126, CALL_UP, "l"], [142, STANCE, "x"]],
   ult: [[0, STANCE], [11, ULT_C, "o"], [14, ULT_C, "l"], [20, ULT_UP, "o"], [40, ULT_UP, "l"], [54, ULT_TOP, "x"], [60, ULT_TOP, "l"], [66, ULT_DN, "i"], [68, ULT_HIT, "i"], [94, ULT_HIT, "l"], [112, STANCE, "x"]],
   rings: [[0, STANCE], [6, RING_W, "o"], [11, RING_N, "i"], [14, RING_W, "x"], [18, RING_F, "i"], [21, RING_W, "x"], [25, RING_B, "i"], [32, RING_B, "l"], [42, STANCE, "x"]],

@@ -248,7 +248,7 @@ function runAbility(w, f, inp) {
     if (shot >= 0) { f.face = foe.x >= f.x ? 1 : -1; const b = { by: f.i, x: f.x + f.face * .85, y: f.y + 1.22, vx: f.face * A.v, vy: 0, t: 0, r: A.r, air: f.air, n: shot }; if (f.air) { const dx = foe.x - b.x, dy = foe.y + 1 - b.y, l = Math.max(.6, Exact.hypot(dx, dy)); if (dx * f.face > .2) { b.vx = dx / l * A.v; b.vy = dy / l * A.v; } } w.balls.push(b); emit(w, 'shoot', { i: f.i, x: b.x, y: b.y, small: f.air }); }
   } else if (id === 'flames') runFlames(w, f, foe, a, inp);
   else if (id === 'blaze') runBlaze(w, f, foe, a);
-  else if (id === 'dragon') { if (t === a.at) { w.dragons.push({ by: f.i, x: f.x - f.face * .9, y: .2, z: 0, a: f.face > 0 ? 0 : Math.PI, t: 0, go: false, bites: 0, rest: 0, path: [] }); emit(w, 'coil', { i: f.i, x: f.x, y: f.y }); } }
+  else if (id === 'dragon') { if (t === a.at) { w.dragons.push({ by: f.i, x: f.x - f.face * .55, y: .2, z: 0, a: f.face > 0 ? 0 : Math.PI, t: 0, go: false, bites: 0, rest: 0, w: 0, s: 0, vy: 0, path: [] }); emit(w, 'coil', { i: f.i, x: f.x, y: f.y }); } }
   else if (id === 'blade') {
     const A = f.air ? a.air : a, shot = f.air ? A.at.indexOf(t) : t === a.at ? 0 : -1; total = A.total;
     if (shot >= 0) { f.face = foe.x >= f.x ? 1 : -1; const b = { by: f.i, x: f.x + f.face * .8, y: f.y + 1.18, vx: f.face * A.v, vy: 0, t: 0, r: a.r, air: f.air, n: shot }; if (f.air) { const dx = foe.x - b.x, dy = foe.y + 1 - b.y, l = Math.max(.6, Exact.hypot(dx, dy)); if (dx * f.face > .2) { b.vx = dx / l * A.v; b.vy = dy / l * A.v; } } w.blades.push(b); emit(w, 'slash', { i: f.i, x: b.x, y: b.y, small: f.air }); }
@@ -370,17 +370,19 @@ const turned = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI)
 function fly(w, q) {
   const A = ABILITIES.dragon, by = w.f[q.by], foe = other(w, by); q.t++;
   if (!q.go) {
-    const n = A.go - A.at, k = q.t / n, a = k * 11.5; if (by.state !== 'ability' || by.ab !== 'dragon') { emit(w, 'poof', { x: q.x, y: q.y, big: true }); return false; }
-    q.x = by.x - by.face * Exact.cos(a) * .95 * (1 - .15 * k); q.z = Exact.sin(a) * .85; q.y = by.y + .2 + 1.5 * k;
-    if (q.t >= n) { q.go = true; q.t = 0; q.x = by.x + by.face * .9; q.y = by.y + 1.35; q.a = Exact.atan2(foe.y + 1.1 - q.y, foe.x - q.x); emit(w, 'dragon', { i: q.by, x: q.x, y: q.y }); }
+    const n = A.go - A.at, k = q.t / n, a = 9.42478 * k * (1.35 - .35 * k), r = .55 + .40 * Math.min(1, k * 2.2); if (by.state !== 'ability' || by.ab !== 'dragon') { emit(w, 'poof', { x: q.x, y: q.y, big: true }); return false; }
+    q.x = by.x - by.face * Exact.cos(a) * r; q.z = Exact.sin(a) * .85; q.y = by.y + .2 + 1.45 * k * k * (3 - 2 * k);
+    if (q.t >= n) { q.go = true; q.t = 0; q.a = -Math.PI / 2; q.w = q.vy = 0; q.s = A.v; emit(w, 'dragon', { i: q.by, x: q.x, y: q.y }); }       // one and a half times around him and it is in front of him: it glides on from there
   } else {
-    if (q.rest > 0) q.rest--; const left = A.life - q.t, hunt = q.rest < 30 && w.live && left > 30, to = Exact.atan2(foe.y + 1.05 - q.y, foe.x - q.x); if (hunt) q.a = turned(q.a + clamp(turned(to - q.a), -A.turn, A.turn)); else if (left <= 30) q.a = turned(q.a + clamp(turned((Exact.cos(q.a) >= 0 ? .35 : Math.PI - .35) - q.a), -.05, .05));
-    if (q.y < .8 && Exact.sin(q.a) < 0) q.a = turned(q.a + (Exact.cos(q.a) >= 0 ? 1 : -1) * .16); if (q.y > 3.9 && Exact.sin(q.a) > 0) q.a = turned(q.a - (Exact.cos(q.a) >= 0 ? 1 : -1) * .15);              // it skims the floor, it doesn't go through it
-    const h = q.a + .42 * Exact.sin(q.t * .19); q.x += Exact.cos(h) * A.v; q.y = Math.max(.62, q.y + Exact.sin(h) * A.v); q.z += (.55 * Exact.sin(q.t * .12) - q.z) * .12;
-    if (!q.rest && Math.abs(foe.x - q.x) < A.head && q.y > foe.y - .4 && q.y < foe.y + 2.5 && left > 18) {
+    // a: where it is heading, seen from above (0 = right, a quarter turn = towards the camera). So it turns around in a wide bow and never bumps into floor or sky.
+    // It turns like something heavy: the turning itself has to build up. After a bite it sweeps on for a while and only then comes around.
+    if (q.rest > 0) q.rest--; const left = A.life - q.t, on = q.rest > 48 && Math.abs(q.x) < RULES.edge - 2.5 || left <= 40 || !w.live, far = Math.abs(foe.x - q.x), right = Exact.cos(q.a) >= 0 ? 1 : -1, off = turned((on ? Exact.atan2(-q.z, right * 3) : Exact.atan2(-q.z * 1.2, foe.x - q.x)) - q.a);
+    const want = Math.abs(off) > 2.2 ? (Math.abs(q.w) > .012 ? Math.sign(q.w) : q.z > .6 ? -right : right) * A.turn : clamp(off * .10, -A.turn, A.turn), high = on ? 2.5 : foe.y + 1.05 + clamp((far - 2) * .32, 0, 1.4) + (Math.abs(off) > 1 ? .5 : 0); q.w += (want - q.w) * .12; q.a = turned(q.a + q.w); q.s += (A.v * (!on && far < 2.6 ? 1.18 : 1) - q.s) * .07;
+    q.vy += (clamp((clamp(high, .95, 3.6) - q.y) * .045, -.055, .055) - q.vy) * .10; q.x += Exact.cos(q.a) * q.s; q.z += Exact.sin(q.a) * q.s * .62; q.y = Math.max(.62, q.y + q.vy + .026 * Exact.cos(q.t * .10));
+    if (!q.rest && Math.abs(q.z) < .9 && Math.abs(foe.x - q.x) < A.head && q.y > foe.y - .4 && q.y < foe.y + 2.5 && left > 18) {
       const res = strike(w, by, foe, { dmg: A.dmg, kind: 'ability', ability: 'dragon', step: -1, knock: .3, up: A.up, chip: A.chip, guard: A.guard, burn: A.burn, spin: true, juggle: true, away: Exact.cos(q.a) >= 0 ? 1 : -1 }); if (res !== 'miss') { q.rest = A.rest; q.bites++; emit(w, 'bite', { x: q.x, y: q.y, i: q.by }); }
     }
-    for (let n = 5; n < q.path.length; n += 4) { const [x, y] = q.path[n]; if (Math.abs(x - foe.x) < A.r + .34 && y + A.r > foe.y && y - A.r < foe.y + (foe.state === 'down' ? .8 : 2.1)) { scald(w, by, foe); break; } }
+    for (let n = 5; n < q.path.length; n += 4) { const [x, y, z] = q.path[n]; if (Math.abs(z) < 1 && Math.abs(x - foe.x) < A.r + .34 && y + A.r > foe.y && y - A.r < foe.y + (foe.state === 'down' ? .8 : 2.1)) { scald(w, by, foe); break; } }
   }
   q.path.unshift([q.x, q.y, q.z]); if (q.path.length > A.long) q.path.length = A.long; return !q.go || q.t < A.life;
 }

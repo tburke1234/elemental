@@ -42,16 +42,16 @@ export function tube(skin, pts, rad, foam = () => 0, alpha = () => 1, long = 1, 
 const V = `attribute vec3 aF;varying vec3 vN,vP,vF,vW;varying vec2 vU;void main(){vF=aF;vU=uv;vN=normalMatrix*normal;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vec4 p=viewMatrix*w;vP=p.xyz;gl_Position=projectionMatrix*p;}`;
 /** Running water. scale: how often the pattern repeats along and across, speed: how fast it runs, bump: how rough, foam: how much white there is by itself (0 to 1), clear: how see-through. */
 /** stripes: how many blue bands wind around a jet. rise: deep blue at the floor, turning lighter up to this height. ringed: deep in the middle, light at the rim. */
-export function waterSkin({ scale = [1, 1], speed = 1, bump = .9, foam = .3, clear = .4, clip = false, deep = 1, stripes = 0, spin = 0, rise = 0, ringed = false } = {}) {
+export function waterSkin({ scale = [1, 1], speed = 1, bump = .9, foam = .3, clear = .4, clip = false, deep = 1, stripes = 0, spin = 0, rise = 0, ringed = false, sleek = false } = {}) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: false, uniforms: { uN: { value: noise() }, uTime: SHARED.uTime, uS: { value: new THREE.Vector4(scale[0], scale[1], speed, bump) }, uK: { value: new THREE.Vector4(foam, 1 - clear, deep, 1) } }, vertexShader: V,
     fragmentShader: `varying vec3 vN,vP,vF,vW;varying vec2 vU;uniform sampler2D uN;uniform float uTime;uniform vec4 uS,uK;
 void main(){${clip ? `if(abs(vW.x)>${RULES.edge.toFixed(2)})discard;` : ''}
 vec2 q=vU*uS.xy;vec4 a=texture2D(uN,q-vec2(uTime*uS.z,0.)),b=texture2D(uN,q*2.-vec2(uTime*uS.z*2.7,.37));
-vec2 g=(a.xy+b.yx*.55-.775)*uS.w;vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;n=normalize(n+vec3(g,0.)*1.2);
+vec2 g=(a.xy+b.yx*.55-.775)*uS.w;vec3 n=normalize(vN);if(dot(n,vP)>0.)n=-n;n=normalize(n+vec3(g,0.)*1.2);
 vec3 e=normalize(-vP);float nv=clamp(dot(n,e),0.,1.),f=pow(1.-nv,2.6);vec3 r=reflect(-e,n);
 vec3 sky=mix(vec3(.02,.20,.55),vec3(.55,.86,1.),smoothstep(-.25,.95,r.y));
 float s1=pow(max(0.,dot(r,normalize(vec3(-.45,.72,.52)))),48.),s2=pow(max(0.,dot(r,normalize(vec3(.62,.45,.64)))),30.)*.4;
-float band=a.z*.6+b.z*.4;${stripes ? `band=mix(band,.5+.36*sin(6.28319*(vU.y*${stripes.toFixed(1)}-uTime*${spin.toFixed(2)})+(a.x-.5)*3.2+(b.y-.5)*1.4),.78);` : ''}${rise ? `band=clamp(.22+vW.y/${rise.toFixed(2)}*.52+(a.x-.5)*.42+(b.y-.5)*.20,0.,1.);` : ''}${ringed ? 'band=clamp(vU.y*.50+.02+(a.x-.5)*.42+(b.y-.5)*.22,0.,1.);' : ''}vec3 C=mix(vec3(.004,.085,.36),vec3(.022,.32,.82),smoothstep(.30,.56,band+.10*(1.-nv)));C=mix(C,vec3(.30,.76,1.),smoothstep(.56,.80,band+.16*f)*.85)*(1.05+.35*(1.-nv)*uK.z);C*=1.-vF.z*.9;
+float band=a.z*.6+b.z*.4;${stripes ? `band=mix(band,.5+.36*sin(6.28319*(vU.y*${stripes.toFixed(1)}-uTime*${spin.toFixed(2)})+(a.x-.5)*3.2+(b.y-.5)*1.4),.78);` : ''}${rise ? `band=clamp(.22+vW.y/${rise.toFixed(2)}*.52+(a.x-.5)*.42+(b.y-.5)*.20,0.,1.);` : ''}${ringed ? 'band=clamp(vU.y*.50+.02+(a.x-.5)*.42+(b.y-.5)*.22,0.,1.);' : ''}${sleek ? 'vec3 C=mix(vec3(.004,.075,.34),vec3(.018,.27,.76),smoothstep(.22,.78,band*.7+.15+.14*n.y));C=mix(C,vec3(.22,.68,1.),smoothstep(.62,.92,band+.12*n.y+.18*f)*.70);C*=.72+.5*smoothstep(-.6,.7,n.y);' : 'vec3 C=mix(vec3(.004,.085,.36),vec3(.022,.32,.82),smoothstep(.30,.56,band+.10*(1.-nv)));C=mix(C,vec3(.30,.76,1.),smoothstep(.56,.80,band+.16*f)*.85)*(1.05+.35*(1.-nv)*uK.z);'}C*=1.-vF.z*.9;
 C=mix(C,sky,(.05+${ringed ? '.13' : '.42'}*f)*(1.-vF.z*.8));
 float w=a.w*.62+b.w*.5+vF.x*.62+uK.x*.35,fo=smoothstep(.74,.98,w),lace=fo*(.55+.45*smoothstep(.35,.6,b.y));
 C=mix(C,vec3(.84,.95,1.)*(.78+.3*nv),lace);C+=(s1*2.2+s2)*(1.-vF.z)*(1.-fo*.7);
@@ -60,14 +60,28 @@ float al=clamp(uK.y+f*.30+lace*.5+s1,0.,1.)*vF.y*uK.w;${ringed ? 'al=smoothstep(
 #include <colorspace_fragment>
 }` }); m.userData = m.uniforms; return m;
 }
+/** Turning water on the floor, seen from above: deep in the middle, clear blue outside, with long smooth lines that run around it. uv.x: along the way it turns (whole numbers meet), uv.y: from the middle out. aF.x: the bright arms, aF.y: alpha, aF.z: the dark hole. */
+export function poolSkin() {
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime }, vertexShader: V,
+    fragmentShader: `varying vec3 vN,vP,vF,vW;varying vec2 vU;uniform sampler2D uM;uniform float uTime;
+void main(){if(abs(vW.x)>${RULES.edge.toFixed(2)})discard;vec2 q=vec2(vU.x-uTime*.42,vU.y);vec4 a=texture2D(uM,q*vec2(1.,.55)),b=texture2D(uM,vec2(q.x*2.-uTime*.2,q.y*1.3+a.x*.12)),c=texture2D(uM,vec2(q.x*3.-uTime*.4,q.y*3.2));
+vec3 n=normalize(vN);if(dot(n,vP)>0.)n=-n;n=normalize(n+vec3((a.xy-.5)*.9+(b.zw-.5)*.5,0.));vec3 e=normalize(-vP);float nv=clamp(dot(n,e),0.,1.),f=pow(1.-nv,3.);vec3 r=reflect(-e,n);
+float line=smoothstep(.10,.0,abs(b.x-.5))*.5+smoothstep(.07,.0,abs(c.y-.5))*.35,band=a.z*.6+b.y*.4,arm=smoothstep(.25,.9,vF.x);
+vec3 C=mix(vec3(.003,.055,.27),vec3(.012,.22,.68),smoothstep(.25,.75,band+.2*(vU.y-.5)));C=mix(C,vec3(.10,.52,.96),line*.55);C=mix(C,vec3(.42,.84,1.),arm*(.35+.45*b.z));C=mix(C,vec3(.90,.98,1.),smoothstep(.55,.95,arm*(.6+.5*c.x))*.75);C*=1.-vF.z*.88;
+C=mix(C,vec3(.40,.72,.98),f*.45);C+=vec3(1.)*pow(max(0.,dot(r,normalize(vec3(-.35,.80,.45)))),60.)*.9*(1.-vF.z);
+float al=smoothstep(.06,.45,vF.y)*(.90+.1*arm);if(al<.004)discard;gl_FragColor=vec4(C,al);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` }); return m;
+}
 /** A clear, wobbling ball of water: bright at the rim, with the colours of a soap film and two highlights. */
 export function bubbleSkin() {
   const u = { uN: { value: noise() }, uTime: SHARED.uTime, uK: { value: new THREE.Vector2(.05, 1) } };
   return Object.assign(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, side: THREE.DoubleSide, forceSinglePass: false,
     vertexShader: `uniform float uTime;uniform vec2 uK;varying vec3 vN,vP,vO;void main(){vec3 p=position;float a=uTime*3.1,w=sin(p.y*3.2+a)*.6+sin(p.x*4.1-a*1.3)*.5+sin(p.z*3.7+a*.8+p.y*2.)*.5;p*=1.+uK.x*w;vO=position;vN=normalize(normalMatrix*(normal+uK.x*2.2*vec3(cos(p.x*4.1-a*1.3)*2.,cos(p.y*3.2+a)*1.9,cos(p.z*3.7+a*.8)*1.8)));vec4 m=modelViewMatrix*vec4(p,1.);vP=m.xyz;gl_Position=projectionMatrix*m;}`,
-    fragmentShader: `varying vec3 vN,vP,vO;uniform sampler2D uN;uniform float uTime;uniform vec2 uK;void main(){vec2 q=vO.xy*.22+vec2(uTime*.05,-uTime*.08);vec4 a=texture2D(uN,q),b=texture2D(uN,q*2.3+vO.z*.2-vec2(uTime*.12,0.));vec3 n=normalize(vN);bool back=!gl_FrontFacing;if(back)n=-n;n=normalize(n+vec3(a.xy-.5,0.)*.55);vec3 e=normalize(-vP);float nv=clamp(dot(n,e),0.,1.),f=pow(1.-nv,2.4);vec3 r=reflect(-e,n);
-float s=pow(max(0.,dot(r,normalize(vec3(-.5,.7,.5)))),70.)*2.6+pow(max(0.,dot(r,normalize(vec3(.6,-.35,.7)))),26.)*.35;vec3 film=.5+.5*cos(6.283*(f*1.6+a.z*1.2+vec3(0.,.33,.67)));float vein=pow(max(0.,1.-abs(a.w*.6+b.x*.4-.5)*2.4),9.);
-vec3 C=mix(vec3(.012,.24,.74),vec3(.30,.78,1.),f)+film*vec3(.22,.16,.30)*f*.6+vec3(.20,.62,.9)*vein*.5;C+=s;float al=clamp(.17+.66*f+vein*.24+s,0.,1.)*uK.y*(back?.5:1.);gl_FragColor=vec4(C,al);
+    fragmentShader: `varying vec3 vN,vP,vO;uniform sampler2D uN;uniform float uTime;uniform vec2 uK;void main(){vec2 q=vO.xy*.10+vec2(uTime*.03,-uTime*.05);vec4 a=texture2D(uN,q),b=texture2D(uN,q*1.7+vO.z*.1-vec2(uTime*.06,0.));vec3 n=normalize(vN);bool back=dot(n,vP)>0.;if(back)n=-n;n=normalize(n+vec3(a.xy-.5,0.)*.22);vec3 e=normalize(-vP);float nv=clamp(dot(n,e),0.,1.),f=pow(1.-nv,2.6);vec3 r=reflect(-e,n);
+float s=pow(max(0.,dot(r,normalize(vec3(-.5,.7,.5)))),220.)*2.4+pow(max(0.,dot(r,normalize(vec3(.6,-.35,.7)))),120.)*.4;vec3 film=.5+.5*cos(6.283*(f*1.6+a.z*.7+vec3(0.,.33,.67)));float vein=smoothstep(.10,.0,abs(a.w*.6+b.x*.4-.5))*.5;
+vec3 C=mix(vec3(.004,.14,.56),vec3(.20,.68,1.),f)+film*vec3(.20,.12,.28)*f*.45+vec3(.10,.42,.8)*vein*.4;C+=s;float al=clamp(.06+.80*f+smoothstep(.45,.95,1.-nv)*.30+vein*.10+s,0.,1.)*uK.y*(back?.5:1.);gl_FragColor=vec4(C,al);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` }), { userData: u });
@@ -86,8 +100,7 @@ float cov=smoothstep(0.,.10,d)*vF.y,halo=smoothstep(-.60,.05,d)*uK.y*vF.y;if(hal
 gl_FragColor=vec4(gl_FragColor.rgb*cov+vec3(1.,.34,.06)*halo*(1.-cov),cov*mix(uK.x*.60,uK.x,smoothstep(.0,.40,d)));}` });
 }
 /** Wind you can see: long, clean white lines that race along the skin over a thin veil of mint. aF.x: how solid and white, aF.y: alpha, aF.z: how teal.
-    scale: how many lines along and across. stripes: ribbons that wind around a tube, spin: how fast they turn, wind: how steep they climb, wide: how wide each one is (0 to 1), veil: how much there is between them.
-    solid: 1 makes one bold ribbon out of a thin tube, white in the middle and teal along its edges. */
+    scale: how many lines along and across. stripes: ribbons that wind around a tube, spin: how fast they turn, wind: how steep they climb, wide: how wide each one is (0 to 1), veil: how much there is between them. */
 export function windSkin({ scale = [1, 1], speed = 1.6, thick = .8, stripes = 0, spin = 1, wind = 1, wide = .5, veil = 1 } = {}) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime, uS: { value: new THREE.Vector4(scale[0], scale[1], speed, thick) } }, vertexShader: V,
     fragmentShader: `varying vec3 vN,vP,vF;varying vec2 vU;uniform sampler2D uM;uniform float uTime;uniform vec4 uS;
