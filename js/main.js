@@ -13,6 +13,7 @@ import { Fighter, standing } from './fighter.js';
 import { makeFx, Trail, WARM } from './fx.js';
 import { MAPS, ARENAS, opts } from './maps.js';
 import { Realm } from './realm.js';
+import { ready as rocks } from './rocks.js';
 import { Stage, Crater, ground } from './stage.js';
 import { S, save } from './store.js';
 import * as UI from './ui.js';
@@ -106,7 +107,7 @@ function stageMenu({ screen, looks, spots, map }) {
 const proud = [9, 9], menuCam = { z: 7, x: 0, sy: 0, ppm: 200 };        // proud: seconds since a golem was picked, he shows off for a moment
 /** Pixels for a meter, and how far the picture is shifted, so that the golems fit the places the screen keeps free for them. */
 function frameMenu() {
-  const S0 = layout.spots?.filter(q => q.w > 30 && q.h > 40) || []; if (!S0.length) return; const w = innerWidth, h = innerHeight, ppm = Math.min(...S0.map(q => Math.min(q.h / 2.62, q.w / 1.9))), q = S0[0];
+  const S0 = layout.spots?.filter(q => q.w > 30 && q.h > 40) || []; if (!S0.length) { menuCam.sy = 0; return; } const w = innerWidth, h = innerHeight, ppm = Math.min(...S0.map(q => Math.min(q.h / 2.62, q.w / 1.9))), q = S0[0];
   Object.assign(menuCam, { ppm, z: h / ppm / 2 / Math.tan(camera.fov * Math.PI / 360), sy: (h / 2 + 1.02 * ppm - (q.y + q.h - .52 * ppm)) / h, xs: S0.map(q => (q.x + q.w / 2 - w / 2) / ppm) });
 }
 
@@ -128,7 +129,7 @@ function plan(kind) {
   return { kind, map: S.map, level: S.level, players: [me, foe(S.foeEl, S.foe, 'bot')] };
 }
 async function faceOff(m) {
-  document.body.className = 'menu vs'; const [a, b] = m.players; $('vs0').textContent = ELEMENTS[a.id].name; $('vs1').textContent = ELEMENTS[b.id].name; $('vs').style.setProperty('--e0', ELEMENTS[a.id].colors.spark); $('vs').style.setProperty('--e1', ELEMENTS[b.id].colors.spark);
+  document.body.className = 'menu vs'; const [a, b] = m.players; $('vs0').textContent = ELEMENTS[a.id].name; $('vs1').textContent = ELEMENTS[b.id].name; $('vs0').dataset.el = a.id; $('vs1').dataset.el = b.id; $('vs').style.setProperty('--e0', ELEMENTS[a.id].colors.spark); $('vs').style.setProperty('--e1', ELEMENTS[b.id].colors.spark);
   const w = innerWidth, h = innerHeight, tall = w < h; layout = { screen: 'vs', spots: [0, 1].map(i => ({ x: tall ? w * (.02 + .48 * i) : w * (.04 + .56 * i), y: h * .16, w: w * (tall ? .48 : .36), h: h * .66 })) }; setFighters(m.players.map(p => ({ stone: p.stone, id: p.id }))); m.players.forEach((p, i) => realm.tint(i, p.id)); realm.set({ left: a.id, right: b.id }); realm.burst(.6); proud.fill(0); await new Promise(r => setTimeout(r, TEST ? 0 : 1250));
 }
 async function startMatch(m, saved) {
@@ -144,7 +145,7 @@ async function startMatch(m, saved) {
 function startRound() {
   const kept = M.fresh ? [0, 0] : W.f.map(f => f.ult || 0); M.fresh = false; W = makeWorld(M.players); if (M.kind !== 'run' || run.n) W.f.forEach((f, i) => { f.ult = M.kind === 'run' && i ? 0 : kept[i]; }); crater.reset(); fx.reset();     // the ultimate bar carries over to the next round
   if (M.kind === 'run') W.f[0].hp = Math.round(W.f[0].max * run.hp);
-  fighters.forEach(b => { b.yaw = undefined; b.sg = 0; b.anim = ''; }); phase = 'intro'; wait = 1.9; $('pausebtn').textContent = M.net ? 'Menu' : 'Pause'; old = D; D = M.net ? new Duel({ key: M.key + '.' + round, me: M.mine, delay: delayFor(net.N.ping), help: net.askHelp }) : null; prev = W.f.map(f => [f.x, f.y]); shown = [1, 1]; lag = [1, 1]; keys.clear(); buildHud(); drawWins();
+  fighters.forEach(b => { b.yaw = undefined; b.sg = 0; b.anim = ''; }); phase = 'intro'; wait = 1.9; $('pausebtn').textContent = M.net ? 'Menu' : 'Pause'; old = D; D = M.net ? new Duel({ key: M.key + '.' + round, me: M.mine, delay: delayFor(net.N.ping), help: net.askHelp }) : null; prev = W.f.map(f => [f.x, f.y]); shown = [1, 1]; lag = [1, 1]; keys.clear(); buildHud(); drawWins(); $('hud').dataset.el = $('pause').dataset.el = M.players[mine()].id;
   if (M.kind === 'run') say('Rival ' + (run.n + 1), `${name(1)}, ${LEVELS[M.level].label.toLowerCase()}`, 1400); else if (M.kind === 'test') say('Practice', 'Powers recharge fast here. Pause to leave.', 1900); else say('Round ' + round, 'Get ready', 1100);
 }
 function endRound() {
@@ -156,7 +157,7 @@ function endRound() {
     if (won === 0) { run.hp = Math.min(1, W.f[0].hp / W.f[0].max + .35); run.n++; $('winner').textContent = `${run.n} down`; $('score').textContent = `${name(1)} is rubble. You patch up to ${Math.round(run.hp * 100)}% health before the next one.`; S.best = Math.max(S.best, run.n); }
     else { $('winner').textContent = 'Gauntlet over'; $('score').textContent = `You beat ${run.n} ${run.n === 1 ? 'rival' : 'rivals'}. Your best is ${S.best}.`; run.n = 0; run.hp = 1; }
   } else { $('winner').textContent = name(won) + ' wins'; $('score').textContent = `${wins[won]} rounds to ${wins[1 - won]}` + (M.net ? won === mine() ? '. You win!' : '. Your friend wins this one.' : M.kind === 'keys' ? `. Player ${won + 1} takes it.` : won === 0 ? ` against the ${LEVELS[M.level].label.toLowerCase()} bot.` : '. The bot takes this one.'); if (won === mine()) S.wins++; }
-  save(); $('overpic').src = UI.face(M.players[won].stone, M.players[won].id); $('again').textContent = M.kind === 'run' ? run.n ? 'Next rival' : 'Start over' : M.net ? net.theyWantAgain() ? 'Rematch? They want one' : 'Rematch' : 'Fight again'; $('again').disabled = false; $('relobby').hidden = !M.net; $('tomenu').textContent = M.net ? 'Leave' : 'Back to menu'; $('over').hidden = false; snd.play('bell', { n: 3 }); $('again').focus();
+  save(); $('over').dataset.el = M.players[won].id; $('overpic').src = UI.face(M.players[won].stone, M.players[won].id); $('again').textContent = M.kind === 'run' ? run.n ? 'Next rival' : 'Start over' : M.net ? net.theyWantAgain() ? 'Rematch? They want one' : 'Rematch' : 'Fight again'; $('again').disabled = false; $('relobby').hidden = !M.net; $('tomenu').textContent = M.net ? 'Leave' : 'Back to menu'; $('over').hidden = false; snd.play('bell', { n: 3 }); $('again').focus();
 }
 function toMenu() { touch.clear(); phase = 'menu'; inMenu = true; M = D = old = null; veil = false; document.body.className = 'menu'; $('pause').hidden = true; $('over').hidden = true; paused = false; snd.pauseMusic(true); for (const k of ['rocks', 'lines', 'hills', 'beams', 'bubbles', 'whips', 'sharks', 'balls', 'jets', 'suns', 'fires', 'dragons', 'blades', 'twisters']) W[k] = []; W.crater = W.pool = null; W.f.forEach(f => { f.state = 'idle'; f.burn = 0; }); crater.reset(); fx.reset(); dress(); UI.draw(true); }
 function setPaused(p) { if (p && phase !== 'fight' && phase !== 'intro') return; const far = !!M?.net; paused = p && !far; veil = p && far; if (veil) { keys.clear(); touch.clear(); } $('pausehead').textContent = far ? 'Menu' : 'Paused'; $('pausetext').hidden = far; $('quit').textContent = far ? 'Leave the fight' : 'Quit to menu'; $('pause').hidden = !p; snd.pauseMusic(paused); if (p) $('resume').focus(); else $('view').focus(); }
@@ -439,7 +440,7 @@ function frame(now) {
 // ---------- start ----------
 try {
   const bar = k => { $('loadbar').style.transform = `scaleX(${k})`; };
-  await Promise.all([loadAssets(renderer, opts.small, k => bar(k * .6)), Promise.race([document.fonts.load('800 40px "Saira Extra Condensed"'), new Promise(r => setTimeout(r, 1500))]).catch(() => {})]);
+  await Promise.all([rocks, loadAssets(renderer, opts.small, k => bar(k * .6)), Promise.race([document.fonts.load('800 40px "Saira Extra Condensed"'), new Promise(r => setTimeout(r, 1500))]).catch(() => {})]);
   fx = makeFx(scene, opts.small); crater = new Crater(scene); trails = [0, 1].map(() => new Trail(scene, ELEMENTS.earth.colors.trail)); realm = new Realm(renderer, scene, camera, opts.small); { const r = new RoomEnvironment(); menuEnv = pmrem.fromScene(r, .04).texture; r.dispose?.(); } resize(); bar(.8); dress(); phase = 'menu'; document.body.className = 'menu'; UI.show('home', false); bar(1); document.fonts.ready.then(() => { realm.places = null; if (phase === 'menu' && UI.now() === 'home') UI.draw(); });
   const code = /^#([a-z]{5})$/i.exec(location.hash)?.[1]; if (code) { history.replaceState(null, '', location.pathname + location.search); if (net.here) { UI.show('multi'); UI.joinRoom(code); } }       // a friend's link
   // a new version of the page reloads it: carry on with the fight that was going on
