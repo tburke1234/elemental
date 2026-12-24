@@ -109,6 +109,8 @@ const maple = () => canvasTex(64, 64, g => { g.fillStyle = '#fff'; g.translate(3
 const together = list => k => list.forEach(x => x && (x.busy ? x.busy(k) : x(k)));
 const tick = extra => (t, dt, hype = 0) => { clockU.value = t; hypeU.value += (hype - hypeU.value) * Math.min(1, dt * 6); extra?.(t, dt, hype); };
 const post = (g, x, z, color) => { const steel = new THREE.MeshBasicMaterial({ color: '#23262c' }), pad = new THREE.MeshBasicMaterial({ color }); const p = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, 1.75, 12), steel); p.position.set(x, .87, z); g.add(p); for (const y of [.55, .95, 1.35]) { const q = new THREE.Mesh(new THREE.CapsuleGeometry(.13, .2, 4, 10), pad); q.position.set(x, y, z + .06); g.add(q); } };
+/** The arenas you can pick. Boxing and the fight club, the two with a crowd, are put away for now. */
+export const ARENAS = ['shrine', 'roof', 'temple'];
 export const MAPS = {
   boxing: { name: 'Boxing Arena', async build(g) {
     await scenery('boxing', g, 1.25, .55);

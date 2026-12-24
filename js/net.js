@@ -1,7 +1,7 @@
 // Rooms for playing a friend over the internet. One makes a room and gets a code, the other types it in. PeerJS introduces the two
 // browsers to each other; after that they talk directly. "talk" always arrives and carries the arrangements, "keys" is quick and carries the buttons.
 import { ELEMENTS, STONES } from './data.js';
-import { MAPS } from './maps.js';
+import { ARENAS } from './maps.js';
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ', ROOM = 'boulder-brawl-v1-', VERSION = new URL(import.meta.url).searchParams.get('v') || 'dev', SILENT = 12000, LOADING = 60000, PART = 12000;
 const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k), str = s => typeof s === 'string' && s.length < 40;
 export const clean = s => String(s).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
@@ -52,15 +52,15 @@ function take(q, live) {
 function hear(m) {
   if (m.k !== undefined && m.b) return hooks.keys(m);
   switch (m.t) {
-    case 'hello': if (m.v !== VERSION) { say({ t: 'version' }); return leave('You two have different versions of the game. Both reload the page, then try again.'); } if (!own(ELEMENTS, m.id) || !own(STONES, m.stone)) return; N.friend = { id: m.id, stone: m.stone, ready: false }; if (!N.host && own(MAPS, m.map)) N.map = m.map; hooks.met(); set('lobby'); break;
+    case 'hello': if (m.v !== VERSION) { say({ t: 'version' }); return leave('You two have different versions of the game. Both reload the page, then try again.'); } if (!own(ELEMENTS, m.id) || !own(STONES, m.stone)) return; N.friend = { id: m.id, stone: m.stone, ready: false }; if (!N.host && ARENAS.includes(m.map)) N.map = m.map; hooks.met(); set('lobby'); break;
     case 'version': leave('You two have different versions of the game. Both reload the page, then try again.'); break;
     case 'full': leave('That room is full. Two players are in it already.'); break;
     case 'bye': leave('Your friend left.'); break;
     case 'look': if (N.friend && own(ELEMENTS, m.id) && own(STONES, m.stone)) { N.friend = { id: m.id, stone: m.stone, ready: !!m.ready }; if (N.state === 'lobby') { hooks.changed(); begin(); } } break;
-    case 'map': if (!N.host && own(MAPS, m.map)) { N.map = m.map; if (N.state === 'lobby') hooks.changed(); } break;
+    case 'map': if (!N.host && ARENAS.includes(m.map)) { N.map = m.map; if (N.state === 'lobby') hooks.changed(); } break;
     case 'ping': if (Number.isFinite(m.at)) say({ t: 'pong', at: m.at }); break;
     case 'pong': { const ms = performance.now() - m.at; if (ms >= 0 && ms < 9000) { pings.push(ms); if (pings.length > 8) pings.shift(); N.ping = [...pings].sort((a, b) => a - b)[pings.length >> 1]; if (N.state === 'lobby') hooks.pinged(); } break; }
-    case 'go': if (!N.host && N.friend && str(m.key) && own(MAPS, m.map) && Array.isArray(m.players) && m.players.length === 2 && m.players.every(p => p && own(ELEMENTS, p.id) && own(STONES, p.stone))) { again = [false, false]; loading = true; N.state = 'fight'; hooks.start({ key: m.key, map: m.map, players: m.players.map(p => ({ id: p.id, stone: p.stone })), mine: 1 }); } break;
+    case 'go': if (!N.host && N.friend && str(m.key) && ARENAS.includes(m.map) && Array.isArray(m.players) && m.players.length === 2 && m.players.every(p => p && own(ELEMENTS, p.id) && own(STONES, p.stone))) { again = [false, false]; loading = true; N.state = 'fight'; hooks.start({ key: m.key, map: m.map, players: m.players.map(p => ({ id: p.id, stone: p.stone })), mine: 1 }); } break;
     case 'up': if (str(m.key)) { ups[m.key] = true; if (waiting?.key === m.key) { waiting.yes(); waiting = null; } } break;
     case 'again': if (N.state === 'fight') { again[1] = true; hooks.again(); rematch(); } break;
     case 'lobby': if (N.state === 'fight') back(); break;

@@ -11,7 +11,8 @@ import { makeBot, LEVELS } from './bot.js';
 import { loadAssets, SHARED } from './golem.js';
 import { Fighter, standing } from './fighter.js';
 import { makeFx, Trail, WARM } from './fx.js';
-import { MAPS, opts } from './maps.js';
+import { MAPS, ARENAS, opts } from './maps.js';
+import { Realm } from './realm.js';
 import { Stage, Crater, ground } from './stage.js';
 import { S, save } from './store.js';
 import * as UI from './ui.js';
@@ -35,18 +36,19 @@ rim.position.set(-3, 5, -7); scene.add(sun, sun.target, hemi, rim);
 // pr: sharpness, post: film-style glow (computers only), sh: shadow size, busy: how much crowd and weather, wet: floor reflections.
 const TIERS = opts.small ? [{ pr: 1.25, sh: 1024, busy: .7, wet: 1 }, { pr: 1, sh: 1024, busy: .55 }, { pr: .85, sh: 512, busy: .45 }, { pr: .7, sh: 512, busy: .35 }, { pr: .6, sh: 256, busy: .2 }]
   : [{ pr: 1.5, post: 1, sh: 2048, busy: 1, wet: 1 }, { pr: 1, post: 1, sh: 1024, busy: 1, wet: 1 }, { pr: 1, sh: 1024, busy: .7, wet: 1 }, { pr: .85, sh: 512, busy: .5 }, { pr: .65, sh: 512, busy: .3 }];
-let composer, bloom, tier = 0, fixed = false, arena, fighters = [];
+let composer, bloom, tier = 0, fixed = false, arena, fighters = [], realm, inMenu = true, menuEnv;       // inMenu: the storm is on show, not the arena
 try { const q = localStorage.getItem('bb-quality'); if (q === 'high') fixed = true; else if (q === 'low') { fixed = true; tier = 3; } else tier = Math.min(3, +localStorage.getItem('bb-tier') || 0); } catch { /* fine */ }
-const wetness = () => TIERS[tier].wet && arena?.wet || 0;
+const wetness = () => !inMenu && TIERS[tier].wet && arena?.wet || 0;
+const glow = () => inMenu || !arena ? .32 : arena.bloom;
 function resize() {
   const w = innerWidth, h = innerHeight, Q = TIERS[tier], pr = Math.min(Math.max(1, devicePixelRatio || 1) * (Q.pr < 1 ? Q.pr : 1), Q.pr);
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
   if (Q.post && !composer) { composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .3, .55, .92); composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass()); }
-  if (Q.post) { composer.setPixelRatio(pr); composer.setSize(w, h); if (arena) bloom.strength = arena.bloom; }
+  if (Q.post) { composer.setPixelRatio(pr); composer.setSize(w, h); bloom.strength = glow(); }
   if (sun.shadow.mapSize.x !== Q.sh) { sun.shadow.mapSize.set(Q.sh, Q.sh); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  if (fx) fx.flow.amount = [1, .85, .7, .5, .35][Math.min(4, tier)] * (opts.small ? .75 : 1); arena?.busy?.(Q.busy); fighters.forEach(b => b.reflect(wetness())); camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (fx) fx.flow.amount = [1, .85, .7, .5, .35][Math.min(4, tier)] * (opts.small ? .75 : 1); arena?.busy?.(Q.busy); fighters.forEach(b => b.reflect(wetness())); camera.aspect = w / h; camera.updateProjectionMatrix(); realm?.resize(w, h, pr); if (phase === 'menu') UI.draw();
 }
-const draw = () => TIERS[tier].post ? composer.render(.016) : renderer.render(scene, camera);
+const draw = () => { if (inMenu) realm.draw(); return paint(); }, paint = () => TIERS[tier].post ? composer.render(.016) : renderer.render(scene, camera);
 /** Builds every shader and uploads every picture before the bell, so nothing stalls in the middle of a fight. */
 function warm() {
   const off = [], cull = []; scene.traverse(o => { if (!o.visible) { o.visible = true; off.push(o); } if (o.frustumCulled) { o.frustumCulled = false; cull.push(o); } });
@@ -62,21 +64,31 @@ const quality = () => { try { return localStorage.getItem('bb-quality') || 'auto
 addEventListener('resize', resize);
 
 // ---------- arena ----------
-let arenaWant; const built = {}, WHITE = new THREE.Color('#fff'), SHINE = { boxing: 1.05, shrine: .92, club: 1.12, roof: 1.25, temple: .95 };
+let arenaWant, layout = {}; const built = {}, WHITE = new THREE.Color('#fff'), SHINE = { boxing: 1.05, shrine: .92, club: 1.12, roof: 1.25, temple: .95 };
 let jobs = 0; const busy = on => { jobs = Math.max(0, jobs + (on ? 1 : -1)); $('busy').hidden = !jobs; };
-async function setMap(id) {
-  if (id === arenaWant) return built[id]; arenaWant = id; busy(true);
+async function setMap(id, quiet) {                  // quiet: made ready behind the menu
+  if (id === arenaWant) return built[id]; arenaWant = id; if (!quiet) busy(true);
   if (!built[id]) { const group = new THREE.Group(); built[id] = MAPS[id].build(group).then(m => ({ group, home: group.position.z, stage: new Stage(id).root, ...m })); built[id].catch(() => { delete built[id]; }); }
-  let next; try { next = await built[id]; } catch (e) { arenaWant = null; throw e; } finally { busy(false); } if (arenaWant !== id) return;
+  let next; try { next = await built[id]; } catch (e) { arenaWant = null; throw e; } finally { if (!quiet) busy(false); } if (arenaWant !== id) return;
   if (arena) scene.remove(arena.group, arena.stage); arena = next; scene.add(arena.group, arena.stage);
+  if (!arena.envMap) {                             // light the golems with the arena itself
+    const e = new THREE.Scene(), box = arena.group; scene.remove(box); e.background = typeof arena.bg === 'string' ? new THREE.Color(arena.bg) : arena.bg; box.visible = true; e.add(box, ...arena.lamps.map(([c, k, x, y, z, w, h]) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide, fog: false })); p.position.set(x, y, z); p.lookAt(0, 1, 0); return p; }));
+    arena.envMap = pmrem.fromScene(e, .03, .1, 90).texture; scene.add(box);
+  }
+  dress();
+}
+/** Shows either the arena or, in the menus, the storm. */
+function dress() {
+  realm.show(inMenu); if (arena) arena.group.visible = arena.stage.visible = !inMenu;
+  if (inMenu) {
+    scene.background = null; scene.fog = new THREE.Fog('#000', 300, 400); scene.environment = menuEnv; scene.environmentIntensity = .3; sun.color.set('#fff4e6'); sun.intensity = 2.5; sun.position.set(-4, 7.5, 7.5); hemi.color.set('#c9d6ff'); hemi.groundColor.set('#5a4636'); hemi.intensity = 1.25; rim.intensity = 2.2; document.body.dataset.map = '';
+    if (bloom) bloom.strength = glow(); fighters.forEach(b => b.reflect(0)); return;
+  }
+  const id = arenaWant;
   scene.background = typeof arena.bg === 'string' ? new THREE.Color(arena.bg) : arena.bg; scene.fog = new THREE.Fog(...arena.fog);
   // the scenery carries its own light, so these only fall on the golems and their rocks. Kept close to white, so his stones keep their real colours
   const near = (light, c, k) => light.color.set(c).lerp(WHITE, k), k = SHINE[id];
   near(sun, arena.sun[0], .5); sun.intensity = arena.sun[1] * k; sun.position.set(...arena.sun[2]).multiplyScalar(1.4); near(hemi, arena.hemi[0], .7); hemi.groundColor.set(arena.hemi[1]).lerp(WHITE, .25); hemi.intensity = arena.hemi[2] * 1.5 * k; near(rim, arena.rim[0], .25); rim.intensity = arena.rim[1] * .5; if (bloom) bloom.strength = arena.bloom;
-  if (!arena.envMap) {                             // light the golems with the arena itself
-    const e = new THREE.Scene(), box = arena.group; scene.remove(box); e.background = scene.background; e.add(box, ...arena.lamps.map(([c, k, x, y, z, w, h]) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide, fog: false })); p.position.set(x, y, z); p.lookAt(0, 1, 0); return p; }));
-    arena.envMap = pmrem.fromScene(e, .03, .1, 90).texture; scene.add(box);
-  }
   scene.environment = arena.envMap; scene.environmentIntensity = .25; document.body.dataset.map = id; arena.busy?.(TIERS[tier].busy); fighters.forEach(b => b.reflect(wetness()));
 }
 
@@ -85,8 +97,21 @@ function setFighters(looks) {
   const keep = [...fighters]; fighters = looks.map(l => { const key = JSON.stringify(l), i = keep.findIndex(b => b.key === key); if (i >= 0) return keep.splice(i, 1)[0]; const r = new Fighter(l); scene.add(r.root); r.reflect(wetness()); return r; }); keep.forEach(b => b.dispose());
 }
 
+/** What stands behind a menu screen. spots: where on the screen each golem goes. */
+function stageMenu({ screen, looks, spots, map }) {
+  if (startMatch.on || phase !== 'menu') return; layout = { screen, spots }; setFighters(looks); looks.forEach((l, i) => realm.tint(i, l.id)); rim.color.set(ELEMENTS[looks[0]?.id || 'fire'].colors.spark).lerp(WHITE, .35);
+  const [a, b] = looks; realm.set({ home: screen === 'home', left: screen === 'fight' || screen === 'moves' ? a.id : null, right: b?.id, dim: { home: 1, maps: .8, multi: .7, settings: .4, moves: .55 }[screen] || .62 });
+  if (map) setMap(map, true).catch(() => toast('That arena could not load. Check your connection.'));
+}
+const proud = [9, 9], menuCam = { z: 7, x: 0, sy: 0, ppm: 200 };        // proud: seconds since a golem was picked, he shows off for a moment
+/** Pixels for a meter, and how far the picture is shifted, so that the golems fit the places the screen keeps free for them. */
+function frameMenu() {
+  const S0 = layout.spots?.filter(q => q.w > 30 && q.h > 40) || []; if (!S0.length) return; const w = innerWidth, h = innerHeight, ppm = Math.min(...S0.map(q => Math.min(q.h / 2.62, q.w / 1.9))), q = S0[0];
+  Object.assign(menuCam, { ppm, z: h / ppm / 2 / Math.tan(camera.fov * Math.PI / 360), sy: (h / 2 + 1.02 * ppm - (q.y + q.h - .52 * ppm)) / h, xs: S0.map(q => (q.x + q.w / 2 - w / 2) / ppm) });
+}
+
 // ---------- match ----------
-let fx, crater, trails, W = makeWorld([{ id: 'earth' }, { id: 'earth' }]), phase = 'load', layout = 'solo', T = 0, wins = [0, 0], round = 1, brains = [], paused = false, wait = 0, prev = [], shown = [], lag = [], hud = [], M = null, D = null, old = null, veil = false, sentAt = 0, shake = 0, punchIn = 0, slow = 1, hype = 0;
+let fx, crater, trails, W = makeWorld([{ id: 'earth' }, { id: 'earth' }]), phase = 'load', T = 0, wins = [0, 0], round = 1, brains = [], paused = false, wait = 0, prev = [], shown = [], lag = [], hud = [], M = null, D = null, old = null, veil = false, sentAt = 0, shake = 0, punchIn = 0, slow = 1, hype = 0;
 const run = { n: 0, hp: 1 };                         // the gauntlet: rivals beaten, health carried over
 const say = (big, small = '', ms = 1300) => { const e = $('say'); e.textContent = ''; const b = document.createElement('b'), s = document.createElement('span'); b.textContent = big; s.textContent = small; e.append(b, s); e.className = ''; void e.offsetWidth; e.className = 'on'; clearTimeout(say.t); say.t = setTimeout(() => { e.className = ''; }, ms); };
 const pop = (e, text) => { if (!e) return; e.textContent = text; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }, note = (i, text) => pop(hud[i]?.note, text);
@@ -97,15 +122,19 @@ const name = i => { const [a, b] = M.players, p = M.players[i]; return a.id === 
 function plan(kind) {
   // never two that look the same
   const list = Object.keys(STONES), at = list.indexOf(S.me), els = Object.keys(ELEMENTS), me = { id: S.meEl, stone: S.me, ctl: 'p1' }, foe = (id, stone, ctl) => ({ id, stone: id === me.id && stone === S.me ? list[(at + 3) % 5] : stone, ctl });
-  if (kind === 'keys') return { kind, map: S.map, level: S.level, players: [me, foe(S.twoEl, S.two, 'p2')] };
+  if (kind === 'keys') return { kind, map: S.map, level: 'easy', players: [me, foe(S.twoEl, S.two, 'p2')] };
   if (kind === 'test') return { kind, map: S.map, level: 'easy', players: [me, foe(S.foeEl, S.foe, 'dummy')] };
-  if (kind === 'run') { const n = run.n; return { kind, map: Object.keys(MAPS)[(n + 1) % 5], level: n < 3 ? 'easy' : n < 7 ? 'normal' : 'hard', players: [me, foe(els[(els.indexOf(S.meEl) + 1 + n) % els.length], list[(at + 1 + n % 4) % 5], 'bot')] }; }
+  if (kind === 'run') { const n = run.n; return { kind, map: ARENAS[(ARENAS.indexOf(S.map) + n) % ARENAS.length], level: n < 3 ? 'easy' : n < 7 ? 'normal' : 'hard', players: [me, foe(els[(els.indexOf(S.meEl) + 1 + n) % els.length], list[(at + 1 + n % 4) % 5], 'bot')] }; }
   return { kind, map: S.map, level: S.level, players: [me, foe(S.foeEl, S.foe, 'bot')] };
+}
+async function faceOff(m) {
+  document.body.className = 'menu vs'; const [a, b] = m.players; $('vs0').textContent = ELEMENTS[a.id].name; $('vs1').textContent = ELEMENTS[b.id].name; $('vs').style.setProperty('--e0', ELEMENTS[a.id].colors.spark); $('vs').style.setProperty('--e1', ELEMENTS[b.id].colors.spark);
+  const w = innerWidth, h = innerHeight, tall = w < h; layout = { screen: 'vs', spots: [0, 1].map(i => ({ x: tall ? w * (.02 + .48 * i) : w * (.04 + .56 * i), y: h * .16, w: w * (tall ? .48 : .36), h: h * .66 })) }; setFighters(m.players.map(p => ({ stone: p.stone, id: p.id }))); m.players.forEach((p, i) => realm.tint(i, p.id)); realm.set({ left: a.id, right: b.id }); realm.burst(.6); proud.fill(0); await new Promise(r => setTimeout(r, TEST ? 0 : 1250));
 }
 async function startMatch(m, saved) {
   if (startMatch.on) return; startMatch.on = true; snd.startAudio(); save(); let over = null;
   try {
-    M = m; M.fresh = !(m.kind === 'run' && run.n); await setMap(m.map); if (M !== m) throw new Error('left'); setFighters(m.players.map(p => ({ stone: p.stone, id: p.id }))); trails.forEach((t, i) => t.c.set(ELEMENTS[m.players[i].id].colors.trail));
+    M = m; M.fresh = !(m.kind === 'run' && run.n); const face = phase === 'menu' && m.kind !== 'test' ? faceOff(m) : null; await setMap(m.map); await face; if (M !== m) throw new Error('left'); inMenu = false; dress(); setFighters(m.players.map(p => ({ stone: p.stone, id: p.id }))); trails.forEach((t, i) => t.c.set(ELEMENTS[m.players[i].id].colors.trail));
     busy(true); await new Promise(r => setTimeout(r, 30)); fighters.forEach((b, i) => { b.show(standing(i ? 2.1 : -2.1, i ? -1 : 1), .02); }); warm(); if (m.net) { $('busy').textContent = 'Waiting for your friend…'; await net.loaded(m.key); if (M !== m) throw new Error('left'); } busy(false); $('busy').textContent = 'Loading…'; slowN = slowT = 0; restT = .8; wins = saved?.wins || [0, 0]; round = saved?.round || 1; paused = false; $('pause').hidden = true; $('over').hidden = true;
     brains = m.players.map(p => p.ctl === 'bot' ? makeBot(m.level) : null);
     document.body.className = 'fight' + (m.players[1].ctl === 'p2' ? ' two' : ''); snd.pauseMusic(false); startRound(); $('view').focus();
@@ -129,7 +158,7 @@ function endRound() {
   } else { $('winner').textContent = name(won) + ' wins'; $('score').textContent = `${wins[won]} rounds to ${wins[1 - won]}` + (M.net ? won === mine() ? '. You win!' : '. Your friend wins this one.' : M.kind === 'keys' ? `. Player ${won + 1} takes it.` : won === 0 ? ` against the ${LEVELS[M.level].label.toLowerCase()} bot.` : '. The bot takes this one.'); if (won === mine()) S.wins++; }
   save(); $('overpic').src = UI.face(M.players[won].stone, M.players[won].id); $('again').textContent = M.kind === 'run' ? run.n ? 'Next rival' : 'Start over' : M.net ? net.theyWantAgain() ? 'Rematch? They want one' : 'Rematch' : 'Fight again'; $('again').disabled = false; $('relobby').hidden = !M.net; $('tomenu').textContent = M.net ? 'Leave' : 'Back to menu'; $('over').hidden = false; snd.play('bell', { n: 3 }); $('again').focus();
 }
-function toMenu() { touch.clear(); phase = 'menu'; M = D = old = null; veil = false; document.body.className = 'menu'; $('pause').hidden = true; $('over').hidden = true; paused = false; snd.pauseMusic(true); for (const k of ['rocks', 'lines', 'hills', 'beams', 'bubbles', 'whips', 'sharks', 'balls', 'jets', 'suns', 'fires', 'dragons', 'blades', 'twisters']) W[k] = []; W.crater = W.pool = null; W.f.forEach(f => { f.state = 'idle'; f.burn = 0; }); crater.reset(); fx.reset(); UI.draw(false); }
+function toMenu() { touch.clear(); phase = 'menu'; inMenu = true; M = D = old = null; veil = false; document.body.className = 'menu'; $('pause').hidden = true; $('over').hidden = true; paused = false; snd.pauseMusic(true); for (const k of ['rocks', 'lines', 'hills', 'beams', 'bubbles', 'whips', 'sharks', 'balls', 'jets', 'suns', 'fires', 'dragons', 'blades', 'twisters']) W[k] = []; W.crater = W.pool = null; W.f.forEach(f => { f.state = 'idle'; f.burn = 0; }); crater.reset(); fx.reset(); dress(); UI.draw(true); }
 function setPaused(p) { if (p && phase !== 'fight' && phase !== 'intro') return; const far = !!M?.net; paused = p && !far; veil = p && far; if (veil) { keys.clear(); touch.clear(); } $('pausehead').textContent = far ? 'Menu' : 'Paused'; $('pausetext').hidden = far; $('quit').textContent = far ? 'Leave the fight' : 'Quit to menu'; $('pause').hidden = !p; snd.pauseMusic(paused); if (p) $('resume').focus(); else $('view').focus(); }
 const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); };
 
@@ -303,7 +332,7 @@ const muted = () => $('mute').getAttribute('aria-pressed') === 'true';
 function mute() { const m = !muted(); $('mute').setAttribute('aria-pressed', m); $('mute').textContent = m ? 'Sound off' : 'Sound on'; snd.setMuted(m); }
 UI.init({
   muted, mute, touch: () => document.documentElement.classList.contains('touch'), quality, setQuality, full: document.documentElement.requestFullscreen ? fullscreen : null, sound: k => { snd.startAudio(); snd.play(k); },
-  stage(looks, how, map) { if (startMatch.on || phase !== 'menu') return; layout = how; setFighters(looks); setMap(map).catch(() => toast('That arena could not load. Check your connection.')); },
+  stage: stageMenu, buttons: top => realm.buttons(top), hover: id => realm.hover(id), picked: i => { proud[i] = 0; realm.burst(.35); }, toast: t => toast(t),
   async copy() { const url = location.origin + location.pathname + '#' + net.N.code; try { if (document.documentElement.classList.contains('touch') && navigator.share) await navigator.share({ title: 'Boulder Brawl', text: 'Fight me in Boulder Brawl. The code is ' + net.N.code, url }); else { await navigator.clipboard.writeText(url); toast('Link copied. Send it to your friend.'); } } catch (e) { if (e.name !== 'AbortError') toast('Copying didn\'t work here. The code is all they need.'); } },
   start(kind) { if (kind === 'run') Object.assign(run, { n: 0, hp: 1 }); startMatch(plan(kind)); },
 });
@@ -312,10 +341,10 @@ $('again').addEventListener('click', () => { if (!M.net) return startMatch(M.kin
 // ---------- a friend, over the internet ----------
 const kinds = w => Object.entries(makeWorld(M.players)).every(([k, v]) => Array.isArray(v) === Array.isArray(w[k]) && typeof v === typeof w[k] || v === null || w[k] === null && k === 'winner');
 net.init({
-  changed: () => { if (phase === 'menu' && UI.now() === 'versus') UI.draw(); }, pinged: () => UI.pinged(), met: () => { snd.play('bell', { n: 1 }); },
+  changed: () => { if (phase === 'menu' && !startMatch.on) UI.changed(); }, pinged: () => UI.pinged(), met: () => { snd.play('bell', { n: 1 }); },
   start: m => startMatch({ kind: 'net', net: true, key: m.key, map: m.map, level: 'easy', mine: m.mine, players: m.players.map((p, i) => ({ ...p, ctl: i === m.mine ? 'p1' : 'net' })) }),
-  gone(note, fight) { if (fight) { toMenu(); UI.show('versus', false); } else if (UI.now() === 'versus') UI.draw(); if (note && fight) toast(note); },
-  lobby() { toMenu(); UI.show('versus', false); }, again() { if (phase === 'over' && !$('again').disabled) $('again').textContent = 'Rematch? They want one'; },
+  gone(note, fight) { if (fight) { toMenu(); UI.toRoom(); } else UI.changed(); if (note && fight) toast(note); },
+  lobby() { toMenu(); UI.toRoom(); }, again() { if (phase === 'over' && !$('again').disabled) $('again').textContent = 'Rematch? They want one'; },
   // which buttons they have down. Someone still finishing a round that is over here may need the last of mine again
   keys(m) { const d = [D, old].find(d => d && d.key === m.k); if (!d) return; d.hear(m); if ((d !== D || phase !== 'fight') && m.a < d.mine.length) net.sayKeys(d.packet()); if (document.hidden) unseen(); },
   help: () => { if (D) net.sendWorld(D.key, D.n, W); },
@@ -330,7 +359,7 @@ const cam = { x: 0, y: 1.6, z: 9, ty: 1.15, sx: 0, sy: 0 };
 function tickCamera(dt) {
   const menu = phase === 'menu', tan = Math.tan(camera.fov * Math.PI / 360), wide = camera.aspect > 1; let x, y, z, ty, sx = 0, sy = 0;
   if (menu) {
-    z = layout === 'duel' ? Math.max(6.4, (wide ? 6.2 : 4.6) / 2 / tan / camera.aspect) : wide ? 6.4 : 9.4; x = Math.sin(T * .22) * .3; y = 1.35; ty = 1.02; if (layout === 'solo') { if (wide) sx = -.24; else sy = .2; } else sy = wide ? .12 : .2;
+    frameMenu(); z = menuCam.z; x = calm ? 0 : Math.sin(T * .22) * .12; y = 1.02 + z * .045; ty = 1.02; sy = menuCam.sy;
   } else {
     // wide enough for both of them, tall enough for whoever is in the air (or the mountain) to stay clear of the health bars, low enough to see the edge of the stage
     const F = W.f.filter(f => f.state !== 'ko' || !W.live && f.y > -1), big = W.crater && W.crater.t < 110 || W.f.some(f => f.state === 'ult' && f.r.ult === 'quake' && f.t > 30), xs = F.length ? F.map(f => clampN(f.x, -10, 10)) : [0]; if (big) xs.push(-RULES.edge + .4, RULES.edge - .4); if (F.length) for (const q of W.sharks) if (q.phase === 'under') xs.push(q.x); else if (q.phase === 'leap' && q.k < 66) xs.push(q.x, clampN(maw(q)[0] + q.dir * .8, -10, 10)); if (F.length) for (const q of W.dragons) if (q.go) xs.push(clampN(q.x, -9, 9));
@@ -340,9 +369,16 @@ function tickCamera(dt) {
     if (z > (narrow ? 36 : 30)) { z = narrow ? 36 : 30; const half = z * tan * camera.aspect - 1; const own = W.f[mine()]; x = clampN(x, own.x - half, own.x + half); }        // too far apart for a tall phone screen: stay with whoever plays here
     ty = low + high / 2; y = ty + .55 + (z - 7) * .06; z *= 1 - punchIn * .13;
   }
-  const k = damp(menu ? 5 : 8, dt); for (const [n, v] of Object.entries({ x, y, z, ty, sx, sy })) cam[n] = lerp(cam[n], v, k);
-  const s = calm ? 0 : shake, j = () => (Math.random() - .5) * s; camera.position.set(cam.x + j(), cam.y + j(), cam.z); camera.lookAt(cam.x * (menu ? .4 : 1) + j() * .5, cam.ty, 0); if (arena) { const [n, m] = arena.fog.slice(1), d = Math.max(0, cam.z - 9); scene.fog.near = n + d; scene.fog.far = m + d; arena.group.position.set(j() * .3, j() * .25, arena.home); }
-  const w = innerWidth, h = innerHeight; camera.setViewOffset(w, h, cam.sx * w, cam.sy * h, w, h);
+  const k = menu && layout.screen !== menuCam.was ? 1 : damp(menu ? 7 : 8, dt); menuCam.was = menu ? layout.screen : ''; for (const [n, v] of Object.entries({ x, y, z, ty, sx, sy })) cam[n] = lerp(cam[n], v, k);
+  const s = calm ? 0 : shake, j = () => (Math.random() - .5) * s; camera.position.set(cam.x + j(), cam.y + j(), cam.z); camera.lookAt(cam.x * (menu ? .4 : 1) + j() * .5, cam.ty, 0); if (arena && !inMenu) { const [n, m] = arena.fog.slice(1), d = Math.max(0, cam.z - 9); scene.fog.near = n + d; scene.fog.far = m + d; arena.group.position.set(j() * .3, j() * .25, arena.home); }
+  const w = innerWidth, h = innerHeight; camera.setViewOffset(w, h, cam.sx * w, cam.sy * h, w, h); if (menu) realm.shift(cam.sy);
+}
+
+/** A controller moves through the menus: stick or D-pad, A to press, B to go back. */
+let padWas = '', padAt = 0, padSeen = 0; const nav = { l: () => UI.move(-1, 0), r: () => UI.move(1, 0), u: () => UI.move(0, -1), d: () => UI.move(0, 1), a: () => { const b = document.activeElement; if (b?.matches?.('button')) b.click(); else UI.move(0, 1); }, b: () => { if (phase === 'menu' && UI.now() !== 'home') UI.back(); } };
+function padMenu() {
+  let g; try { g = [...(navigator.getGamepads?.() || [])].find(Boolean); } catch { /* blocked */ } if (!g) { padWas = ''; return; } const on = i => g.buttons[i]?.pressed, x = g.axes[0] || 0, y = g.axes[1] || 0, now = on(0) ? 'a' : on(1) ? 'b' : on(14) || x < -.6 ? 'l' : on(15) || x > .6 ? 'r' : on(12) || y < -.6 ? 'u' : on(13) || y > .6 ? 'd' : '', t = performance.now(), fresh = t - padSeen > 250; padSeen = t; if (fresh) { padWas = now; padAt = t + 600; return; }     // a button still held from the fight doesn't count
+  if (now !== padWas) { if (now) nav[now](); padAt = t + 420; padWas = now; } else if (now && 'lrud'.includes(now) && t > padAt) { nav[now](); padAt = t + 130; }
 }
 
 // ---------- main loop ----------
@@ -360,8 +396,11 @@ const cheer = () => { const f = W.f[W.winner]; if (f?.state === 'idle' && f.y ==
 function advance(dt) {
   T += dt; SHARED.uTime.value = T; slow = lerp(slow, 1, damp(slow < .5 ? .9 : 3, dt)); const sdt = dt * slow * (D && phase === 'fight' ? D.pace : 1);
   if (phase === 'menu') {
-    fighters.forEach((r, i) => { const duel = layout === 'duel', x = duel ? (i ? 1 : -1) * (camera.aspect > 1 ? 1.25 : .85) : 0; r.spinY = duel ? (i ? -.35 : .35) : .75 + Math.sin(T * .5) * .5; r.show(standing(x, i && duel ? -1 : 1), dt); });
-    trails.forEach(t => t.tick(false)); fx.drawPowers(W, dt); crater.show(W, dt, ULTS.quake); arena?.update?.(T, dt, 0); fx.tick(dt); decay(dt); tickCamera(dt); tapped.clear(); return;
+    tickCamera(dt); realm.tick(dt, calm); fighters.forEach((r, i) => {
+      const x = menuCam.xs?.[i] || 0, f = standing(0, i ? -1 : 1), bob = calm ? 0 : Math.sin(T * .9 + i * 2) * .035, pop = Math.max(0, 1 - proud[i] / .28); proud[i] += dt; if (proud[i] < 1.5) { f.state = 'win'; f.t = proud[i] * 60; }
+      r.spinY = layout.screen === 'moves' ? .8 + Math.sin(T * .5) * .5 : (i ? -1 : 1) * (layout.screen === 'home' ? .42 : .5); r.show(f, dt, x, bob + pop * pop * .7); const s = realm.stands[i]; s.position.set(x, bob, 0); s.rotation.y = .1 * Math.sin(T * .3 + i);
+    }); realm.stands.forEach((s, i) => { s.visible = i < fighters.length; });
+    trails.forEach(t => t.tick(false)); fx.drawPowers(W, dt); crater.show(W, dt, ULTS.quake); fx.tick(dt); decay(dt); tapped.clear(); padMenu(); return;
   }
   if (phase === 'intro' && (wait -= dt) <= 0) { phase = 'fight'; say('Fight', '', 700); snd.play('bell'); }
   if (phase === 'fight') {
@@ -394,17 +433,17 @@ function advance(dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now;
-  if (!paused) advance(dt); draw(); if (phase !== 'menu' && !paused) pace(raw);
+  if (!paused) advance(dt); else padMenu(); if (phase === 'over') padMenu(); draw(); if (phase === 'menu') realm.pace(raw); else if (!paused) pace(raw);
 }
 
 // ---------- start ----------
 try {
   const bar = k => { $('loadbar').style.transform = `scaleX(${k})`; };
   await Promise.all([loadAssets(renderer, opts.small, k => bar(k * .6)), Promise.race([document.fonts.load('800 40px "Saira Extra Condensed"'), new Promise(r => setTimeout(r, 1500))]).catch(() => {})]);
-  fx = makeFx(scene, opts.small); crater = new Crater(scene); trails = [0, 1].map(() => new Trail(scene, ELEMENTS.earth.colors.trail)); resize(); bar(.7); setFighters([{ stone: S.me, id: S.meEl }]); await setMap(S.map); bar(1); phase = 'menu'; document.body.className = 'menu'; UI.show('home', false);
-  const code = /^#([a-z]{5})$/i.exec(location.hash)?.[1]; if (code) { history.replaceState(null, '', location.pathname + location.search); if (net.here) { UI.show('versus'); UI.joinRoom(code); } }       // a friend's link
+  fx = makeFx(scene, opts.small); crater = new Crater(scene); trails = [0, 1].map(() => new Trail(scene, ELEMENTS.earth.colors.trail)); realm = new Realm(renderer, scene, camera, opts.small); { const r = new RoomEnvironment(); menuEnv = pmrem.fromScene(r, .04).texture; r.dispose?.(); } resize(); bar(.8); dress(); phase = 'menu'; document.body.className = 'menu'; UI.show('home', false); bar(1); document.fonts.ready.then(() => { realm.places = null; if (phase === 'menu' && UI.now() === 'home') UI.draw(); });
+  const code = /^#([a-z]{5})$/i.exec(location.hash)?.[1]; if (code) { history.replaceState(null, '', location.pathname + location.search); if (net.here) { UI.show('multi'); UI.joinRoom(code); } }       // a friend's link
   // a new version of the page reloads it: carry on with the fight that was going on
   const hot = window.claude?.hot; hot?.snapshot?.(() => M && !M.net && phase !== 'over' ? { m: M, wins, round, run } : {}); hot?.ready?.(d => { if (d?.m?.players) { Object.assign(run, d.run); startMatch(d.m, d); } });
-  if (TEST) window.game = { advance, draw, scene, camera, renderer, S, UI, plan, startMatch, toMenu, onEvent, fx, ELEMENTS, get crater() { return crater; }, get arena() { return arena; }, get W() { return W; }, get D() { return D; }, net, get M() { return M; }, get phase() { return phase; }, get fighters() { return fighters; }, brain: (i, l) => { brains[i] = l && makeBot(l); }, set tier(t) { tier = t; fixed = true; resize(); } };
+  if (TEST) window.game = { advance, draw, scene, camera, renderer, S, UI, plan, startMatch, toMenu, onEvent, fx, ELEMENTS, get crater() { return crater; }, get arena() { return arena; }, realm, proud, faceOff, get layout() { return layout; }, dress, set inMenu(v) { inMenu = v; dress(); }, get W() { return W; }, get D() { return D; }, net, get M() { return M; }, get phase() { return phase; }, get fighters() { return fighters; }, brain: (i, l) => { brains[i] = l && makeBot(l); }, set tier(t) { tier = t; fixed = true; resize(); } };
   else requestAnimationFrame(t => { last = t; frame(t); });
 } catch (e) { console.error(e); $('loadmsg').textContent = 'The game could not start. It needs a browser with 3D graphics (WebGL) and a working connection. Reload to try again.'; }
