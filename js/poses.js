@@ -15,30 +15,27 @@ const JAB_W = K({ hx: -.03, ct: .22, fx: .38, fy: 1.36, fz: -.08 });
 const JAB_H = K({ hx: .16, hp: .16, ht: .68, st: .16, ct: .26, fx: 1.30, fy: 1.50, fz: -.02, nx: .28, ny: 1.26, nz: .46, ffx: .48, nft: -.15 });
 const CROSS_W = K({ hx: .0, ht: .72, st: .2, ct: .25, nx: .0, ny: 1.26, nz: .66, fx: .55, fy: 1.42 });
 const CROSS_H = K({ hx: .28, hp: .22, ht: -.18, st: -.28, ct: -.42, nx: 1.42, ny: 1.44, nz: .04, fx: .36, fy: 1.30, fz: -.36, nfx: -.42, nft: -.55, nfw: .3, ffx: .52, hy: .82 });
-const HAM_W = K({ hx: -.08, hp: -.10, sp: -.16, cp: -.14, ht: .62, nx: -.05, ny: 2.24, nz: .40, np: .6, fx: .05, fy: 2.22, fz: -.18, fp: .6, hy: .90, ffx: .44, ffy: .10 });
-const HAM_H = K({ hx: .32, hp: .55, sp: .32, cp: .2, ht: .22, nx: 1.12, ny: .72, nz: .16, fx: 1.12, fy: .72, fz: -.16, hy: .70, ffx: .72, nft: -.5, dp: -.1 });
-const ELB_W = K({ hx: -.10, ht: .95, st: .22, ct: .25, nx: -.30, ny: 1.30, nz: .62, np: .5, fx: .50, fy: 1.34 });
-const ELB_H = K({ hx: .46, hp: .26, ht: -.30, st: -.32, ct: -.40, nx: 1.18, ny: 1.42, nz: -.22, np: .95, fx: .30, fy: 1.18, fz: -.46, ffx: .82, nfx: -.30, nft: -.6, nfw: .2, hy: .76 });
 const UP_W = K({ hx: .02, hy: .52, hp: .46, sp: .22, ht: .62, nx: .02, ny: .42, nz: .56, fx: .52, fy: 1.02, dp: -.2, ffx: .46, nfx: -.38 });
 const UP_H = K({ hx: .30, hy: .99, hp: -.10, sp: -.14, cp: -.18, ht: -.25, st: -.22, ct: -.3, nx: .60, ny: 2.36, nz: .06, np: .2, fx: -.10, fy: .92, fz: -.62, ffx: .46, nfx: -.20, nft: -.7, dp: .25 });
-// ---- kicks
-const KICK_W = K({ hx: -.06, hy: .88, hp: -.04, ht: .30, nfx: .30, nfy: .72, nfz: .22, nft: .3, nk: .2, nx: .16, ny: 1.12, nz: .60, fx: .50, fy: 1.40, ffx: .10 });
-const KICK_H = K({ hx: .06, hy: .90, hp: -.34, sp: -.06, ht: .05, nfx: 1.10, nfy: 1.02, nfz: .10, nft: 1.1, nfw: .1, nx: -.18, ny: 1.10, nz: .66, fx: .42, fy: 1.32, ffx: .06, ffw: -.5, dp: .1 });
-const BOOT_W = K({ hx: -.10, hy: .84, hp: .10, ht: -.10, nfx: .26, nfy: .66, nfz: .16, nft: .5, nx: .3, ny: 1.0, nz: .6, ffx: .02 });
-const BOOT_H = K({ hx: .24, hy: .90, hp: -.52, sp: -.1, ht: -.15, nfx: 1.30, nfy: .92, nfz: .04, nft: 1.35, nx: -.30, ny: .98, nz: .62, fx: .10, fy: 1.10, fz: -.62, ffx: .10, ffw: -.7, fft: -.2 });
-const RND_W = K({ hx: -.04, hy: .84, ht: .95, st: .2, ct: .2, nfx: -.52, nfy: .30, nfz: .50, nx: .40, ny: 1.30, nz: .40, fx: .46, fy: 1.40 });
-const RND_M = K({ hx: .04, hy: .90, hp: -.30, hr: -.30, ht: .20, nfx: .40, nfy: 1.10, nfz: .85, nft: .4, nk: .6, nx: -.12, ny: 1.02, nz: .66, fx: .34, fy: 1.40, ffx: .08, ffw: -.6 });
-const RND_H = K({ hx: .12, hy: .92, hp: -.50, hr: -.36, ht: -.35, nfx: 1.05, nfy: 1.38, nfz: .12, nft: .9, nk: .6, nx: -.40, ny: .98, nz: .50, fx: .10, fy: 1.30, fz: -.5, ffx: .08, ffw: -.9, dp: .1 });
-const RND_T = K({ hx: .10, hy: .88, hp: -.20, ht: -.55, nfx: .62, nfy: .70, nfz: -.55, nft: .4, nx: -.10, ny: 1.0, nz: .55, ffx: .08, ffw: -1.0 });
+const HOOK_W = K({ hx: -.04, ht: .12, st: -.12, ct: -.22, fx: -.02, fy: 1.46, fz: -.92, fp: .5, nx: .34, ny: 1.30, nz: .42 });
+const HOOK_H = K({ hx: .34, hp: .18, ht: 1.05, st: .30, ct: .42, fx: 1.10, fy: 1.52, fz: .24, fp: .9, nx: .10, ny: 1.16, nz: .66, ffx: .66, nfx: -.34, fft: -.3, hy: .80 });
 const CROUCH = K({ hy: .46, hp: .42, sp: .16, ht: .5, nx: .40, ny: .84, nz: .46, fx: .62, fy: 1.02, fz: -.10, nfx: -.36, ffx: .38, nk: .35, fk: .2, dp: -.05 });
 // ---- air
 const JUMP_UP = K({ hy: .95, hp: .10, nx: .24, ny: 1.50, nz: .62, fx: .50, fy: 1.70, fz: -.30, nfx: -.28, nfy: .10, nft: -.6, ffx: .24, ffy: .28, fft: -.3 });
 const JUMP_TUCK = K({ hy: .92, hp: .30, sp: .15, nx: .36, ny: 1.06, nz: .60, fx: .50, fy: 1.16, fz: -.40, nfx: .02, nfy: .46, nft: -.3, ffx: .30, ffy: .56, fft: -.2 });
 const JUMP_DN = K({ hy: .94, hp: .10, nx: .10, ny: 1.44, nz: .86, fx: .34, fy: 1.56, fz: -.70, nfx: -.18, nfy: .08, nft: -.4, ffx: .26, ffy: .10, fft: -.3 });
-const AK_H = K({ hy: .94, hp: -.28, ht: .10, nfx: 1.02, nfy: .52, nfz: .12, nft: 1.0, ffx: -.06, ffy: .50, fft: -.6, nx: -.16, ny: 1.26, nz: .66, fx: .50, fy: 1.42 });
+// ---- punches in the air, and coming down fist first
+const AP = K({ hy: .93, hp: .14, sp: .08, nx: .22, ny: 1.24, nz: .52, fx: .48, fy: 1.40, fz: -.14, nfx: -.26, nfy: .38, nft: -.5, ffx: .14, ffy: .52, fft: -.4 });
+const AJAB_H = K({ hx: .10, ht: .82, st: .2, ct: .32, fx: 1.38, fy: 1.50, fz: .0, nx: -.02, nfx: -.36 }, AP), ACROSS_H = K({ hx: .14, ht: -.28, st: -.3, ct: -.44, nx: 1.42, ny: 1.48, nz: .02, fx: .16, fy: 1.28, fz: -.48, nfx: -.44, nfy: .46 }, AP);
+const AHOOK_W = K({ ht: .10, st: -.1, ct: -.24, fx: -.10, fy: 1.60, fz: -.90, fp: .4 }, AP), AHOOK_H = K({ hx: .16, ht: 1.05, st: .3, ct: .42, fx: 1.16, fy: 1.60, fz: .20, fp: .8, nx: -.10, ny: 1.16, nz: .72, ffy: .62 }, AP);
+const ASLAM_W = K({ rp: -.20, hp: -.10, sp: -.34, cp: -.24, ht: .12, nx: -.16, ny: 2.20, nz: .36, fx: -.16, fy: 2.20, fz: -.36, nfx: -.30, nfy: .50, ffx: -.06, ffy: .62 }, AP), ASLAM_H = K({ rp: .36, hp: .52, sp: .34, cp: .14, ht: .02, nx: 1.04, ny: .56, nz: .22, fx: 1.04, fy: .56, fz: -.22, nfx: -.40, nfy: .54, ffx: -.14, ffy: .72, dp: -.2 }, AP);
+const DIVE_H = K({ rp: .34, hp: .30, sp: .14, ht: -.28, st: -.2, ct: -.34, nx: 1.30, ny: .92, nz: .04, fx: -.12, fy: 1.40, fz: -.66, nfx: -.46, nfy: .50, ffx: .06, ffy: .60, dp: -.25 }, AP);
 // ---- defence and being hit
 const BLOCK = K({ hx: -.08, hy: .78, hp: .20, sp: .16, cp: .10, ht: .32, nx: .56, ny: 1.46, nz: .26, np: .15, fx: .60, fy: 1.60, fz: -.18, fp: .1, dp: .12 });
 const HITH = K({ hx: -.16, hp: -.22, sp: -.24, cp: -.24, ht: .75, ct: .35, dp: -.5, dt: .5, look: .5, nx: -.16, ny: 1.12, nz: .82, fx: .32, fy: 1.26, fz: -.5, ffx: .30, nfx: -.52 });
+const JUG_H = { ...blank(), hx: -.12, rp: -.34, hy: .93, hp: -.18, sp: -.30, cp: -.26, ht: .55, ct: .25, dp: -.50, dt: .4, look: .2, nx: -.12, ny: 1.48, nz: .84, fx: .22, fy: 1.62, fz: -.66, nfx: .26, nfy: .18, nft: -.4, ffx: .44, ffy: .40, fft: -.3 };
+const JUG_R = K({ rp: -.52, hx: 0, sp: -.10, cp: -.06, dp: -.2, nx: .20, ny: 1.16, nz: .78, fx: .40, fy: 1.24, fz: -.60, nfx: .10, nfy: .14, ffx: .34, ffy: .26 }, JUG_H);
+const SPIKED = K({ rp: -1.36, hp: .30, sp: .10, cp: .05, dp: .1, nx: .72, ny: 1.50, nz: .62, fx: .80, fy: 1.56, fz: -.54, nfx: .56, nfy: .26, ffx: .74, ffy: .36 }, JUG_H);
 const HITM = K({ hx: -.22, hy: .76, hp: .52, sp: .35, cp: .2, ht: .4, dp: .3, look: .5, nx: .36, ny: .92, nz: .40, fx: .46, fy: 1.0, fz: -.2, nfx: -.5 });
 const STAG_A = K({ hx: -.30, hy: .72, hp: -.12, sp: -.2, cp: -.2, hr: .1, dp: -.3, dr: .3, look: .3, nx: -.2, ny: .96, nz: .86, fx: .30, fy: 1.0, fz: -.7, nfx: -.66, ffx: .22 });
 const STAG_B = K({ hx: -.16, hy: .64, hp: .36, sp: .3, hr: -.1, dp: .4, dr: -.2, look: .3, nx: .16, ny: .66, nz: .60, fx: .34, fy: .66, fz: -.4, nfx: -.52 });
@@ -95,22 +92,11 @@ const CAST_W = K({ hx: -.12, hy: .80, hp: .02, ht: .85, st: .2, ct: .28, nx: -.3
 const CAST_H = K({ hx: .34, hy: .76, hp: .26, sp: .08, ht: -.20, st: -.28, ct: -.40, nx: 1.44, ny: 1.32, nz: .06, nw: -.9, fx: .14, fy: 1.06, fz: -.58, nfx: -.46, nft: -.6, nfw: .3, ffx: .66 });
 const ACAST = K({ hp: .22, sp: .1, ht: .35, nx: .10, ny: 1.24, nz: .60, fx: .20, fy: 1.28, fz: -.50, nfx: -.24, nfy: .40, nft: -.5, ffx: .12, ffy: .52, fft: -.4, hy: .93 });
 const ACAST_N = K({ ht: -.30, st: -.2, ct: -.3, nx: 1.32, ny: 1.10, nz: .10, nw: -.8 }, ACAST), ACAST_F = K({ ht: .75, st: .2, ct: .3, fx: 1.32, fy: 1.10, fz: -.06, fw: -.8 }, ACAST), ACAST_B = K({ hp: .4, sp: .2, nx: 1.24, ny: 1.06, nz: .20, fx: 1.24, fy: 1.10, fz: -.20, nw: -.8, fw: -.8 }, ACAST);
-const FUME_1 = K({ hx: -.02, hy: .58, hp: .44, sp: .24, cp: .12, ht: .15, nx: .14, ny: .74, nz: .62, np: .5, fx: .14, fy: .74, fz: -.62, fp: .5, nfx: -.30, nfz: .34, ffx: .30, ffz: .34, dp: -.10 });       // fists at his hips, everything tight
-const FUME_2 = K({ hy: .50, hp: .56, sp: .32, nx: .24, ny: .70, nz: .54, fx: .24, fy: .70, fz: -.54 }, FUME_1);
-const FUME_3 = K({ hx: .04, hy: .86, hp: -.16, sp: -.24, cp: -.24, ht: .15, nx: -.24, ny: .92, nz: 1.06, np: .3, fx: -.24, fy: .94, fz: -1.04, fp: .3, nfx: -.32, nfz: .38, ffx: .34, ffz: .36, dp: -.38, look: .6 });      // and out it comes
 const SUN_1 = K({ hy: .95, hp: -.06, sp: -.10, cp: -.08, ht: .16, nx: .10, ny: 2.26, nz: .52, nw: -.5, fx: .10, fy: 2.28, fz: -.48, fw: -.5, nfx: -.16, nfy: .14, nft: -.8, ffx: .14, ffy: .34, fft: -.6, dp: .30 });   // holding it up over his head
 const SUN_2 = K({ hp: -.12, sp: -.16, nx: .02, ny: 2.20, nz: .60, fx: .02, fy: 2.22, fz: -.56, nfx: -.24, nfy: .22, ffx: .22, ffy: .28 }, SUN_1);
 const SUN_W = K({ rp: -.20, sp: -.34, cp: -.26, nx: -.30, ny: 2.10, fx: -.30, fy: 2.12, nfx: -.30, nfy: .44, ffx: -.05, ffy: .56 }, SUN_1);
 const SUN_T = K({ rp: .30, hp: .45, sp: .32, cp: .14, nx: 1.06, ny: 1.16, nz: .30, fx: 1.06, fy: 1.18, fz: -.28, nfx: -.40, nfy: .36, nft: -.8, ffx: -.10, ffy: .52, fft: -.6, dp: -.2 }, SUN_1);
-const WING_1 = K({ hy: .96, hp: -.06, sp: -.12, cp: -.12, ht: .95, st: .16, ct: .16, nx: -.86, ny: 1.98, nz: .48, np: .3, fx: .92, fy: 2.00, fz: .10, fp: .3, nfx: -.16, nfy: .10, nft: -.9, ffx: .06, ffy: .24, fft: -.8, dp: -.10, look: .7 });     // arms spread into wings
-const WING_2 = K({ nx: -.98, ny: 1.50, nz: .52, fx: 1.04, fy: 1.52, fz: .14, hp: .02 }, WING_1);
-const WING_D = K({ rp: 1.08, hy: .95, hp: .02, sp: -.12, cp: -.12, ht: .20, st: 0, ct: 0, dp: -.55, look: 0, nx: -.34, ny: 1.30, nz: .92, fx: -.34, fy: 1.34, fz: -.90, nfx: -.12, nfy: .06, nft: -1.2, ffx: -.02, ffy: .16, fft: -1.1 }, WING_1);      // flat out, head first
-const WING_W = K({ rp: -.22, sp: -.26, cp: -.22, nx: -.90, ny: 2.02, fx: .60, fy: 2.10 }, WING_1);                          // both wings drawn back
-const CLAW = K({ rp: 1.02, hp: .02, ht: 0, st: 0, ct: 0, dp: -.55, look: 0, nx: .52, ny: 2.12, nz: .42, fx: .52, fy: 2.12, fz: -.42, nfx: -.16, nfy: .06, nft: -1.2, ffx: -.04, ffy: .16, fft: -1.1 }, WING_1);      // flat out, hands first
-const HUG = K({ rp: -.04, hy: .95, hp: .10, sp: .04, cp: 0, ht: .05, st: 0, ct: 0, dp: -.05, look: .1, nx: .84, ny: 1.42, nz: .40, np: 0, fx: .84, fy: 1.36, fz: -.40, fp: 0, nfx: -.30, nfy: .06, nft: -.8, ffx: -.06, ffy: .22, fft: -.7 }, WING_1);   // he has them
-const HUG_B = K({ rp: -.12, sp: -.06, ny: 1.52, fy: 1.46, nfx: -.40, nfy: .14 }, HUG);
-const HURL_W = K({ rp: .42, hp: .40, sp: .22, cp: .10, dp: .10, nx: .74, ny: .66, nz: .34, fx: .74, fy: .66, fz: -.34, nfx: -.40, nfy: .52, nft: -.8, ffx: -.22, ffy: .70, fft: -.7 }, HUG);    // over the top, with them underneath
-const HURL_D = K({ rp: .66, hp: .52, sp: .30, nx: .66, ny: .44, fx: .66, fy: .44, nfx: -.44, nfy: .74, ffx: -.28, ffy: .92 }, HURL_W);
+const COMET = K({ rp: .86, hx: .10, hy: .90, hp: .06, sp: -.06, cp: -.08, ht: .30, dp: -.55, look: 0, nx: -.34, ny: 1.02, nz: .66, np: .3, fx: .30, fy: 2.30, fz: -.16, nfx: -.30, nfy: .10, nft: -1.2, ffx: -.06, ffy: .20, fft: -1.1 });      // flat out, one fist first
 // ---- the ultimate: a leap with both fists overhead, then down on both fists
 const ULT_C = K({ hx: .02, hy: .40, hp: .72, sp: .34, cp: .14, ht: .05, nx: -.10, ny: .56, nz: .74, np: .3, fx: -.10, fy: .56, fz: -.74, fp: .3, nfx: -.24, nfz: .32, ffx: .30, ffz: .30, dp: -.35 });       // gather
 const ULT_UP = K({ hy: .97, hp: -.06, sp: -.10, cp: -.08, ht: .05, nx: .22, ny: 2.36, nz: .30, fx: .22, fy: 2.36, fz: -.30, nfx: -.22, nfy: .05, nft: -.9, ffx: .06, ffy: .24, fft: -.8, dp: .25 });       // both fists lead him up
@@ -120,23 +106,23 @@ const ULT_HIT = K({ hx: .16, hy: .44, hp: 1.02, sp: .40, cp: .14, ht: .02, nx: .
 const WIN1 = K({ hy: .92, hp: -.06, sp: -.1, cp: -.12, ht: .9, st: .2, ct: .2, look: .25, nx: .14, ny: 2.40, nz: .56, fx: .02, fy: 1.0, fz: -.56, fp: .5, dp: -.1, nfx: -.22, ffx: .24 });
 const WIN0 = K({ hy: .74, hp: .3, sp: .2, ht: .9, look: .5, nx: .34, ny: 1.0, nz: .5, fx: .3, fy: .96, fz: -.3 });
 const HELD = { ...blank(), rp: -1.5, look: 0, dp: -.4, hp: -.1, sp: -.15, nx: -.35, ny: 1.3, nz: .8, fx: -.35, fy: 1.35, fz: -.7, nfx: -.30, nfy: .06, ffx: -.18, ffy: .12, nft: -.5, fft: -.5 };
-const KNEEL = K({ hx: -.12, hy: .44, hp: .42, sp: .34, cp: .16, ht: .35, dp: .45, look: .3, nx: .34, ny: .62, nz: .40, fx: .30, fy: .74, fz: -.20, nfx: -.52, nfy: .03, nft: -1.0, nk: .1, ffx: .34 });
 
 const E = { l: (u) => u, o: (u) => 1 - (1 - u) ** 3, i: (u) => u * u, x: (u) => u * u * (3 - 2 * u), b: (u) => 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2 };
-// anim -> [frame, pose, ease into it]. The powers' frames match sim.js; punches and kicks are stretched to fit it (fighter.js).
+// anim -> [frame, pose, ease into it]. The powers' frames match sim.js; punches are stretched to fit it (fighter.js).
 export const ANIM = {
   jab: [[0, STANCE], [3, JAB_W, "o"], [6, JAB_H, "o"], [9, JAB_H, "l"], [18, STANCE, "x"]],
   cross: [[0, STANCE], [3, CROSS_W, "o"], [7, CROSS_H, "o"], [11, CROSS_H, "l"], [23, STANCE, "x"]],
-  hammer: [[0, STANCE], [7, HAM_W, "o"], [13, HAM_H, "i"], [21, HAM_H, "l"], [37, STANCE, "x"]],
-  elbow: [[0, STANCE], [5, ELB_W, "o"], [11, ELB_H, "o"], [18, ELB_H, "l"], [32, STANCE, "x"]],
+  hook: [[0, STANCE], [4, HOOK_W, "o"], [9, HOOK_H, "o"], [14, HOOK_H, "l"], [27, STANCE, "x"]],
   upper: [[0, STANCE], [5, UP_W, "o"], [9, UP_H, "o"], [18, K({ hy: .96 }, UP_H), "l"], [43, STANCE, "x"]],
-  kick: [[0, STANCE], [5, KICK_W, "o"], [9, KICK_H, "o"], [13, KICK_H, "l"], [19, KICK_W, "x"], [28, STANCE, "x"]],
-  boot: [[0, STANCE], [6, BOOT_W, "o"], [11, BOOT_H, "o"], [18, BOOT_H, "l"], [35, STANCE, "x"]],
-  round: [[0, STANCE], [6, RND_W, "o"], [11, RND_M, "i"], [15, RND_H, "l"], [19, RND_H, "l"], [26, RND_T, "o"], [39, STANCE, "x"]],
-  fly: [[0, JUMP_TUCK], [6, AK_H, "o"], [40, AK_H, "l"]],
+  ajab: [[0, AP], [5, AJAB_H, "o"], [10, AJAB_H, "l"], [20, AP, "x"]],
+  across: [[0, AP], [5, ACROSS_H, "o"], [10, ACROSS_H, "l"], [20, AP, "x"]],
+  ahook: [[0, AP], [3, AHOOK_W, "o"], [7, AHOOK_H, "o"], [13, AHOOK_H, "l"], [24, AP, "x"]],
+  aslam: [[0, AP], [5, ASLAM_W, "o"], [9, ASLAM_H, "i"], [18, ASLAM_H, "l"], [27, JUMP_DN, "x"]],
+  dive: [[0, JUMP_TUCK], [5, DIVE_H, "o"], [40, DIVE_H, "l"]],
+  juggle: [[0, JUG_R], [3, JUG_H, "o"], [9, JUG_H, "l"], [30, JUG_R, "x"]],
+  spiked: [[0, JUG_H], [6, SPIKED, "o"], [30, SPIKED, "l"]],
   hitH: [[0, STANCE], [3, HITH, "o"], [12, K({ hx: -.18 }, HITH), "l"], [26, STANCE, "x"]],
   hitM: [[0, STANCE], [3, HITM, "o"], [13, HITM, "l"], [26, STANCE, "x"]],
-  kneel: [[0, HITM], [9, KNEEL, "i"], [30, KNEEL, "l"], [46, STANCE, "x"]],
   stagger: [[0, STANCE], [4, HITH, "o"], [14, STAG_A, "x"], [30, STAG_B, "x"], [48, STANCE, "x"]],
   blockHit: [[0, BLOCK], [3, K({ hx: -.20, hp: .04, nx: .42, fx: .46 }, BLOCK), "o"], [14, BLOCK, "x"]],
   down: [[0, LIE], [4, LIE_BOUNCE, "o"], [10, LIE, "i"]],
@@ -153,7 +139,7 @@ export const ANIM = {
   bubble: [[0, STANCE], [7, BLOW_W, "o"], [12, BLOW_H, "o"], [24, BLOW_H, "l"], [40, STANCE, "x"]],
   whip: [[0, STANCE], [9, LASH_W, "o"], [16, LASH_H, "i"], [21, LASH_H, "l"], [31, LASH_P, "x"], [38, LASH_P, "l"], [52, STANCE, "x"]],
   tow: [[0, HITH], [5, TOW_A, "o"], [12, TOW_A, "l"], [17, TOW_B, "x"]],
-  tsunami: [[0, STANCE], [14, CALL_1, "x"], [44, CALL_2, "x"], [70, CALL_3, "x"], [79, CALL_UP, "o"], [100, CALL_UP, "l"], [122, STANCE, "x"]],
+  shark: [[0, STANCE], [9, POUND_W, "o"], [16, POUND_W, "l"], [22, POUND_H, "i"], [38, POUND_H, "l"], [56, STANCE, "x"]],
   blade: [[0, STANCE], [5, SLASH_W, "o"], [9, SLASH_H, "i"], [16, SLASH_H, "l"], [29, STANCE, "x"]],
   bladeAir: [[0, JUMP_TUCK], [4, ASLASH_W, "o"], [8, ASLASH_N, "i"], [12, ASLASH_N, "l"], [17, ASLASH_F, "i"], [24, ASLASH_F, "l"], [37, JUMP_DN, "x"]],
   gust: [[0, STANCE], [9, GUST_W, "o"], [13, GUST_H, "i"], [28, GUST_H, "l"], [45, STANCE, "x"]],
@@ -163,10 +149,9 @@ export const ANIM = {
   fireball: [[0, STANCE], [7, CAST_W, "o"], [11, CAST_H, "o"], [18, CAST_H, "l"], [30, STANCE, "x"]],
   fireballAir: [[0, JUMP_TUCK], [4, ACAST, "o"], [8, ACAST_N, "o"], [12, ACAST, "x"], [17, ACAST_F, "o"], [21, ACAST, "x"], [27, ACAST_B, "o"], [34, ACAST_B, "l"], [44, JUMP_DN, "x"]],
   flames: [[0, STANCE], [8, BLOW_W, "o"], [13, SPRAY, "o"], [133, SPRAY, "l"], [147, STANCE, "x"]],
-  power: [[0, STANCE], [9, FUME_1, "o"], [22, FUME_2, "x"], [27, FUME_3, "o"], [38, FUME_3, "l"], [49, STANCE, "x"]],
+  blaze: [[0, STANCE], [6, SKY_G, "o"], [9, COMET, "o"], [20, COMET, "l"], [26, SKY_E, "o"], [38, STANCE, "x"]],
   sun: [[0, STANCE], [8, CROUCH, "o"], [22, SUN_1, "o"], [50, SUN_2, "x"], [76, SUN_1, "x"], [92, SUN_2, "x"], [98, SUN_W, "x"], [104, SUN_T, "i"], [116, SUN_T, "l"], [130, JUMP_DN, "x"], [148, STANCE, "x"]],
-  phoenix: [[0, STANCE], [6, ULT_C, "o"], [13, WING_1, "o"], [17, WING_W, "x"], [23, CLAW, "o"], [38, CLAW, "l"], [50, JUMP_DN, "x"], [60, CROUCH, "x"], [76, STANCE, "x"]],
-  carry: [[0, CLAW], [8, HUG, "o"], [24, HUG_B, "x"], [38, HUG, "x"], [50, HUG_B, "x"], [60, HURL_W, "x"], [70, HURL_D, "i"], [73, ULT_HIT, "o"], [86, ULT_HIT, "l"], [104, STANCE, "x"]],
+  dragon: [[0, STANCE], [7, CALL_1, "o"], [20, LIFT, "x"], [28, GUST_W, "x"], [33, GUST_H, "o"], [46, GUST_H, "l"], [62, STANCE, "x"]],
   whirl: [[0, STANCE], [12, CALL_1, "o"], [24, STIR_A, "x"], [38, STIR_B, "x"], [52, STIR_A, "x"], [66, STIR_B, "x"], [84, CALL_3, "x"], [92, CALL_UP, "o"], [126, CALL_UP, "l"], [142, STANCE, "x"]],
   ult: [[0, STANCE], [11, ULT_C, "o"], [14, ULT_C, "l"], [20, ULT_UP, "o"], [40, ULT_UP, "l"], [54, ULT_TOP, "x"], [60, ULT_TOP, "l"], [66, ULT_DN, "i"], [68, ULT_HIT, "i"], [94, ULT_HIT, "l"], [112, STANCE, "x"]],
   win: [[0, STANCE], [16, WIN0, "x"], [30, WIN1, "b"], [600, WIN1, "l"]],

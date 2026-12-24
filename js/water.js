@@ -1,20 +1,20 @@
 // The Water powers: smooth water that runs, curls, wraps around people and falls apart into drops. Rules in sim.js, numbers in data.js.
 import * as THREE from 'three';
 import { ABILITIES, RULES, ULTS } from './data.js';
-import { ground } from './stage.js';
+import { maw } from './sim.js';
 import { DROP, SHEET, MIST, AIR } from './flow.js';
 import { Skin, tube, waterSkin, bubbleSkin } from './surface.js';
 
-const rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), V = () => new THREE.Vector3(), lerp = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, two = f => [0, 1].map(f), BLUE = '#3fb4ff';
+const rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), V = () => new THREE.Vector3(), lerp = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, two = f => [0, 1].map(f), many2 = (n, f) => Array.from({ length: n }, (_, i) => f(i)), BLUE = '#3fb4ff';
 /** Slow, smooth, never repeating: what makes water look alive. */
 const sway = (a, b, t) => Math.sin(a * 1.7 + b * 2.3 + t) * .5 + Math.sin(a * 3.1 - b * 1.9 + t * 1.7 + 1) * .3 + Math.sin(a * 6.3 + b * 4.1 - t * 2.3 + 2) * .2;
 
-// the outline of the wave from behind, over the top, along the lip and down the hollow face (x forward, y up): first as a swell, then breaking
-const SWELL = [[-1.9, 0], [-1.45, .14], [-1.0, .36], [-.55, .64], [-.10, .86], [.25, .92], [.55, .82], [.78, .66], [.94, .5], [1.02, .42], [1.08, .34], [1.14, .26], [1.20, .18], [1.27, .10], [1.36, .04], [1.5, 0]];
-const BREAK = [[-2.35, 0], [-1.75, .34], [-1.2, 1.0], [-.7, 1.88], [-.18, 2.62], [.38, 3.04], [.95, 3.02], [1.36, 2.68], [1.50, 2.22], [1.22, 2.42], [.86, 2.36], [.56, 1.98], [.42, 1.42], [.50, .82], [.86, .32], [1.6, 0]];
-const spline = (L, u, k) => { const s = u * (L.length - 1), i = Math.min(L.length - 2, s | 0), f = s - i, g = n => L[clamp(n, 0, L.length - 1)][k], a = g(i - 1), b = g(i), c = g(i + 1), d = g(i + 2); return b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))); };
+/** Reads a smooth curve through [place, height] points. */
+const curve = (L, u) => { let i = 0; while (i < L.length - 2 && u > L[i + 1][0]) i++; const [a, p] = L[i], [b, q] = L[i + 1]; return lerp(p, q, ease((u - a) / (b - a))); };
+// the shark, from its nose (0) to its tail (1): how tall and how wide it is
+const TALL = [[0, .05], [.05, .20], [.13, .36], [.24, .52], [.38, .60], [.52, .54], [.68, .36], [.84, .19], [1, .08]], WIDE = [[0, .08], [.05, .26], [.13, .38], [.24, .47], [.38, .52], [.52, .44], [.68, .27], [.84, .12], [1, .05]];
 
-export function makeWater(scene, flow) {
+export function makeWater(scene, flow, circle) {
   const { add, many, splash, light, shine } = flow, Z = [[.10, 1], [-.10, -1]];
   let clock = 0;
 
@@ -92,30 +92,46 @@ export function makeWater(scene, flow) {
     if (l && many(.5, dt)) { const m = RN * rnd(.3, 1) | 0, p = q.p[Math.min(RN - 1, m)], v = q.v[Math.min(RN - 1, m)]; add(SHEET, p.x, p.y, p.z, clamp(v.x * .3, -6, 6), clamp(v.y * .3, -5, 5), 0, rnd(.10, .18), rnd(.16, .28), { stretch: .14, grow: 1.9, drag: 2, g: 5, alpha: .8 }); }
   }
 
-  // ---------- the wave ----------
-  const WU = 62, WZ = 25, seaM = () => waterSkin({ scale: [1.5, 1], speed: .5, bump: .85, foam: -.05, clear: .16, rise: 3.1 }), waves = two(() => ({ s: new Skin(scene, WU, WZ, seaM(), { order: 3 }), k: 0, x: 0, dir: 1, id: null, fall: 0, out: 0 })); waves.forEach(q => { q.s.mesh.castShadow = true; });
-  function drawWave(i, w, dt) {
-    const q = waves[i], v = w.waves.find(v => v.by === i), A = ABILITIES.tsunami, live = v ? 1 : 0;
-    if (v) { if (q.id !== v) { q.id = v; q.k = 0; q.out = 0; q.fall = 0; } q.x = v.x; q.dir = v.dir; q.go = v.go; const goal = v.go ? 1 : .04 + .40 * ease(v.t / (A.at - A.swell)); q.k += (goal - q.k) * Math.min(1, dt * (v.go ? 9 : 7)); }
-    else if (q.k > .01) { q.id = null; q.out = Math.min(1, q.out + dt * 1.6); if (Math.abs(q.x) > RULES.edge - .9) { q.x += q.dir * 5.5 * dt; q.fall += dt; } else q.x += q.dir * 1.2 * dt * (q.go ? 1 : 0); if (q.out >= 1) q.k = 0; } if (q.k <= .01) { q.s.hide(); q.k = 0; return; }
-    const t = clock, k = q.k, gone = ease(q.out), h = lerp(.25 + .75 * Math.min(1, k * 1.9), .12, gone), bend = ease((k - .30) / .6), d = q.dir, base = ground(q.x) * .6 - 9 * q.fall * q.fall;
-    for (let n = 0; n < WU; n++) {
-      const u = n / (WU - 1), sx = lerp(spline(SWELL, u, 0), spline(BREAK, u, 0), bend) * (1 + gone * .5), sy = lerp(spline(SWELL, u, 1), spline(BREAK, u, 1), bend) * h, lip = Math.exp(-(((u - .52) / .075) ** 2)), foot = Math.exp(-(((u - .97) / .05) ** 2));
-      for (let m = 0; m < WZ; m++) {
-        const c = m / (WZ - 1) * 2 - 1, z = c * 2.42 - .10, side = Math.pow(Math.max(0, 1 - Math.abs(c) ** 5), .55), lump = sway(z * 1.1, u * 4, t * 2.2), hi = side * (1 + .07 * sway(z * 1.4, 1, t * 1.6)), droop = lip * bend * (.10 + .16 * sway(z * 2.6, 2, t * 3.4));
-        q.s.put(n, m, q.x + d * (sx * (.72 + .28 * side) - .35 * c * c * bend + lump * .07 + lip * bend * .10 * sway(z * 3.3, 5, t * 4)), Math.max(.004, sy * hi - droop + lump * .05 * Math.min(1, sy)) + base, z + .06 * sway(sx * 2, z, t * 2));
-        q.s.look(n, m, lip * bend * 1.15 + foot * (.55 + .4 * bend) + (u < .10 ? .25 : 0) + (1 - bend) * .5 * Math.exp(-(((u - .42) / .14) ** 2)) + .10 * lump + gone * .5, (u < .06 ? u / .06 : u > .985 ? (1 - u) / .015 : 1) * (1 - gone * gone) * (.35 + .65 * Math.min(1, side * 1.6)));
-        q.s.uv(n, m, -u * 1.6, c * .9 + u * .12);
-      }
-    } q.s.done(); light(q.x + d * 1.4, 1.3, .8, BLUE, .8 * k * (1 - gone)); shine(q.x + d * .6, 3, BLUE, .2 * k * (1 - gone));
-    if (live) {
-      const top = 3.0 * h; for (let n = many(q.go ? 4.5 : 1.0, dt); n--;) add(DROP, q.x + d * rnd(.7, 1.45) * (.4 + .6 * bend), (q.go ? rnd(.72, 1) : rnd(.6, .9)) * top * (.35 + .65 * bend), rnd(-2.1, 2.2), d * rnd(1.5, 7) * (q.go ? 1 : .3), rnd(-.5, 3), rnd(-.6, .8), rnd(.016, .05), rnd(.4, .9), { g: 12, stretch: .13, floor: 1 });
-      if (q.go) {
-        for (let n = many(1.5, dt); n--;) add(SHEET, q.x + d * rnd(1.0, 1.45), top * rnd(.72, .95), rnd(-1.9, 2.1), d * rnd(5, 8), rnd(-2.5, 1.2), 0, rnd(.12, .22), rnd(.22, .4), { g: 10, stretch: .08, grow: 1.9, drag: .8 });      // torn off the lip
-        for (let n = many(1.2, dt); n--;) add(SHEET, q.x + d * rnd(1.1, 1.8), rnd(.05, .4), rnd(-1.9, 2.2), d * rnd(5, 9), rnd(.4, 2.6), 0, rnd(.12, .24), rnd(.25, .45), { g: 8, stretch: .06, grow: 2, drag: 1.4 });           // white water in front
-        for (let n = many(1.5, dt); n--;) add(MIST, q.x + d * rnd(.8, 1.9), rnd(.05, .9), rnd(-1.2, 1.8), d * rnd(3, 6), rnd(.2, 1.4), 0, rnd(.4, .8), rnd(.35, .7), { grow: 2, drag: 1.5, alpha: .7 });
-      } else if (many(.5, dt)) add(MIST, q.x + rnd(-1, 1), rnd(.1, .5), rnd(-1, 1.6), rnd(-.4, .4), rnd(.3, .9), 0, rnd(.4, .7), .8, { grow: 1.8, alpha: .3 });
+  // ---------- the shark: made of water, but solid enough to bite ----------
+  const BN = 46, BM = 19, KN = 12, LONG = 4.7, HINGE = .20, hide = o => { const m = waterSkin({ scale: [1.4, 1], speed: .42, bump: .55, foam: -.42, clear: .03, ...o }); m.depthWrite = true; return m; }, whiteM = new THREE.MeshStandardMaterial({ color: '#eef6fa', roughness: .35 }), blackM = new THREE.MeshStandardMaterial({ color: '#05070c', roughness: .12 }), cone = new THREE.ConeGeometry(.052, .20, 6).translate(0, .08, 0), bead = new THREE.SphereGeometry(1, 14, 10), TEETH = 32;
+  const sharks = two(() => ({ body: new Skin(scene, BN, BM, hide(), { round: true, order: 3 }), jaw: new Skin(scene, KN, BM, hide(), { round: true, order: 3 }), fins: many2(6, () => new Skin(scene, 9, 7, hide({ foam: -.34 }), { order: 3 })), pools: many2(2, () => new Skin(scene, 11, 41, waterSkin({ scale: [2, 1], speed: .5, bump: .8, foam: -.05, clear: .05, clip: true, ringed: true }), { round: true, order: 1 })), warn: circle(),
+    teeth: (() => { const m = new THREE.InstancedMesh(cone, whiteM, TEETH); m.frustumCulled = false; m.visible = false; m.renderOrder = 3.1; scene.add(m); return m; })(), eyes: many2(2, () => { const e = new THREE.Mesh(bead, blackM), l = new THREE.Mesh(bead, whiteM); l.scale.setScalar(.34); l.position.set(.35, .5, .62); e.add(l); e.visible = false; scene.add(e); return e; }), k: 0, open: 0, r: [0, 0], px: [0, 0], x: 0, dir: 1 })); sharks.forEach(q => { q.body.mesh.castShadow = true; });
+  const pt = many2(BN, V), M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), Y1 = new THREE.Vector3(0, 1, 0), D = V(), B0 = V(), T0 = V(), U0 = V(), F1 = V(), F2 = V();
+  /** A fin: from its base along t (length chord), out along d (height tall), swept back. */
+  function fin(s, base, t, d, chord, tall, sweep, bend = 0) { const { n, m } = s; for (let i = 0; i < n; i++) { const v = i / (n - 1), c = chord * (1 - v ** 1.4 * .86); for (let j = 0; j < m; j++) { const w = j / (m - 1), a = c * (.5 - w) - sweep * v ** 1.8 + chord * .10 * v; s.put(i, j, base.x + t.x * a + d.x * tall * v, base.y + t.y * a + d.y * tall * v, base.z + t.z * a + d.z * tall * v + bend * v * v); s.look(i, j, (j === 0 ? .35 : 0) + (v > .9 ? .3 : 0), 1, .20 * (1 - v)); s.uv(i, j, w * chord + 1, v * tall); } } s.done(); }
+  /** Dark, churning water where the shark goes in and out of the floor. */
+  function hole(s, x, r, t) { if (r < .03) return s.hide(); const { n, m } = s; for (let i = 0; i < n; i++) { const u = 1 - i / (n - 1); for (let j = 0; j < m; j++) { const a = j % (m - 1) / (m - 1) * 6.28319, w = sway(Math.cos(a) * 2 + x * .3, Math.sin(a) * 2, t * 3), k = u * r * (1 + .10 * w * u), wave = Math.sin(u * 9 - t * 9); s.put(i, j, x + Math.cos(a) * k * 1.35, .02 + (.05 + .05 * wave) * u * (1 - u) * 4 * Math.min(1, r), Math.sin(a) * k * .95); s.look(i, j, (u > .86 ? .55 : 0) + .35 * Math.max(0, wave) ** 3, Math.min(1, r * 1.6) * (u > .97 ? 0 : 1), .55 * (1 - u)); s.uv(i, j, -j / (m - 1) * 2, u); } } s.done(); }
+  function drawShark(i, w, dt) {
+    const o = sharks[i], q = w.sharks.find(q => q.by === i), A = ABILITIES.shark, t = clock, grow = (n, to, r) => { o.r[n] += (to - o.r[n]) * Math.min(1, dt * r); }, off = () => { o.body.hide(); o.jaw.hide(); o.fins.forEach(s => s.hide()); o.teeth.visible = false; o.eyes.forEach(e => { e.visible = false; }); };
+    if (q) { if (q.phase !== 'leap') { o.px[0] = q.x; grow(0, q.phase === 'swim' ? .62 * Math.min(1, q.t / 14) : 1.25, 9); grow(1, 0, 5); } else { o.px[1] = clamp(maw(q, A.leap * .97)[0], -RULES.edge, RULES.edge); grow(0, q.k < 30 ? 1.3 : 0, q.k < 30 ? 9 : 4); grow(1, q.k > A.leap * .66 && q.k < A.leap * 1.5 ? 1.35 : 0, 8); } } else { grow(0, 0, 5); grow(1, 0, 5); }
+    hole(o.pools[0], o.px[0], o.r[0], t); hole(o.pools[1], o.px[1], o.r[1], t + 3);
+    const c = o.warn, on = q && q.phase === 'under'; c.g.visible = !!on; if (on) { const p = q.k / A.under; c.g.position.set(q.x, .15, 0); c.g.scale.setScalar(A.r + .1); c.fill.scale.setScalar(Math.max(.01, p)); c.rim.material.opacity = .95; c.fill.material.opacity = .2 + .3 * p; }
+    if (!q) return off(); light(q.x, 1, .8, BLUE, .5);
+    if (q.phase !== 'leap') {                      // only the fin is out: it cuts through the floor, and leaves a wake
+      off(); const up = q.phase === 'swim' ? ease(q.t / 14) : 1 - ease(q.k / 9); o.dir += (q.dir - o.dir) * Math.min(1, dt * 10); if (up < .02) return; const f = Math.abs(o.dir) < .15 ? .15 * Math.sign(o.dir || 1) : o.dir; T0.set(f, 0, 0); U0.set(0, 1, .10 * Math.sin(t * 7)); B0.set(q.x, -1.0 * (1 - up) - .04, 0); fin(o.fins[0], B0, T0, U0, 1.35, 1.15, 1.05, .06 * Math.sin(t * 9));
+      if (q.phase === 'swim') { const v = q.v * 60; for (let n = many(1.8 * up, dt); n--;) { const s = Math.random() < .5 ? -1 : 1; add(SHEET, q.x + q.dir * rnd(.1, .6), rnd(.05, .25), s * rnd(.05, .2), -q.dir * rnd(.2, .8) * v * .3 + q.dir * 1.2, rnd(.8, 2.2), s * rnd(1.2, 2.6), rnd(.12, .22), rnd(.2, .35), { g: 8, stretch: .08, grow: 1.9, drag: 1 }); } for (let n = many(2.4 * up, dt); n--;) { const s = Math.random() < .5 ? -1 : 1; add(DROP, q.x - q.dir * rnd(-.5, .6), .08, s * rnd(.1, .3), q.dir * rnd(-.5, 1.5), rnd(1, 3.2), s * rnd(.6, 2.2), rnd(.014, .04), rnd(.3, .7), { g: 11, stretch: .12, floor: 1 }); } } return;
     }
+    // the jump. Every point of its back follows the way the mouth has gone
+    const spine = pt; let k = q.k + 3.4, [px, py] = maw(q, k), run = 0, step = LONG / (BN - 1); spine[0].set(px, py, 0); for (let n = 1, a = k; n < BN;) { a -= .25; const [x, y] = maw(q, a); run += Math.hypot(x - px, y - py); px = x; py = y; if (run >= step) { run -= step; spine[n].set(x, y, 0); n++; } if (a < -200) break; }
+    spine.forEach((p, n) => { const u = n / (BN - 1); p.z = .26 * Math.sin(u * 4.6 - t * 13) * u * u; }); const bite = q.hold ? .22 + .06 * Math.sin(t * 22) : q.hit === 'hit' ? .12 : q.k < 26 ? .86 : .45; o.open += (bite - o.open) * Math.min(1, dt * (q.hold ? 26 : 12));
+    const at = n => { const a = Math.max(0, n - 1), b = Math.min(BN - 1, n + 1); T0.subVectors(spine[a], spine[b]).normalize(); U0.set(-T0.y, T0.x, 0).multiplyScalar(q.dir).normalize(); F1.crossVectors(T0, U0); };
+    for (let n = 0; n < BN; n++) {
+      const u = n / (BN - 1), p = spine[n], ry = curve(TALL, u), rz = curve(WIDE, u), mouth = clamp((HINGE - u) / .05, 0, 1), gill = u > .26 && u < .36 && n % 2 ? 1 : 0; at(n);
+      for (let m = 0; m < BM; m++) { const a = m % (BM - 1) / (BM - 1) * 6.28319, c = Math.cos(a), sn = Math.sin(a), h = c * ry * (c < 0 ? lerp(.88, .14, mouth) : 1), z = sn * rz * (.94 + .06 * sway(u * 9, a, t * 2)); o.body.put(n, m, p.x + U0.x * h + F1.x * z, p.y + U0.y * h + F1.y * z, p.z + F1.z * z); const under = clamp(-c * 1.6 - .25, 0, 1); o.body.look(n, m, under * 1.05 * (1 - mouth) - .1, 1, gill * (Math.abs(c) < .62 ? .8 : 0) + mouth * (c < -.2 ? .85 : 0) + .34 * clamp(c + .1, 0, 1)); o.body.uv(n, m, u * 3.4, m / (BM - 1) * 1.4); }
+    } o.body.done();
+    // the lower jaw swings on its hinge
+    const hn = Math.round(HINGE * (BN - 1)), an = -o.open; at(hn); D.copy(T0).multiplyScalar(Math.cos(an)).addScaledVector(U0, Math.sin(an)); F2.copy(U0).multiplyScalar(Math.cos(an)).addScaledVector(T0, -Math.sin(an)); B0.copy(spine[hn]).addScaledVector(U0, -.20); const JL = .84;
+    for (let n = 0; n < KN; n++) { const u = n / (KN - 1), ry = .30 * (1 - u ** 1.8 * .72), rz = curve(WIDE, HINGE * (1 - u * .93)) * .94; for (let m = 0; m < BM; m++) { const a = m % (BM - 1) / (BM - 1) * 6.28319, c = Math.cos(a), sn = Math.sin(a), h = c * ry * (c > 0 ? .22 : .9), z = sn * rz * (n === KN - 1 ? .5 : 1), l = u * JL - (n ? 0 : .10); o.jaw.put(n, m, B0.x + D.x * l + F2.x * h + F1.x * z, B0.y + D.y * l + F2.y * h + F1.y * z, B0.z + F1.z * z); o.jaw.look(n, m, c < 0 ? .95 : 0, 1, c > .2 ? .9 : 0); o.jaw.uv(n, m, u, m / (BM - 1)); } } o.jaw.done();
+    const put = (id, x, dirv, s) => { QT.setFromUnitVectors(Y1, dirv); M4.compose(x, QT, ONE.setScalar(s)); o.teeth.setMatrixAt(id, M4); }; let id = 0;
+    for (let n = 0; n < TEETH / 4; n++) for (const z of [-1, 1]) { const u = .012 + (HINGE - .05) * n / (TEETH / 4 - 1), f = Math.min(BN - 2, u * (BN - 1) | 0), r = u * (BN - 1) - f; at(f); C0.lerpVectors(spine[f], spine[f + 1], r).addScaledVector(U0, -curve(TALL, u) * .10).addScaledVector(F1, z * curve(WIDE, u) * .84); UP.copy(U0).multiplyScalar(-1).addScaledVector(F1, z * .15).normalize(); put(id++, C0, UP, n % 2 ? .9 : 1.25);
+      const l = JL * (.16 + .80 * n / (TEETH / 4 - 1)); C0.copy(B0).addScaledVector(D, l).addScaledVector(F2, .05).addScaledVector(F1, z * curve(WIDE, HINGE * (1 - l / JL * .93)) * .78); UP.copy(F2).addScaledVector(F1, z * .15).normalize(); put(id++, C0, UP, n % 2 ? 1.05 : .8); } o.teeth.instanceMatrix.needsUpdate = true; o.teeth.visible = true;
+    const en = .135 * (BN - 1) | 0; at(en); o.eyes.forEach((e, n) => { const z = n ? 1 : -1; e.position.copy(spine[en]).addScaledVector(U0, curve(TALL, .135) * .46).addScaledVector(F1, z * curve(WIDE, .135) * .86); e.scale.setScalar(.062); e.visible = true; });
+    // back fin, side fins, a small one, and the tail that beats
+    const along = u => { const n = Math.round(u * (BN - 1)); at(n); B0.copy(spine[n]); return n; }; along(.43); B0.addScaledVector(U0, .52); fin(o.fins[0], B0, T0, U0, 1.05, .92, .62); along(.76); B0.addScaledVector(U0, .22); fin(o.fins[1], B0, T0, U0, .36, .30, .22);
+    for (const z of [-1, 1]) { along(.33); B0.addScaledVector(U0, -.26).addScaledVector(F1, z * .40); D.copy(F1).multiplyScalar(z * .85).addScaledVector(U0, -.55 + .10 * Math.sin(t * 9)).normalize(); fin(o.fins[z < 0 ? 2 : 3], B0, T0, D, .52, .82, .70); }
+    along(.985); D.copy(U0).addScaledVector(T0, -.62).normalize(); fin(o.fins[4], B0, T0, D, .52, 1.12, .20, .25 * Math.sin(t * 13 - 1)); D.copy(U0).multiplyScalar(-1).addScaledVector(T0, -.55).normalize(); fin(o.fins[5], B0, T0, D, .46, .80, .16, .25 * Math.sin(t * 13 - 1));
+    const [mx, my] = maw(q); light(mx, Math.max(.5, my), 1.2, BLUE, .9); shine(mx, 3, BLUE, .12);
+    if (q.k < A.leap * 1.5) { for (let n = many(7, dt); n--;) { const p = spine[Math.random() * BN | 0]; if (p.y > 0) add(DROP, p.x + rnd(-.4, .4), p.y + rnd(-.4, .4), rnd(-.4, .5), rnd(-1.6, 1.6), rnd(-1, 1.6), rnd(-.8, 1.2), rnd(.016, .05), rnd(.4, .9), { g: 11, stretch: .13, floor: 1 }); } for (let n = many(2.2, dt); n--;) { const x = q.k < 26 ? q.x : o.px[1]; if (q.k < 26 || q.k > A.leap * .8) add(SHEET, x + rnd(-.8, .8), rnd(.05, .4), rnd(-.6, .7), rnd(-1.8, 1.8), rnd(2, 5.4), rnd(-.5, 1), rnd(.16, .32), rnd(.3, .5), { g: 11, stretch: .07, grow: 2, drag: .6 }); } }
   }
 
   // ---------- the whirlpool, and the spout it turns into ----------
@@ -144,7 +160,7 @@ export function makeWater(scene, flow) {
   }
 
   /** One picture of the water in the world. hands(i, out, side): where the fists of fighter i are. */
-  function draw(w, dt, hands, body) { clock += dt; for (const i of [0, 1]) { drawJet(i, w, dt, hands); drawWhip(i, w, dt, hands, body); drawWave(i, w, dt); } drawBubbles(w, dt); drawPool(w, dt); }
-  function reset() { jets.forEach(j => { j.tail = 1; }); whips.forEach(q => { q.k = 0; q.id = null; }); waves.forEach(q => { q.k = 0; q.id = null; }); mem.r = mem.up = 0; }
+  function draw(w, dt, hands, body) { clock += dt; for (const i of [0, 1]) { drawJet(i, w, dt, hands); drawWhip(i, w, dt, hands, body); drawShark(i, w, dt); } drawBubbles(w, dt); drawPool(w, dt); }
+  function reset() { jets.forEach(j => { j.tail = 1; }); whips.forEach(q => { q.k = 0; q.id = null; }); sharks.forEach(q => { q.r[0] = q.r[1] = 0; }); mem.r = mem.up = 0; }
   return { draw, reset };
 }

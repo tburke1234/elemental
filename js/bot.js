@@ -1,28 +1,35 @@
 // The computer opponent. It presses the same buttons a player does and gets no extra stats.
-import { ABILITIES, COMBO, ESCAPE_STEPS, ULTS } from './data.js';
-import { gap, other, nextInCombo, over, aloft, footing } from './sim.js';
+import { ABILITIES, ESCAPE_STEPS, ULTS } from './data.js';
+import { gap, other, nextHit, over, aloft, footing } from './sim.js';
 
 export const LEVELS = {
   easy: { label: 'Easy', think: 34, link: .7, evade: .12, escape: .1, ability: .3, attack: .5, block: .08, save: .6 },
   normal: { label: 'Normal', think: 20, link: .87, evade: .36, escape: .35, ability: .5, attack: .72, block: .18, save: .85 },
   hard: { label: 'Hard', think: 10, link: .97, evade: .66, escape: .7, ability: .8, attack: .9, block: .24, save: .97 },
 };
+// what to throw in after the third punch, at someone in the air, and at someone who is lying there or getting up
+const AFTER = ['spikes', 'blink', 'grab', 'gust', 'bubble', 'blaze'], CATCH = ['fireball', 'blade', 'blink', 'bubble'], FLOOR = ['whip', 'spikes', 'boulder', 'blink', 'grab', 'blaze'];
 export function makeBot(level, random = Math.random) {
   const L = LEVELS[level], roll = p => random() < p;
-  let wait = 20, plan = 'near', seen = new WeakSet(), seenGrab = -1, seenHit = -1, seenLink = -1, lastPress = 0, hold = 0, run = null, seenUlt = -1, saved = null, stop = 60, second = null;
+  let wait = 20, plan = 'near', seen = new WeakSet(), seenGrab = -1, seenHit = -1, seenLink = -1, seenDown = -1, lastPress = 0, hold = 0, run = null, seenUlt = -1, saved = null, stop = 60, second = null;
   return (w, i) => {
     const f = w.f[i], foe = other(w, f), d = gap(f, foe), out = {}, toward = foe.x > f.x ? 'right' : 'left', away = toward === 'right' ? 'left' : 'right';
     if (lastPress) { lastPress = 0; return out; }    // let go between presses
     const press = b => { out[b] = true; lastPress = 1; return out; }, ready = id => { const n = f.r.abilities.indexOf(id); return n >= 0 && f.cds[n] <= 0 && 'a' + (n + 1); };
-    if (f.state === 'hit' || f.state === 'kneel') {
+    const kit = (ids, far) => ids.map(id => d >= ABILITIES[id]?.range[0] - far && d <= ABILITIES[id]?.range[1] && ready(id)).filter(Boolean), any = l => l[Math.floor(random() * l.length)];
+    if (f.state === 'hit' || f.state === 'launch' && f.juggle) {
       if (seenHit !== f.hitN && f.t > 3) { seenHit = f.hitN; if (ESCAPE_STEPS.includes(f.hitStep) && f.escapeCd <= 0 && roll(L.escape)) return press('dash'); }
       return out;
     }
     if (f.state === 'attack' && f.landed === 'hit' && f.move.step >= 0) {
-      const next = nextInCombo(w, f), key = f.move.step + f.hitAt * 10;
-      if (next && f.t >= f.hitAt + 4 && seenLink !== key) { seenLink = key; if (roll(L.link)) return press(next); }
+      const next = nextHit(w, f), key = f.move.step + f.hitAt * 10;
+      if (f.t >= f.hitAt + 4 && seenLink !== key) {          // carry on, jump after them, or finish with a power
+        seenLink = key; const powers = f.move.step === 2 || f.move.step === 3 && !roll(.7) ? kit(f.move.step === 2 ? AFTER : CATCH, 9) : [];
+        if (powers.length && roll(L.ability * .3)) return press(any(powers)); if (next && roll(L.link)) return press(next >= 4 && !aloft(w, f) ? 'jump' : 'punch');
+      }
       return out;
     }
+    if (f.state === 'idle' && aloft(w, f) && f.chase > 0 && nextHit(w, f) >= 4) return press('punch');
     if (f.state !== 'attack') seenLink = -1;
     if (f.state === 'ability' && f.ab === 'beam') { const b = w.beams.find(b => b.by === i); if (!b) stop = 14 + random() * 90; else if (b.t < stop && (b.hit || b.t < 34)) out['a' + (f.r.abilities.indexOf('beam') + 1)] = true; return out; }
     if (f.state === 'ability' && f.ab === 'flames') { const j = w.jets.find(j => j.by === i); if (!j) stop = 20 + random() * 100; else if (j.t < stop && (j.hit || j.t < 30)) out['a' + (f.r.abilities.indexOf('flames') + 1)] = true; return out; }
@@ -39,8 +46,10 @@ export function makeBot(level, random = Math.random) {
         return out;
       }
     }
-    // a wave: jump, then jump again
-    const wave = w.waves.find(v => v.by !== i && v.go && (f.x - v.x) * v.dir > -.4); if (wave) { const far = (f.x - wave.x) * wave.dir; if (!seen.has(wave)) { seen.add(wave); second = roll(.25 + L.evade * .9) ? wave : null; } if (second === wave) { if (!aloft(w, f)) { if (far < 3.5) return press('jump'); } else if (f.jumps > 0 && f.vy < .045 && f.y > .4) return press('jump'); } }
+    // a shark: when the fin goes under, dash. A dragon: jump over the head, or block it
+    const fin = w.sharks.find(q => q.by !== i && q.phase === 'under'); if (fin && !seen.has(fin) && fin.k > 5) { seen.add(fin); second = roll(.2 + L.evade * .9) ? fin : null; }
+    if (fin && second === fin && Math.abs(f.x - fin.x) < 2.2) { let s = -fin.dir; if (!floor(fin.x + s * 2.4)) s = -s; const o = fin.k > 8 && dashTo(s); if (o) return o; if (floor(f.x + s * .5)) return go(s); }
+    const drake = w.dragons.find(q => q.by !== i && q.go && !q.rest && Math.hypot(q.x - f.x, q.y - f.y - 1) < 2.4); if (drake && f.y === 0 && seenGrab !== drake.t - drake.t % 90) { seenGrab = drake.t - drake.t % 90; if (roll(L.evade)) { if (roll(.5)) return press('jump'); hold = 26; out.block = true; return out; } }
     // a whirlpool: get away from it
     if (w.pool && w.pool.by !== i && !w.pool.up) { if (!seen.has(w.pool)) { seen.add(w.pool); second = roll(.2 + L.evade) ? w.pool : null; } if (second === w.pool) { let s = f.x >= w.pool.x ? 1 : -1; if (!floor(w.pool.x + s * 3)) s = -s; const o = f.dashCd <= 0 && floor(f.x + s * 2.9) && w.pool.t > 30 && dashTo(s); if (o) return o; return floor(f.x + s * .5) ? go(s) : out; } }
     // Fire: get out from under a sun, off burning ground, and hop or block a fireball
@@ -57,7 +66,7 @@ export function makeBot(level, random = Math.random) {
     const U = ULTS[f.r.ult], QU = ULTS[foe.r.ult]; if (foe.state === 'ult' && foe.r.ult === 'quake' && !aloft(w, f)) { if (seenUlt < 0 && foe.t > QU.land - 18) seenUlt = roll(.15 + L.evade) ? 1 : 0; if (seenUlt === 1 && foe.t >= QU.land - 14) return press('jump'); return out; } if (foe.state !== 'ult') seenUlt = -1;
     if (f.ult >= U.need && !aloft(w, foe) && !['down', 'getup', 'ko', 'launch'].includes(foe.state) && over(w, f.x, -.4) && d < (f.r.ult === 'sun' || f.r.ult === 'skybreaker' ? 7 : U.drift ? U.drift + U.r : U.grasp) && roll(.012 + L.ability * .02)) return press('ult');
     if (plan === 'leap' || plan === 'drop') {
-      const b = plan === 'drop' && (ready('boulder') || ready('fireball') || ready('blade')); if (f.y > .8 && f.vy < .06 && over(w, f.x, -.2)) { const was = plan; plan = 'near'; if (was === 'leap') return press('kick'); if (b) return press(b); }
+      const b = plan === 'drop' && (ready('boulder') || ready('fireball') || ready('blade')); if (f.y > .8 && f.vy < .06 && over(w, f.x, -.2)) { const was = plan; plan = 'near'; if (was === 'leap') return press('punch'); if (b) return press(b); }
       if (plan !== 'near') { out[toward] = plan === 'leap'; if (plan === 'leap' && !floor(f.x + (toward === 'right' ? 2.6 : -2.6))) { plan = 'near'; return out; } out.jump = f.y === 0 && !f.prev.jump; return out; }
     }
     // a red circle under us: get out of it
@@ -69,18 +78,19 @@ export function makeBot(level, random = Math.random) {
     if (foe.state === 'ability' && (foe.ab === 'beam' || foe.ab === 'whip' || foe.ab === 'flames' && d < 3.4) && foe.t < 12 && seenGrab !== foe.hitN + w.frame - foe.t) { seenGrab = foe.hitN + w.frame - foe.t; if (roll(L.evade * .8)) { hold = foe.ab === 'beam' ? 60 : foe.ab === 'flames' ? 70 : 22; out.block = true; return out; } }
     const line = w.lines.find(l => l.by !== i && (f.x - l.x) * l.dir > 0); if (line && !seen.has(line)) { seen.add(line); if (roll(L.evade)) { if (d < 2.4 && roll(.4)) return press('jump'); hold = 34; out.block = true; return out; } }
     if (foe.state === 'ability' && foe.ab === 'grab' && !foe.caught && foe.t > 5 && foe.t < 14 && d < 4.5 && seenGrab !== foe.hitN + w.frame - foe.t) { seenGrab = foe.hitN + w.frame - foe.t; if (roll(L.evade)) return press('jump'); }
-    if (foe.state === 'ability' && foe.ab === 'phoenix' && !foe.caught && foe.t >= ABILITIES.phoenix.go - 4 && foe.t < ABILITIES.phoenix.go + 5 && d < 6 && !aloft(w, f) && seenGrab !== foe.hitN + w.frame - foe.t) { seenGrab = foe.hitN + w.frame - foe.t; if (roll(L.evade)) return press('jump'); }
+    if (foe.state === 'ability' && foe.ab === 'blaze' && foe.t < 9 && d < 5.5 && !aloft(w, f) && seenGrab !== foe.hitN + w.frame - foe.t) { seenGrab = foe.hitN + w.frame - foe.t; if (roll(L.evade * .8)) { if (roll(.5)) return press('jump'); hold = 24; out.block = true; return out; } }
+    if (foe.state === 'down' && !foe.safe && seenDown !== foe.hitN) { seenDown = foe.hitN; const l = kit(FLOOR, 1.7); if (l.length && roll(L.ability * .5)) return press(any(l)); }       // straight into the next one while they are down
     if (--wait <= 0) {
       wait = L.think * (.6 + random() * .8);
       const float = foe.state === 'bubble', down = ['launch', 'down', 'getup', 'ko'].includes(foe.state), shut = w.hills.some(h => h.up && (h.x - f.x) * (h.x - foe.x) < 0);
       if (!down && !shut) {
-        const list = f.r.abilities.map((id, n) => [id, n]).filter(([id, n]) => { const a = ABILITIES[id]; return f.cds[n] <= 0 && !(float && (id === 'bubble' || id === 'grab')) && d >= a.range[0] && d <= a.range[1] && !(id === 'grab' && foe.y > .8) && !(id === 'power' && f.power > 0) && !(id === 'gust' && over(w, foe.x + (toward === 'right' ? 4 : -4), 0) && !roll(.3)); });
-        if (list.length && roll(L.ability * .5)) { const pick = list.length > 1 && roll(.5) ? list.filter(([id]) => id !== 'mountain' && id !== 'tsunami' && id !== 'phoenix' && id !== 'tornado') : list, [id, n] = pick[Math.floor(random() * pick.length)]; if ((id === 'boulder' || id === 'fireball' || id === 'blade') && roll(.3)) { plan = 'drop'; return out; } return press('a' + (n + 1)); }
+        const list = f.r.abilities.map((id, n) => [id, n]).filter(([id, n]) => { const a = ABILITIES[id]; return f.cds[n] <= 0 && !(float && (id === 'bubble' || id === 'grab')) && d >= a.range[0] && d <= a.range[1] && !(id === 'grab' && foe.y > .8) && !(id === 'gust' && over(w, foe.x + (toward === 'right' ? 4 : -4), 0) && !roll(.3)); });
+        if (list.length && roll(L.ability * .5)) { const pick = list.length > 1 && roll(.5) ? list.filter(([id]) => id !== 'mountain' && id !== 'shark' && id !== 'dragon' && id !== 'tornado') : list, [id, n] = pick[Math.floor(random() * pick.length)]; if ((id === 'boulder' || id === 'fireball' || id === 'blade') && roll(.3)) { plan = 'drop'; return out; } return press('a' + (n + 1)); }
       }
       if (!down && d < 2.1 && f.guard > 70 && roll(L.block)) { hold = 16 + random() * 28; out.block = true; return out; }
-      if (!down && d < 1.74 && roll(L.attack)) return press(roll(.86) ? COMBO[0] : 'kick');
+      if (!down && d < 1.74 && roll(L.attack)) return press('punch');
       if (!down && d > 2 && d < 3.2 && roll(.1)) plan = 'leap';
-      else plan = down ? (d < 3.2 ? 'back' : 'hold') : d > 1.6 ? (roll(.85) ? 'near' : 'hold') : (roll(.25) ? 'back' : 'near');
+      else plan = down ? (d < 1.5 ? 'hold' : roll(L.attack * .6) ? 'near' : 'hold') : d > 1.6 ? (roll(.85) ? 'near' : 'hold') : (roll(.25) ? 'back' : 'near');
     }
     // walk, but never blindly over an edge
     const walk = s => { if (floor(f.x + s * .55)) { if (plan === 'near' && d > 4.5 && roll(.02 * L.attack)) { const o = dashTo(s); if (o) return; } go(s); } };

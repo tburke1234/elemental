@@ -133,3 +133,37 @@ gl_FragColor=vec4(C,1.);
 #include <colorspace_fragment>
 gl_FragColor=vec4(gl_FragColor.rgb*cov+vec3(1.,.36,.07)*halo*halo*(1.-cov),al)*uK.y;}` });
 }
+/** The dragon's head from the side, facing right. part 0: everything above the mouth, 1: the jaw. Red: how solid, green: how bright, blue: how dark. */
+function paintHead(part) {
+  const c = document.createElement('canvas'), W = 640, H = 400; c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter'; g.lineCap = g.lineJoin = 'round';
+  const path = d => new Path2D(d), solid = (d, a = 1, blur = 10) => { g.save(); g.fillStyle = `rgba(255,0,0,${a})`; g.shadowColor = 'rgba(255,0,0,.9)'; g.shadowBlur = blur; g.fill(path(d)); g.restore(); }, bright = (d, w, a = 1, blur = 12) => { g.save(); g.strokeStyle = g.fillStyle = `rgba(0,255,0,${a})`; g.shadowColor = '#0f0'; g.shadowBlur = blur; g.lineWidth = w; w ? g.stroke(path(d)) : g.fill(path(d)); g.restore(); }, dark = (d, w, a = 1) => { g.save(); g.strokeStyle = g.fillStyle = `rgba(0,0,255,${a})`; g.shadowColor = '#00f'; g.shadowBlur = 5; g.lineWidth = w; w ? g.stroke(path(d)) : g.fill(path(d)); g.restore(); };
+  if (!part) {
+    solid('M292 128C250 96 190 84 120 98C86 104 50 92 14 62C30 118 74 150 128 150C190 150 240 160 280 176Z');                       // the long horn
+    solid('M300 176C240 172 176 178 112 206C84 218 52 216 22 202C52 246 104 252 152 238C206 222 250 222 300 236Z');                  // the lower one
+    solid('M312 232C262 250 222 280 190 318C234 300 268 292 312 288Z');                                                               // cheek spikes
+    solid('M190 176C214 128 262 104 318 104C352 104 376 118 402 132C446 146 494 150 536 154C574 156 604 172 612 200C616 218 606 232 590 238C584 262 576 282 564 300C556 278 550 260 540 244C520 246 508 248 500 249C494 268 486 282 476 294C470 278 464 266 458 254C430 258 404 262 380 268C340 280 300 284 258 268C220 252 184 224 190 176Z');
+    bright('M330 118C366 122 390 140 420 156C460 168 510 166 556 172', 9, .55); bright('M318 262C360 258 420 240 480 232C520 228 560 228 592 224', 7, .5); bright('M130 118C180 104 236 112 286 142', 8, .5); bright('M110 226C168 206 230 200 288 208', 7, .4); bright('M228 170C246 146 280 134 310 134', 6, .35);
+    dark('M334 170C356 146 398 148 424 178C396 192 356 192 334 170Z', 0, 1); dark('M560 176C572 172 586 178 588 188C578 194 564 190 560 176Z', 0, .9); dark('M300 236C330 214 340 196 336 178', 7, .55); dark('M448 182C470 176 496 176 516 182', 6, .5); dark('M452 200C474 194 500 194 522 200', 6, .4);
+    bright('M352 172C368 158 392 160 412 176C392 186 368 184 352 172Z', 0, 1, 18); bright('M352 172C368 158 392 160 412 176C392 186 368 184 352 172Z', 0, 1, 6);     // the eye
+    bright('M564 296L546 246L584 242Z', 0, .9, 5); bright('M476 290L462 254L498 250Z', 0, .9, 5);                                       // fangs
+  } else {
+    solid('M262 250C300 268 350 276 404 270C452 264 500 262 540 262C546 246 552 232 562 220C574 238 580 256 580 272C578 298 548 316 508 324C458 334 400 336 350 326C304 318 268 296 250 270Z'); solid('M330 312C318 338 296 358 262 372C300 374 342 362 372 330Z'); solid('M410 326C408 346 398 360 380 374C412 370 436 352 446 328Z');
+    bright('M290 276C350 296 430 292 520 284', 8, .7); bright('M562 224L548 262L578 264Z', 0, .9, 5); bright('M300 300C360 318 440 316 510 304', 5, .4); dark('M300 288C360 306 440 304 530 294', 5, .5);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t;
+}
+const heads = [];
+export function dragonHead(part) {
+  heads[part] ??= paintHead(part);
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH: { value: heads[part] }, uM: { value: soft() }, uTime: SHARED.uTime, uK: { value: new THREE.Vector2(1, 1) } },
+    vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 v;uniform sampler2D uH,uM;uniform float uTime;uniform vec2 uK;${BLAZE}
+void main(){vec2 q=v*vec2(1.6,1.);vec2 w=texture2D(uM,q*.55+vec2(uTime*.55,-.1)).xy-.5;float n=texture2D(uM,q*.9+vec2(uTime*.95,.2)+w*.3).z*.6+texture2D(uM,q*2.2+vec2(uTime*1.7,.6)).x*.4;
+float back=1.-smoothstep(.12,.62,v.x);vec3 h=texture2D(uH,v+w*vec2(.020,.024)*(.35+2.2*back)).rgb;
+float d=h.r-(.30+.9*back*(n-.32))-(1.-uK.x)*(1.1-n);float cov=smoothstep(.0,.16,d),halo=smoothstep(-.42,.05,h.r*.8-.42+n*.1)*.22*uK.x;
+float heat=.36+(n-.5)*.75+h.g*.62+.18*smoothstep(.5,.0,abs(d-.2));vec3 C=blaze(heat)*(1.-h.b*(1.-h.g)*.93);
+if(max(cov,halo)<.01)discard;gl_FragColor=vec4(C,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+gl_FragColor=vec4(gl_FragColor.rgb*cov+vec3(1.,.34,.06)*halo*(1.-cov),cov);}` });
+}

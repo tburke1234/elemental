@@ -71,7 +71,7 @@ export function makeFx(scene, small) {
   const red = o => new THREE.MeshBasicMaterial({ color: '#ff2a1a', transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...o });
   const circle = () => { const g = new THREE.Group(), rim = new THREE.Mesh(new THREE.RingGeometry(.93, 1, 56).rotateX(-Math.PI / 2), red()), fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), red()); g.add(rim, fill); g.position.y = .02; g.visible = false; scene.add(g); return { g, rim, fill }; }, circles = [circle(), circle()];
 
-  const flow = makeFlow(scene, small), water = makeWater(scene, flow), fire = makeFire(scene, flow, circle), air = makeAir(scene, flow, circle, EARTH);
+  const flow = makeFlow(scene, small), water = makeWater(scene, flow, circle), fire = makeFire(scene, flow, circle), air = makeAir(scene, flow, circle, EARTH);
   /** One picture of the powers in the world. golems: the two on screen, so that water and fire can leave from their real hands. */
   function drawPowers(w, dt, golems = []) {
     const hands = (i, out, side) => { const g = golems[i]; if (!g) return out.set(w.f[i].x + w.f[i].face * .7, w.f[i].y + 1.2, 0); if (side) return g.tip(out, 'fist', side); g.tip(out, 'fist', 'N'); g.tip(v1, 'fist', 'F'); return out.lerp(v1, .5); };
@@ -89,7 +89,7 @@ export function makeFx(scene, small) {
     for (const r of rings) if (r.life > 0) { r.life -= dt; const k = 1 - r.life / r.max; r.m.scale.setScalar(r.size * (1 - (1 - k) ** 3) + .01); r.m.material.opacity = .55 * (1 - k) ** 2; if (r.life <= 0) r.m.visible = false; }
     glowK *= Math.exp(-14 * dt); glow.visible = glowK > .4; glow.scale.setScalar(1.6 + Math.min(9, glowK * .16)); glow.material.opacity = Math.min(.5, glowK * .03);
   }
-  return { burst, puff, dust, ring, flash, rubble, drawPowers, tick, splash: flow.splash, blaze: flow.blaze, nova: fire.nova, fan: fire.fan, sunfall: fire.sunfall, sunburst: fire.sunburst, smash: fire.smash, steam: fire.steam, air, flow, reset() { water.reset(); fire.reset(); air.reset(); flow.reset(); } };
+  return { burst, puff, dust, ring, flash, rubble, drawPowers, tick, splash: flow.splash, blaze: flow.blaze, nova: fire.nova, fan: fire.fan, sunfall: fire.sunfall, sunburst: fire.sunburst, steam: fire.steam, air, flow, reset() { water.reset(); fire.reset(); air.reset(); flow.reset(); } };
 }
 
 /** A ribbon that follows a fist or foot while it swings. */

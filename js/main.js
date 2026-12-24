@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ABILITIES, RULES, ELEMENTS, STONES, GUARD, ULTS, DASH, STAGE } from './data.js';
-import { makeWorld, step, nextInCombo, over, BUTTONS } from './sim.js';
+import { makeWorld, step, nextHit, over, BUTTONS, maw } from './sim.js';
 import { makeBot, LEVELS } from './bot.js';
 import { loadAssets, SHARED } from './golem.js';
 import { Fighter, standing } from './fighter.js';
@@ -126,24 +126,27 @@ function endRound() {
   } else { $('winner').textContent = name(won) + ' wins'; $('score').textContent = `${wins[won]} rounds to ${wins[1 - won]}` + (M.kind === 'keys' ? `. Player ${won + 1} takes it.` : won === 0 ? ` against the ${LEVELS[M.level].label.toLowerCase()} bot.` : '. The bot takes this one.'); if (won === 0) S.wins++; }
   save(); $('overpic').src = UI.face(M.players[won].stone, M.players[won].id); $('again').textContent = M.kind === 'run' ? run.n ? 'Next rival' : 'Start over' : 'Fight again'; $('over').hidden = false; snd.play('bell', { n: 3 }); $('again').focus();
 }
-function toMenu() { touch.clear(); phase = 'menu'; M = null; document.body.className = 'menu'; $('pause').hidden = true; $('over').hidden = true; paused = false; snd.pauseMusic(true); for (const k of ['rocks', 'lines', 'hills', 'beams', 'bubbles', 'whips', 'waves', 'balls', 'jets', 'suns', 'fires', 'blades', 'twisters']) W[k] = []; W.crater = W.pool = null; W.f.forEach(f => { f.state = 'idle'; f.burn = f.power = 0; }); crater.reset(); fx.reset(); UI.draw(false); }
+function toMenu() { touch.clear(); phase = 'menu'; M = null; document.body.className = 'menu'; $('pause').hidden = true; $('over').hidden = true; paused = false; snd.pauseMusic(true); for (const k of ['rocks', 'lines', 'hills', 'beams', 'bubbles', 'whips', 'sharks', 'balls', 'jets', 'suns', 'fires', 'dragons', 'blades', 'twisters']) W[k] = []; W.crater = W.pool = null; W.f.forEach(f => { f.state = 'idle'; f.burn = 0; }); crater.reset(); fx.reset(); UI.draw(false); }
 function setPaused(p) { if (p && phase !== 'fight' && phase !== 'intro') return; paused = p; $('pause').hidden = !p; snd.pauseMusic(p); if (p) $('resume').focus(); else $('view').focus(); }
 const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); };
 
+/** The jump button lights up: now! */
+const cue = () => { const b = document.querySelector('#pad [data-b=jump]'); b.classList.remove('now'); void b.offsetWidth; b.classList.add('now'); };
 /** What each thing that happens in the rules looks and sounds like. */
 function onEvent(e) {
   const jolt = k => { shake = Math.max(shake, k); }, push = k => { punchIn = Math.max(punchIn, k); };
   switch (e.type) {
-    case 'swing': snd.play('swing'); break;
+    case 'swing': snd.play('swing', { kind: e.kind }); break;
     case 'hit': {
-      const a = W.f[e.by], dir = a.face > 0 ? .4 : Math.PI - .4, r = fighters[e.i], hue = tint(e.by).spark, sea = a.id === 'water', hot = a.id === 'fire', wind = a.id === 'air';
+      const a = W.f[e.by], dir = a.face > 0 ? .4 : Math.PI - .4, r = fighters[e.i], hue = tint(e.by).spark, sea = a.id === 'water', hot = a.id === 'fire', wind = a.id === 'air', mid = e.step === 2 || e.step === 6 || e.kind === 'dive';
       if (e.small && wind) { snd.play('slice'); fx.air.whoosh(e.x, e.y, 9, 7, { dir, spread: 1.6 }); fx.burst(e.x, e.y, 7, hue, 6, { dir, spread: 2.4 }); fx.ring(e.x, e.y, hue, .8, .18); r.rattle = Math.max(r.rattle, .8); r.flash = .8; jolt(e.ability === 'skybreaker' ? .09 : .04); if (e.combo > 1) pop(hud[e.by]?.combo, e.combo + ' hits'); break; }
       if (e.small && hot) { snd.play('sizzle'); fx.blaze(e.x, e.y, 5, 4, { dir, spread: 1.3 }); r.rattle = Math.max(r.rattle, .5); r.flash = .6; jolt(.03); if (e.combo > 1) pop(hud[e.by]?.combo, e.combo + ' hits'); break; }
       if (e.small) { snd.play('wet'); fx.splash(e.x, e.y, 7, 5, { dir, spread: 1.4 }); fx.ring(e.x, e.y, hue, .6, .18); r.rattle = Math.max(r.rattle, .5); r.flash = .6; jolt(.03); if (e.combo > 1) pop(hud[e.by]?.combo, e.combo + ' hits'); break; }
-      if (sea) { fx.splash(e.x, e.y, e.big ? 30 : 7, e.big ? 8 : 5, { dir, spread: e.big ? 1.6 : 1.1, size: e.big ? 1.6 : 1 }); if (e.ability) snd.play(e.ability === 'whip' ? 'crack' : 'crash'); } if (e.ability === 'tsunami') { jolt(.34); slow = .4; } if (hot) { fx.blaze(e.x, e.y, e.big ? 20 : e.ability ? 14 : a.power > 0 ? 8 : 4, e.big ? 7 : 4.5, { dir, spread: e.big ? 1.7 : 1.1, size: e.big ? 1.4 : 1, smoke: e.big ? 1 : .4 }); if (e.ability) snd.play('burst', { big: e.big }); } if (e.ability === 'sun') slow = .3; if (wind && e.ability) { fx.air.whoosh(e.x, e.y, e.big ? 26 : 12, e.big ? 10 : 7, { dir, spread: e.big ? 1.2 : .9, size: e.big ? 1.3 : 1 }); snd.play('slice', { big: e.big }); } if (e.ability === 'blink') slow = .35;
-      snd.play('hit', { big: e.big, kind: e.kind }); fx.burst(e.x, e.y, e.big ? 30 : e.kind === 'kick' ? 13 : 8, hue, e.big ? 8 : 5.5, { dir, spread: e.big ? 3 : 1.9 }); fx.rubble(e.x, e.y, e.big ? 12 : e.kind === 'kick' ? 4 : 2, e.big ? 5.5 : 3.6, { stone: r.look.stone, dir, spread: 1.1, size: e.big ? .9 : .6 });
-      fx.puff(e.x, e.y, '#ffe2b0', e.big ? 1.1 : .6, .11, 0, 0, true, .4); fx.puff(e.x, e.y, '#cdbfa8', e.big ? 1.3 : .6, .4, 0, .4, false, .3); fx.ring(e.x, e.y, hue, e.big ? 1.25 : .55, e.big ? .36 : .2); fx.flash(e.x, e.y, hue, e.big ? 16 : 7); r.flash = 1; r.rattle = Math.max(r.rattle, e.big ? 1.3 : e.kind === 'kick' ? .85 : .65);
-      jolt(e.ability === 'mountain' ? .34 : e.final ? .22 : e.big ? .17 : .045); push(e.final ? 1 : e.big ? .7 : e.step === 6 ? .5 : .12); hype = Math.min(1, hype + (e.big ? .7 : .1)); if (e.ability === 'mountain') slow = .28; if (e.ability === 'grab') slow = .4;
+      if (sea) { fx.splash(e.x, e.y, e.big ? 30 : 7, e.big ? 8 : 5, { dir, spread: e.big ? 1.6 : 1.1, size: e.big ? 1.6 : 1 }); if (e.ability) snd.play(e.ability === 'whip' ? 'crack' : 'crash'); } if (e.ability === 'shark') { jolt(.3); slow = .45; } if (hot) { fx.blaze(e.x, e.y, e.big ? 20 : e.ability ? 14 : 4, e.big ? 7 : 4.5, { dir, spread: e.big ? 1.7 : 1.1, size: e.big ? 1.4 : 1, smoke: e.big ? 1 : .4 }); if (e.ability) snd.play('burst', { big: e.big }); } if (e.ability === 'sun') slow = .3; if (wind && e.ability) { fx.air.whoosh(e.x, e.y, e.big ? 26 : 12, e.big ? 10 : 7, { dir, spread: e.big ? 1.2 : .9, size: e.big ? 1.3 : 1 }); snd.play('slice', { big: e.big }); } if (e.ability === 'blink') slow = .35;
+      snd.play('hit', { big: e.big, kind: e.kind, step: e.step, final: e.final }); fx.burst(e.x, e.y, e.big ? 30 : mid ? 13 : 8, hue, e.big ? 8 : 5.5, { dir, spread: e.big ? 3 : 1.9 }); fx.rubble(e.x, e.y, e.big ? 12 : mid ? 4 : 2, e.big ? 5.5 : 3.6, { stone: r.look.stone, dir, spread: 1.1, size: e.big ? .9 : .6 });
+      fx.puff(e.x, e.y, '#ffe2b0', e.big ? 1.1 : .6, .11, 0, 0, true, .4); fx.puff(e.x, e.y, '#cdbfa8', e.big ? 1.3 : .6, .4, 0, .4, false, .3); fx.ring(e.x, e.y, hue, e.big ? 1.25 : .55, e.big ? .36 : .2); fx.flash(e.x, e.y, hue, e.big ? 16 : 7); r.flash = 1; r.rattle = Math.max(r.rattle, e.big ? 1.3 : mid ? .85 : .65);
+      jolt(e.ability === 'mountain' ? .34 : e.final ? .22 : e.big ? .17 : .045); push(e.final ? 1 : e.big ? .7 : mid ? .4 : .12); hype = Math.min(1, hype + (e.big ? .7 : .1)); if (e.ability === 'mountain') slow = .28; if (e.ability === 'grab') slow = .4;
+      if (e.kind === 'upper') { fx.dust(a.x, 6, .4, .9, 1); fx.ring(e.x, .06 + a.y, hue, 1.7, .35, true); for (let i = 0; i < 7; i++) fx.puff(e.x + (Math.random() - .5) * .4, e.y - .6 + i * .2, hue, .7, .24 + i * .02, 0, 5, true, .3); if (hud[e.by]?.guide) { note(e.by, 'Jump!'); if (!e.by) cue(); } }
       if (e.combo > 1) pop(hud[e.by]?.combo, e.final ? 'Full combo' : e.combo + ' hits'); break;
     }
     case 'block': if (e.small) { if (W.f[1 - e.i].id === 'fire') { snd.play('sizzle'); fx.blaze(e.x, e.y, 5, 4); } else if (W.f[1 - e.i].id === 'air') { snd.play('slice'); fx.air.whoosh(e.x, e.y, 6, 5); } else { snd.play('wet'); fx.splash(e.x, e.y, 6, 5); } fighters[e.i].blocked = 0; note(e.i, 'Blocked'); break; } snd.play('block'); fx.burst(e.x, e.y, 14, '#ffe0b0', 5); fx.rubble(e.x, e.y, e.big ? 6 : 2, 3, { size: .5 }); fx.ring(e.x, e.y, '#ffd9a0', .9, .3); fighters[e.i].blocked = 0; fighters[e.i].rattle = .5; note(e.i, 'Blocked'); break;
@@ -161,9 +164,9 @@ function onEvent(e) {
       fx.dust(e.x, 34, 2.8, 2.1, 1.7); fx.rubble(e.x, .2, 60, 11, { wide: 1.8, size: 2, z: 0, deep: 1.4 }); for (const [r, t] of [[3, .4], [6, .7], [9.5, 1]]) fx.ring(e.x, .06, c.spark, r, t, true); break;
     }
     case 'escape': note(e.i, 'Escaped'); break;
-    case 'jump': if (e.air) { snd.play('jump2'); fx.ring(e.x, e.y, tint(e.i).spark, .9, .3); for (let i = 0; i < 6; i++) fx.puff(e.x + (Math.random() - .5) * .7, e.y, tint(e.i).dust, .8, .4, (Math.random() - .5) * 2, -1.2); } else { snd.play('step'); fx.dust(e.x, 3, .3, .6, .6, tint(e.i).dust); } break;
+    case 'jump': if (e.after) for (let i = 0; i < 8; i++) fx.puff(e.x + (Math.random() - .5) * .4, e.y + .3 + i * .16, tint(e.i).spark, .7, .26, 0, 3, true, .2); if (e.air) { snd.play('jump2'); fx.ring(e.x, e.y, tint(e.i).spark, .9, .3); for (let i = 0; i < 6; i++) fx.puff(e.x + (Math.random() - .5) * .7, e.y, tint(e.i).dust, .8, .4, (Math.random() - .5) * 2, -1.2); } else { snd.play('step'); fx.dust(e.x, 3, .3, .6, .6, tint(e.i).dust); } break;
     case 'touch': snd.play('step'); fx.dust(e.x, 3, .3, .6); break;
-    case 'land': snd.play('land'); jolt(.1); fx.dust(e.x, 7, .6); fx.rubble(e.x, .1, 5, 2.6, { stone: fighters[e.i].look.stone, wide: .5, size: .7 }); fighters[e.i].rattle = .8; break;
+    case 'land': snd.play('land', { hard: e.hard }); if (e.hard) { jolt(.3); push(.5); fx.dust(e.x, 14, 1, 1.4); fx.rubble(e.x, .1, 22, 6, { wide: .6, size: 1.1 }); fx.ring(e.x, .06, tint(1 - e.i).spark, 2.6, .4, true); } jolt(.1); fx.dust(e.x, 7, .6); fx.rubble(e.x, .1, 5, 2.6, { stone: fighters[e.i].look.stone, wide: .5, size: .7 }); fighters[e.i].rattle = .8; break;
     // ---- the four powers
     case 'ability': if (e.id === 'grab') { snd.play('dash'); fx.dust(W.f[e.i].x, 4, .3, .8); } break;
     case 'rise': snd.play(e.air ? 'smash' : 'rise'); if (!e.air) { jolt(.07); fx.dust(e.x, 9, .55, 1.1); fx.rubble(e.x, .1, 12, 4.4, { wide: .5 }); } else fx.puff(e.x, e.y, '#e9d3ae', 1.2, .4); break;
@@ -183,30 +186,31 @@ function onEvent(e) {
     case 'pop': snd.play('pop', e); fx.splash(e.x, e.y, e.small ? 10 : 40, e.small ? 4 : 7, { wide: e.small ? .3 : 1, tall: e.small ? .3 : 1, dir: 1.57, spread: 3.1 }); fx.ring(e.x, e.y, '#cfefff', e.small ? .9 : 2, .3); if (!e.small) { jolt(.16); fx.flash(e.x, e.y, '#8fdcfa', 14); } break;
     case 'lash': snd.play('lash'); break;
     case 'yank': snd.play('wet'); fx.splash(e.x, 1.2, 10, 4); break;
-    case 'swell': snd.play('swell'); fx.splash(e.x, .1, 14, 4, { wide: 1, deep: 1.6 }); break;
-    case 'wave': snd.play('wave'); jolt(.3); push(.2); hype = 1; fx.splash(e.x, .2, 40, 7, { wide: 1.2, deep: 1.8, size: 1.5 }); break;
-    case 'ebb': snd.play('wet'); fx.splash(e.x, .5, 30, 3, { wide: 1, tall: .5, deep: 1.4 }); break;
-    case 'spill': snd.play('crash'); jolt(.12); fx.splash(e.x, .4, 34, 6, { dir: e.dir > 0 ? .7 : 2.44, deep: 1.7, tall: .8, size: 1.5 }); break;
+    case 'fin': snd.play('wave'); fx.splash(e.x, .1, 22, 5, { wide: .6, deep: .7, dir: 1.57, spread: 1.6, size: 1.3 }); break;
+    case 'under': snd.play('warn'); fx.splash(e.x, .1, 14, 4, { wide: .5, deep: .6 }); break;
+    case 'breach': snd.play('spout'); jolt(.55); push(.4); hype = 1; fx.splash(e.x, .2, 60, 10, { wide: .8, deep: .9, size: 1.7, dir: 1.57, spread: 1.1 }); fx.ring(e.x, .06, tint(e.i).spark, 3, .45, true); fx.flash(e.x, 1.4, tint(e.i).spark, 24); fx.rubble(e.x, .2, 14, 7, { wide: .8, z: 0, deep: .8 }); break;
+    case 'chomp': snd.play('chomp'); fx.splash(e.x, e.y, 20, 6, { dir: 1.57, spread: 3.1 }); break;
+    case 'splashdown': snd.play('crash'); jolt(e.hit ? .6 : .3); if (e.hit) { push(.5); slow = Math.min(slow, .45); } fx.splash(e.x, .2, e.hit ? 70 : 34, 9, { wide: 1, deep: .9, size: 1.6, dir: 1.57, spread: 1.5 }); for (const [r, t] of [[2.6, .4], [4.4, .6]]) fx.ring(e.x, .06, tint(e.i).spark, r, t, true); break;
     case 'pool': snd.play('pool'); fx.ring(e.x, .06, tint(e.i).spark, 3, .6, true); fx.splash(e.x, .1, 24, 4, { wide: 1.8, deep: 1.2 }); break;
     case 'spout': snd.play('spout'); jolt(.7); push(.5); hype = 1; slow = .45; fx.flash(e.x, 1.4, tint(e.i).spark, 34); fx.splash(e.x, .3, 80, 11, { wide: 1.2, deep: 1, size: 1.8 }); for (const [r, t] of [[3, .4], [5.5, .7]]) fx.ring(e.x, .06, tint(e.i).spark, r, t, true); break;
     case 'fling': jolt(.3); push(.6); fx.splash(e.x, e.y, 40, 8, { dir: 1.57, spread: 3.1, size: 1.6 }); fx.ring(e.x, e.y, '#cfefff', 2.4, .4); break;
     // ---- Fire
-    case 'ignite': snd.play('ignite'); note(1 - e.i, 'On fire'); fx.blaze(W.f[e.i].x, W.f[e.i].y + 1, 10, 3, { wide: .35, tall: .6, smoke: .5 }); break;
+    case 'ignite': snd.play('ignite'); fx.blaze(W.f[e.i].x, W.f[e.i].y + 1.1, 3, 2, { wide: .25, tall: .3, smoke: .2 }); break;
+    case 'scald': snd.play('sizzle'); fx.blaze(e.x, e.y - .2, 3, 2.6, { wide: .3, tall: .5, smoke: .15 }); fx.burst(e.x, e.y, 4, '#ff8a3a', 3.4, { dir: 1.57, spread: 2 }); fighters[e.i].flash = Math.max(fighters[e.i].flash, .55); jolt(.02); break;
+    case 'blaze': snd.play('blaze'); jolt(.18); push(.3); hype = Math.min(1, hype + .4); fx.ring(e.x, e.y + 1, tint(e.i).spark, 1.7, .3); fx.dust(e.x, 9, .7, 1.1); fx.flash(e.x, e.y + 1, tint(e.i).spark, 22); break;
+    case 'coil': snd.play('gather'); jolt(.08); fx.ring(e.x, .06 + e.y, tint(e.i).spark, 1.9, .5, true); fx.dust(e.x, 6, .7, 1); break;
+    case 'dragon': snd.play('dragon'); jolt(.34); push(.4); hype = 1; fx.ring(e.x, e.y, tint(e.i).spark, 2.4, .4); fx.dust(e.x, 10, .9, 1.2); fx.flash(e.x, e.y, tint(e.i).spark, 30); break;
+    case 'bite': snd.play('burst', { big: true }); jolt(.24); fx.fan(e.x, e.y, 1.9, { len: .42, z: .4, rise: .3, heat: .2 }); break;
     case 'steam': snd.play('steam'); fx.steam(e.x, e.y, e.big ? 2.4 : 1); break;
     case 'shoot': snd.play('fireball', { small: e.small }); jolt(.04); fx.blaze(e.x, e.y, e.small ? 6 : 10, 3.5, { dir: W.f[e.i].face > 0 ? 0 : Math.PI, spread: .9, smoke: .3 }); fx.flash(e.x, e.y, tint(e.i).spark, e.small ? 6 : 10); break;
     case 'poof': snd.play('burst', { big: e.big }); jolt(e.small ? .05 : .1); fx.fan(e.x, e.y, e.big ? 2.6 : e.small ? .85 : 1.25, { len: e.big ? .5 : .36, rise: .25 }); fx.ring(e.x, e.y, '#ffb15a', e.big ? 2.4 : e.small ? .8 : 1.2, .3); break;
     case 'roar': snd.play('flames'); jolt(.08); break;
     case 'gutter': snd.play('burst'); break;
     case 'gather': snd.play('gather'); fx.dust(e.x, 5, .5, .9, .6, tint(e.i).dust); break;
-    case 'power': snd.play('power'); jolt(.26); push(.5); hype = 1; note(e.i, 'Powered up'); fx.fan(e.x, e.y + .5, 2.9, { spread: 1.9, len: .7, z: -.5, rise: .8 }); fx.ring(e.x, .06, tint(e.i).spark, 2.6, .45, true); fx.flash(e.x, e.y + 1.1, tint(e.i).spark, 24); fx.dust(e.x, 12, .9, 1.2, .9, tint(e.i).dust); break;
     case 'sunrise': snd.play('sunrise'); fx.flash(W.f[e.i].x, W.f[e.i].y + 2.4, tint(e.i).spark, 20); break;
     case 'hurl': snd.play('throw'); snd.play('burst', { big: true }); jolt(.16); push(.2); break;
     case 'sunfall': snd.play('sunfall'); jolt(.8); push(.3); hype = 1; fx.sunfall(e.x); fx.flash(e.x, 1.2, '#ffc070', 34); fx.rubble(e.x, .2, 24, 8, { wide: 1.8, size: 1.2, z: 0, deep: 1.2 }); fx.ring(e.x, .06, '#ffa04a', 4.2, .45, true); break;
     case 'sunburst': snd.play('sunfall', { high: true }); snd.play('burst', { big: true }); jolt(1); push(.5); hype = 1; slow = Math.min(slow, .35); fx.sunburst(e.x, e.y); fx.flash(e.x, 1.6, '#ffc070', 44); fx.rubble(e.x, .3, 30, 11, { wide: 1.6, size: 1.3, z: 0, deep: 1.2 }); for (const [r, t] of [[4, .4], [7, .7]]) fx.ring(e.x, .06, '#ffa04a', r, t, true); fx.ring(e.x, e.y, '#ffd08a', 5, .5); break;
-    case 'wings': snd.play('phoenix'); jolt(.16); hype = 1; fx.fan(e.x, e.y + .9, 2.1, { len: .5, z: -.5, rise: .5 }); fx.ring(e.x, .06, tint(e.i).spark, 2.4, .45, true); fx.flash(e.x, e.y + 1.2, tint(e.i).spark, 24); break;
-    case 'takeoff': snd.play('swoop'); jolt(.2); push(.3); fx.fan(e.x, .1, 2.4, { spread: 1.5, len: .6, z: -.4, rise: .7 }); fx.ring(e.x, .06, tint(e.i).spark, 2.6, .4, true); fx.dust(e.x, 10, .8, 1.2); break;
-    case 'swoop': snd.play('swoop'); jolt(.12); push(e.down ? .5 : .2); break;
-    case 'smash': snd.play('sunfall', { high: true }); jolt(.9); push(.6); hype = 1; slow = Math.min(slow, .4); fx.smash(e.x); fx.flash(e.x, 1, '#ffc070', 38); fx.rubble(e.x, .2, 26, 9, { wide: 1, size: 1.2, z: 0, deep: 1.1 }); for (const [r, t] of [[3, .4], [5.4, .6]]) fx.ring(e.x, .06, '#ffa04a', r, t, true); break;
     // ---- Air
     case 'slash': snd.play('blade', { small: e.small }); fx.air.whoosh(e.x, e.y, 12, 7, { dir: W.f[e.i].face > 0 ? 0 : Math.PI, spread: .6 }); fx.flash(e.x, e.y, tint(e.i).spark, 7); jolt(.03); break;
     case 'fade': snd.play('slice'); fx.air.whoosh(e.x, e.y, 14, 5); fx.ring(e.x, e.y, tint(0).spark && '#c8fff0', .9, .25); break;
@@ -227,7 +231,7 @@ function onEvent(e) {
 }
 
 // ---------- input ----------
-const KEYS = [{ KeyA: 'left', KeyD: 'right', KeyW: 'jump', Space: 'jump', KeyQ: 'dash', KeyE: 'ult', Mouse0: 'punch', Mouse2: 'block', KeyF: 'kick', KeyS: 'block', Digit1: 'a1', Digit2: 'a2', Digit3: 'a3', Digit4: 'a4' }, { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'dash', Enter: 'ult', KeyK: 'punch', KeyL: 'kick', KeyJ: 'block', KeyU: 'a1', KeyI: 'a2', KeyO: 'a3', KeyP: 'a4' }];
+const KEYS = [{ KeyA: 'left', KeyD: 'right', KeyW: 'jump', Space: 'jump', KeyQ: 'dash', KeyE: 'ult', Mouse0: 'punch', Mouse2: 'block', KeyS: 'block', Digit1: 'a1', Digit2: 'a2', Digit3: 'a3', Digit4: 'a4' }, { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'dash', Enter: 'ult', KeyK: 'punch', KeyJ: 'block', KeyU: 'a1', KeyI: 'a2', KeyO: 'a3', KeyP: 'a4' }];
 const CAPS = { p1: { dash: 'Q', ult: 'E', guard: 'R-click', a: ['1', '2', '3', '4'] }, p2: { dash: '↓', ult: 'Enter', guard: 'J', a: ['U', 'I', 'O', 'P'] } };
 const keys = new Set(), touch = new Set(), tapped = new Set();   // tapped keeps very quick presses for one step
 const typing = () => phase === 'fight' || phase === 'intro';
@@ -261,7 +265,7 @@ function readPlayer(k) {                             // k: 0 for player 1's keys
   KEYS.forEach((map, n) => { if (alone || n === k) for (const c in map) if (keys.has(c) || tapped.has(c)) o[map[c]] = true; });
   if (k === 0) for (const n of ['left', 'right', 'block', ...BUTTONS]) if (touch.has(n) && (n !== 'punch' || Math.floor(T * 60) % 12 < 6) || tapped.has('touch' + n)) o[n] = true;   // holding punch keeps punching
   let g; try { g = [...(navigator.getGamepads?.() || [])].filter(Boolean)[k]; } catch { /* blocked */ }
-  if (g) { const ax = g.axes[0] || 0; if (ax < -.4) o.left = true; if (ax > .4) o.right = true; for (const [n, b] of Object.entries({ 14: 'left', 15: 'right', 0: 'jump', 12: 'jump', 2: 'punch', 1: 'kick', 5: 'dash', 10: 'ult', 11: 'ult', 6: 'block', 3: 'a1', 4: 'a2', 7: 'a3', 13: 'a4' })) if (g.buttons[n]?.pressed) o[b] = true; }
+  if (g) { const ax = g.axes[0] || 0; if (ax < -.4) o.left = true; if (ax > .4) o.right = true; for (const [n, b] of Object.entries({ 14: 'left', 15: 'right', 0: 'jump', 12: 'jump', 2: 'punch', 1: 'dash', 5: 'dash', 10: 'ult', 11: 'ult', 6: 'block', 3: 'a1', 4: 'a2', 7: 'a3', 13: 'a4' })) if (g.buttons[n]?.pressed) o[b] = true; }
   return o;
 }
 
@@ -282,11 +286,11 @@ function buildHud() {
 const drawWins = () => hud.forEach((h, i) => { h.wins.innerHTML = M.kind === 'run' || M.kind === 'test' ? '' : [0, 1].map(n => `<i class="${wins[i] > n ? 'won' : ''}"></i>`).join(''); });
 function tickHud(dt) {
   W.f.forEach((f, i) => {
-    const h = hud[i], v = Math.max(0, f.hp / f.max); shown[i] = lerp(shown[i], v, damp(22, dt)); if (!['hit', 'kneel', 'launch'].includes(f.state)) lag[i] = lerp(lag[i], v, damp(4, dt));
+    const h = hud[i], v = Math.max(0, f.hp / f.max); shown[i] = lerp(shown[i], v, damp(22, dt)); if (!['hit', 'launch'].includes(f.state)) lag[i] = lerp(lag[i], v, damp(4, dt));
     h.hp.style.transform = `scaleX(${shown[i]})`; h.lag.style.transform = `scaleX(${Math.max(lag[i], shown[i])})`; const pc = v > 0 ? Math.max(1, Math.round(v * 100)) : 0; if (h.p !== pc) { h.p = pc; h.pct.textContent = pc + '%'; h.bar.classList.toggle('low', pc <= 25); }
     h.chips.forEach(c => { const guard = c.id === 'guard', cd = guard ? 0 : c.id === 'dash' ? f.dashCd : f.cds[c.n], max = c.id === 'dash' ? DASH.cd : ABILITIES[c.id]?.cd, left = Math.ceil(cd / 60), k = guard ? 1 - f.guard / GUARD.max : Math.min(1, cd / max); c.u.style.transform = `scaleY(${k})`; if (c.b2) { c.b2.style.setProperty('--p', k.toFixed(3)); const w = left > 0; if (w !== c.b2.classList.contains('wait')) { c.b2.classList.toggle('wait', w); c.b2.classList.toggle('pop1', !w); } } if (c.left !== left) { c.left = left; c.d.className = 'chip' + (left > 0 ? '' : ' ready'); c.s.textContent = left || ''; if (c.s2) c.s2.textContent = left || ''; } });
     const uk = Math.min(1, f.ult / ULTS[f.r.ult].need); if (h.uk !== uk) { h.uk = uk; h.ultk.style.transform = `scaleX(${uk})`; h.ult.classList.toggle('full', uk >= 1); if (!i) { const b = document.querySelector('#pad [data-b=ult]'); b.style.setProperty('--p', 1 - uk); b.classList.toggle('full', uk >= 1); } }
-    if (h.guide) { const at = nextInCombo(W, f) ? f.link + 1 : 0; if (h.g !== at) { h.g = at; [...h.guide.children].forEach((e, n) => { e.className = n < at ? 'done' : ''; }); } }
+    if (h.guide) { const at = nextHit(W, f); if (h.g !== at) { h.g = at; [...h.guide.children].forEach((e, n) => { e.className = n < at ? 'done' : ''; }); } }
   });
   const s = Math.max(0, Math.ceil(W.clock / 60)); if (hud.s !== s) { hud.s = s; $('clock').textContent = s; }
 }
@@ -309,9 +313,9 @@ function tickCamera(dt) {
     z = layout === 'duel' ? Math.max(6.4, (wide ? 6.2 : 4.6) / 2 / tan / camera.aspect) : wide ? 6.4 : 9.4; x = Math.sin(T * .22) * .3; y = 1.35; ty = 1.02; if (layout === 'solo') { if (wide) sx = -.24; else sy = .2; } else sy = wide ? .12 : .2;
   } else {
     // wide enough for both of them, tall enough for whoever is in the air (or the mountain) to stay clear of the health bars, low enough to see the edge of the stage
-    const F = W.f.filter(f => f.state !== 'ko' || !W.live && f.y > -1), big = W.crater && W.crater.t < 110 || W.f.some(f => f.state === 'ult' && f.r.ult === 'quake' && f.t > 30), xs = F.length ? F.map(f => clampN(f.x, -10, 10)) : [0]; if (big) xs.push(-RULES.edge + .4, RULES.edge - .4);
+    const F = W.f.filter(f => f.state !== 'ko' || !W.live && f.y > -1), big = W.crater && W.crater.t < 110 || W.f.some(f => f.state === 'ult' && f.r.ult === 'quake' && f.t > 30), xs = F.length ? F.map(f => clampN(f.x, -10, 10)) : [0]; if (big) xs.push(-RULES.edge + .4, RULES.edge - .4); if (F.length) for (const q of W.sharks) if (q.phase === 'under') xs.push(q.x); else if (q.phase === 'leap' && q.k < 66) xs.push(q.x, clampN(maw(q)[0] + q.dir * .8, -10, 10)); if (F.length) for (const q of W.dragons) if (q.go) xs.push(clampN(q.x, -9, 9));
     const L = Math.min(...xs) - .5, R = Math.max(...xs) + .5, low = Math.max(-5, Math.min(-1.05, ...F.map(f => f.y - .7)));
-    const tall = Math.max(2.3, ...F.map(f => 2.3 + (f.state === 'ult' ? f.y * 1.12 : f.state === 'bubble' ? f.y + .35 : f.state === 'launch' ? f.y * .9 : Math.max(0, f.y - .5) * .8) + (f.state === 'ability' && f.air ? 1.5 : 0)), ...W.hills.map(h => h.h * .95), W.waves.length ? 3.6 : 0, ...W.suns.map(s => s.y + s.R * 1.08), ...W.f.map(f => f.state === 'ult' && f.r.ult === 'sun' && f.t < ULTS.sun.at ? 3.4 + Math.min(4.3, f.t * .06) : 0), ...W.f.map(f => f.state === 'ability' && f.ab === 'phoenix' && f.caught ? (f.t < ABILITIES.phoenix.dive ? Math.max(5.2, f.y + 3) : 5.6) : 0), W.pool?.up ? 4.7 : 0, W.twisters.some(q => q.up) ? 4.6 : 0, ...W.f.map(f => f.state === 'ult' && f.r.ult === 'skybreaker' && f.swept === 'hit' ? 5.2 : 0)), high = (tall - low) / (W.f.some(f => f.state === 'ult' && f.r.ult === 'quake') ? .74 : W.f.some(f => f.state === 'bubble') ? .76 : .8), narrow = camera.aspect < 1;
+    const tall = Math.max(2.3, ...F.map(f => 2.3 + (f.state === 'ult' ? f.y * 1.12 : f.state === 'bubble' ? f.y + .35 : f.state === 'launch' ? f.y * .9 : Math.max(0, f.y - .5) * .8) + (f.state === 'ability' && f.air ? 1.5 : 0)), ...W.hills.map(h => h.h * .95), ...W.sharks.map(q => q.phase === 'leap' && q.k < 64 ? 4.3 : 0), ...W.dragons.map(q => Math.max(...q.path.map(p => p[1])) + 1.1).map(h => Math.min(4.8, h)), ...W.suns.map(s => s.y + s.R * 1.08), ...W.f.map(f => f.state === 'ult' && f.r.ult === 'sun' && f.t < ULTS.sun.at ? 3.4 + Math.min(4.3, f.t * .06) : 0), W.pool?.up ? 4.7 : 0, W.twisters.some(q => q.up) ? 4.6 : 0, ...W.f.map(f => f.state === 'ult' && f.r.ult === 'skybreaker' && f.swept === 'hit' ? 5.2 : 0)), high = (tall - low) / (W.f.some(f => f.state === 'ult' && f.r.ult === 'quake') ? .74 : W.f.some(f => f.state === 'bubble') ? .76 : .8), narrow = camera.aspect < 1;
     z = Math.max(7.4, (R - L + (narrow ? 1.3 : 2.9)) / 2 / tan / camera.aspect, high / 2 / tan); x = (L + R) / 2;
     if (z > (narrow ? 36 : 30)) { z = narrow ? 36 : 30; const half = z * tan * camera.aspect - 1; x = clampN(x, W.f[0].x - half, W.f[0].x + half); }        // too far apart for a tall phone screen: stay with player 1
     ty = low + high / 2; y = ty + .55 + (z - 7) * .06; z *= 1 - punchIn * .13;
@@ -322,7 +326,7 @@ function tickCamera(dt) {
 }
 
 // ---------- main loop ----------
-let last = 0, acc = 0, rollAt = 0, sprayAt = 0, crackAt = 0, galeAt = 0; const root = new THREE.Vector3(), tip = new THREE.Vector3(), FOOT = new Set([1, 4, 6]);   // the kicks of the combo
+let last = 0, acc = 0, rollAt = 0, sprayAt = 0, crackAt = 0, galeAt = 0, flapAt = 0; const root = new THREE.Vector3(), tip = new THREE.Vector3();
 const swinging = f => f.state === 'ult' && f.t >= ULTS[f.r.ult].drop - 2 && f.t < ULTS[f.r.ult].land + 3 || f.state === 'attack' && f.t >= f.move.startup * .75 && f.t < f.move.startup + 7 || f.state === 'ability' && (f.ab === 'spikes' && f.t > 8 && f.t < 22 || f.caught && f.t > 24 && f.t < 36);
 /** Practice: no clock, fast recharge, and the target patches itself up. */
 function practice() { const [f, o] = W.f; W.clock = 99 * 60; f.cds = f.cds.map(c => Math.max(0, c - 5)); f.ult = Math.min(ULTS[f.r.ult].need, f.ult + 4); f.hp = f.max; if (o.hp < o.max * .2 || o.hp < o.max && W.frame - (o.lastHit || 0) > 100) o.hp = o.max; }
@@ -352,13 +356,13 @@ function advance(dt) {
   W.f.forEach((f, i) => {
     const r = fighters[i], step = Math.floor(f.walk / .8); r.spinY = f.state === 'win' ? lerp(r.spinY || 0, f.face * .8, damp(5, dt)) : 0; r.show(f, hold ? sdt * .25 : sdt, lerp(prev[i][0], f.x, k), lerp(prev[i][1], f.y, k) + (f.y >= 0 ? ground(f.x) * Math.max(0, 1 - f.y / 1.2) : 0), k); r.root.updateMatrixWorld(true);
     if (step !== r.steps) { r.steps = step; if (f.state === 'idle') { snd.play('step'); fx.puff(f.x, .06, '#cdbfa8', .5, .4, 0, .2); } }
-    const on = swinging(f), m = f.move, kick = on && m && (m.kind === 'fly' || m.kind === 'kick' || FOOT.has(m.step)), side = !m || [0, 1, 3].includes(m.step) ? 'N' : 'F'; if (on) { r.tip(tip, kick ? 'ft' : 'fist', side); r.tip(root, kick ? 'sh' : 'fa', side); root.lerp(tip, .45); } trails[i].tick(on, root, tip, f.state + f.ab + (m ? m.step + m.kind : ''));
+    const on = swinging(f), m = f.state === 'attack' ? f.move : null, side = m && m.step % 2 === 0 ? 'F' : 'N'; if (on) { r.tip(tip, 'fist', side); r.tip(root, 'fa', side); root.lerp(tip, .45); } trails[i].tick(on, root, tip, f.state + f.ab + (m ? m.step + m.kind : ''));
     r.mirror?.forEach(m => { m.visible = wetness() > 0 && f.y >= 0 && over(W, f.x); });
     if (f.hp / f.max < .3 && f.y > -4 && Math.random() < dt * 5) { fx.puff(f.x - f.face * .1, 1.35 + f.y, '#8d8478', .6, 1.1, (Math.random() - .5) * .3, .6, false, -.15); if (Math.random() < .5) fx.rubble(f.x, 1.1 + f.y, 1, .8, { stone: r.look.stone, size: .5 }); }
     if (f.state === 'ability' && f.ab === 'grab' && !f.caught && f.t > 4 && f.t < 26 && Math.random() < dt * 50) fx.dust(f.x - f.face * .3, 1, .2, .9);
   });
   if (W.rocks.some(r => !r.held && !r.air) && T > rollAt) { rollAt = T + .09; snd.play('roll'); }
-  if (W.beams.some(b => b.t > 6) && T > sprayAt) { sprayAt = T + .12; snd.play('spray'); shake = Math.max(shake, .035); } if (W.twisters.some(q => q.up)) { shake = Math.max(shake, .07); if (T > galeAt) { galeAt = T + .42; snd.play('howl', { k: Math.max(...W.twisters.map(q => q.k)) }); } } if (W.jets.length) shake = Math.max(shake, .045); if ((W.fires.length || W.f.some(f => f.burn > 0 || f.power > 0)) && T > crackAt) { crackAt = T + .16; snd.play('crackle', { k: W.fires.length ? 1 : .6 }); } if (W.suns.some(s => s.go)) shake = Math.max(shake, .09); if (W.waves.some(v => v.go)) shake = Math.max(shake, .10); if (W.pool) shake = Math.max(shake, W.pool.up ? .16 : .05);
+  if (W.beams.some(b => b.t > 6) && T > sprayAt) { sprayAt = T + .12; snd.play('spray'); shake = Math.max(shake, .035); } if (W.twisters.some(q => q.up)) { shake = Math.max(shake, .07); if (T > galeAt) { galeAt = T + .42; snd.play('howl', { k: Math.max(...W.twisters.map(q => q.k)) }); } } if (W.jets.length) shake = Math.max(shake, .045); if ((W.fires.length || W.f.some(f => f.burn > 0)) && T > crackAt) { crackAt = T + .16; snd.play('crackle', { k: W.fires.length ? 1 : .6 }); } if (W.suns.some(s => s.go)) shake = Math.max(shake, .09); if (W.dragons.some(q => q.go)) { shake = Math.max(shake, .05); if (T > flapAt) { flapAt = T + .30; snd.play('flames'); } } if (W.sharks.some(q => q.phase === 'swim') && T > flapAt) { flapAt = T + .22; snd.play('wet'); } if (W.pool) shake = Math.max(shake, W.pool.up ? .16 : .05);
   fx.drawPowers(W, sdt, fighters); crater.show(W, sdt, ULTS.quake); tremble(sdt); arena?.update?.(T, dt, hype); fx.tick(sdt); decay(sdt); tickCamera(dt); tickHud(dt);
 }
 function frame(now) {

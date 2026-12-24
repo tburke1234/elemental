@@ -25,6 +25,13 @@ function stone(t, k = 1, vol = 1) {
   const r = .88 + Math.random() * .24; hiss(t, .035 + .02 * k, .7 * vol, 'bandpass', 2300 * r / k, 900, .9); hiss(t, .1 * k, .6 * vol, 'lowpass', 1500 / k, 200);
   for (const [f, v] of [[310, .3], [470, .18], [735, .1]]) tone(t, .07 * k, v * vol, 'triangle', f * r / k, f * r * .7 / k); tone(t, .17 * k, .7 * vol, 'sine', 165 * r / Math.sqrt(k), 40);
 }
+/** A punch that lands. POW: a snap, then a bright knock that drops fast, with a short "ow" to it. k: how heavy. up: how high. */
+function pow(t, k = 1, up = 1, vol = 1) {
+  up *= .95 + Math.random() * .1; hiss(t, .018 + .008 * k, 1.1 * vol, 'highpass', 2400, 3600, .5); hiss(t, .07 * k, 1.1 * vol, 'bandpass', 1700 * up, 520, .8);
+  tone(t, .10 * k, .85 * vol, 'triangle', 620 * up, 125); tone(t, .11 * k, .42 * vol, 'sine', 210 * up, 62);
+  const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), len = .17 * k; o.type = 'sawtooth'; o.frequency.setValueAtTime(230 * up, t); o.frequency.exponentialRampToValueAtTime(92, t + len); f.type = 'bandpass'; f.Q.value = 2.6; f.frequency.setValueAtTime(1150 * up, t); f.frequency.exponentialRampToValueAtTime(330, t + len);
+  g.gain.setValueAtTime(.0008, t); g.gain.linearRampToValueAtTime(1.25 * vol, t + .010); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(f).connect(g).connect(sfx); o.start(t); o.stop(t + len);
+}
 const crumble = (t, n, vol, len) => { for (let i = 0; i < n; i++) hiss(t + Math.random() ** 1.6 * len, .03 + Math.random() * .05, vol * (.4 + Math.random() * .6), 'bandpass', 500 + Math.random() * 2200, 400, 3); };
 const rumble = (t, dur, vol) => { hiss(t, dur, vol, 'lowpass', 260, 70); tone(t, dur, vol * .8, 'sine', 48, 30); };
 /** Fire: a soft whump, and the roar that follows it. */
@@ -35,8 +42,11 @@ const blips = (t, n, vol, len) => { for (let i = 0; i < n; i++) { const f = 300 
 export function play(name, o = {}) {
   if (!ctx || muted) return; const t = ctx.currentTime, r = .92 + Math.random() * .16;
   switch (name) {
-    case 'swing': hiss(t, .16, .18, 'bandpass', 480 * r, 1500, 1.2); break;
-    case 'hit': stone(t, o.big ? 1.7 : o.kind === 'kick' ? 1.25 : .9, o.big ? 1.1 : .85); if (o.big) { tone(t, .5, .8, 'sine', 95, 26); crumble(t + .04, 8, .3, .4); } break;
+    case 'swing': hiss(t, .14, .2, 'bandpass', 620 * r, o.kind === 'upper' || o.kind === 'slam' ? 2600 : 1900, 1.2); break;
+    case 'hit': {                                    // every punch of a combo is a little higher than the one before, and the last one is the biggest
+      const n = o.step >= 0 ? o.step : 0; if (!o.big) { pow(t, o.step === 2 || o.step === 6 || o.kind === 'dive' ? 1.2 : 1, 1 + .055 * n, .8); break; }
+      pow(t, o.final ? 1.75 : 1.5, o.final ? .84 : o.kind === 'upper' ? 1.22 : .95, 1); pow(t + .055, 1.2, o.final ? .7 : 1.05, .5); tone(t, .26, .4, 'sine', 130, 40); crumble(t + .05, 5, .22, .3); break;
+    }
     case 'block': stone(t, .75, .55); hiss(t, .09, .2, 'highpass', 2600); break;
     case 'step': hiss(t, .07, .16, 'lowpass', 520 * r, 120); tone(t, .09, .2, 'sine', 80 * r, 38); break;
     case 'dash': hiss(t, .2, .3, 'bandpass', 700, 2200, 1); hiss(t, .12, .2, 'lowpass', 500, 140); break;
@@ -47,7 +57,7 @@ export function play(name, o = {}) {
     case 'ult': tone(t, 1.1, .35, 'sawtooth', 40, 150); rumble(t, 1.4, .9); hiss(t, .9, .3, 'bandpass', 300, 2400, 1.4); break;
     case 'leap': hiss(t, .5, .5, 'bandpass', 300, 1700, .9); stone(t, 1.8, .9); break;
     case 'impact': tone(t, 2.4, 1, 'sine', 70, 18); hiss(t, 2, 1, 'lowpass', 1600, 50); stone(t, 2.6, 1.3); rumble(t + .15, 3.4, 1); crumble(t + .1, 60, .4, 3.2); break;
-    case 'land': tone(t, .24, .7, 'sine', 95, 30); hiss(t, .16, .4, 'lowpass', 900, 120); crumble(t + .03, 5, .2, .25); break;
+    case 'land': if (o.hard) { pow(t, 1.5, .72, .7); stone(t, 1.5, .5); } tone(t, .2, .4, 'sine', 95, 34); hiss(t, .16, .4, 'lowpass', 900, 120); crumble(t + .03, 5, .2, .25); break;
     case 'rise': rumble(t, .5, .6); crumble(t, 9, .28, .35); break;
     case 'throw': hiss(t, .24, .3, 'bandpass', 420, 1300, 1); stone(t, 1.3, .7); break;
     case 'roll': hiss(t, .16, .24, 'lowpass', 320 * r, 110); break;
@@ -64,7 +74,6 @@ export function play(name, o = {}) {
     case 'pop': tone(t, .07, .5, 'sine', 700, 1500); slosh(t + .02, .35, o.small ? .35 : .8, 1800, 300); blips(t + .03, 5, .14, .25); break;
     case 'lash': hiss(t, .16, .4, 'bandpass', 700, 3000, 1.4); break;
     case 'crack': hiss(t, .07, .8, 'highpass', 1800, 3600); slosh(t + .01, .22, .5); tone(t, .16, .4, 'sine', 170, 60); break;
-    case 'swell': hiss(t, 1.5, .5, 'lowpass', 160, 900); tone(t, 1.4, .4, 'sine', 40, 70); break;
     case 'wave': hiss(t, 2, 1, 'lowpass', 1500, 260); hiss(t, 1.6, .45, 'bandpass', 2200, 700, .5); tone(t, 1.2, .8, 'sine', 80, 30); break;
     case 'crash': hiss(t, 1.2, 1, 'lowpass', 3000, 160); slosh(t, .7, .6, 2400, 400); tone(t, .6, .8, 'sine', 90, 28); break;
     case 'pool': hiss(t, 1.5, .5, 'bandpass', 240, 900, 1.6); hiss(t + .1, 1.4, .4, 'lowpass', 240, 700); tone(t, 1.4, .35, 'sine', 60, 130); blips(t + .2, 10, .1, 1.1); break;
@@ -77,11 +86,11 @@ export function play(name, o = {}) {
     case 'steam': hiss(t, .8, .4, 'highpass', 2400, 5200, .6); hiss(t, .4, .22, 'bandpass', 1500, 700, .8); break;
     case 'flames': hiss(t, .85, .6, 'lowpass', 900, 420); hiss(t, .85, .42, 'bandpass', 420, 760, .7); hiss(t, .8, .16, 'highpass', 2200, 1800, .5); tone(t, .7, .35, 'sine', 62, 44); snaps(t + .1, 12, .2, .7); break;
     case 'gather': hiss(t, .6, .34, 'bandpass', 240, 1700, 1.4); tone(t, .58, .24, 'sawtooth', 46, 128); break;
-    case 'power': whump(t, 1.8, 1); tone(t, .7, .24, 'sawtooth', 110, 220); snaps(t + .1, 16, .3, .8); break;
+    case 'blaze': whump(t, 1.5, .9); hiss(t, .55, .6, 'bandpass', 420, 2600, .8); hiss(t + .1, .6, .35, 'lowpass', 1800, 260); snaps(t + .1, 12, .3, .6); break;
     case 'sunrise': tone(t, 2.6, .30, 'sine', 48, 118); tone(t, 2.6, .10, 'sawtooth', 49, 121); hiss(t, 2.6, .34, 'lowpass', 180, 1100); snaps(t + .4, 24, .16, 2); break;
     case 'sunfall': tone(t, 1.9, 1, 'sine', o.high ? 110 : 84, 20); hiss(t, 1.7, 1, 'lowpass', 2600, 70); whump(t, 2.2, 1); snaps(t + .15, 30, .3, 1.8); rumble(t + .1, o.high ? 1 : 2, .7); break;
-    case 'phoenix': tone(t, .75, .22, 'sawtooth', 620, 1500); tone(t + .05, .7, .16, 'square', 930, 2100); tone(t + .75, .6, .16, 'sawtooth', 1500, 700); whump(t, 1.8, .9); hiss(t, 1.1, .4, 'bandpass', 500, 1900, .8); break;
-    case 'swoop': hiss(t, .8, .8, 'bandpass', 380, 2400, .7); hiss(t, .9, .5, 'lowpass', 700, 200); tone(t, .4, .14, 'sawtooth', 1300, 800); break;
+    case 'dragon': tone(t, 1.3, .5, 'sawtooth', 58, 132); tone(t, 1.2, .34, 'sawtooth', 87, 190); tone(t + .1, 1, .22, 'square', 44, 96); hiss(t, 1.4, .8, 'bandpass', 320, 1500, .7); hiss(t + .1, 1.2, .5, 'lowpass', 900, 200); whump(t, 2, 1); break;
+    case 'chomp': pow(t, 1.4, .8, 1); stone(t + .03, 1.2, .6); slosh(t, .3, .6, 1800, 400); break;
     case 'blade': hiss(t, .22, .55, 'bandpass', 3400 * r, 900, 1.6); hiss(t, .16, .22, 'highpass', 5200, 3000, .8); tone(t, .16, .10, 'triangle', 1500 * r, 420); break;
     case 'slice': hiss(t, o.big ? .3 : .11, o.big ? .5 : .3, 'bandpass', 4200 * r, 1300, 2); if (o.big) hiss(t, .4, .4, 'lowpass', 1200, 160); break;
     case 'gust': hiss(t, .85, 1, 'bandpass', 260, 1500, .7); hiss(t + .05, .9, .7, 'lowpass', 900, 110); hiss(t + .02, .5, .22, 'highpass', 2600, 4200, .6); tone(t, .35, .4, 'sine', 90, 40); break;

@@ -1,10 +1,10 @@
-// The Fire powers: fireballs, the flamethrower, the burning aura, the phoenix and the sun. Rules in sim.js, numbers in data.js.
+// The Fire powers: fireballs, the flamethrower, the burning rush, the dragon and the sun. Rules in sim.js, numbers in data.js.
 // Big fire is never made of many small puffs: every flame is one wide, bent sheet that streams from its root to its tip (flameSkin in surface.js).
 import * as THREE from 'three';
 import { ABILITIES, RULES, STAGE, ULTS } from './data.js';
 import { SHARED } from './golem.js';
 import { FLAME, SMOKE, EMBER, MIST, noise, HEAT, BLAZE } from './flow.js';
-import { Skin, flameSkin, fireBall } from './surface.js';
+import { Skin, flameSkin, fireBall, dragonHead } from './surface.js';
 
 const rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), V = () => new THREE.Vector3(), lerp = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, out3 = u => 1 - (1 - clamp(u, 0, 1)) ** 3, two = f => [0, 1].map(f), many2 = (n, f) => Array.from({ length: n }, (_, i) => f(i)), HOT = '#ff8a30';
 
@@ -38,15 +38,17 @@ export function makeFire(scene, flow, circle) {
   }
 
   // ---------- burning people ----------
-  const LICKS = ['fistR', 'fistL'], coats = two(() => ({ k: 0, vx: 0, back: many2(3, i => new Skin(scene, 22, 17, flameSkin({ long: [1.5, 1.5, 1.1][i], wide: [.36, .40, .26][i], speed: [4.8, 3.6, 5][i], lick: [1, 1, 1.25][i], thick: [.9, .7, .72][i] }), { order: [2.1, 2, 5][i] })), tongues: LICKS.map(() => new Skin(scene, RN, 7, flameSkin({ long: 1.1, wide: .20, speed: 4.2, lick: .75, thick: .86 }), { order: 5 })) }));
+  const LICKS = ['fistR', 'fistL', 'chest'], coats = two(() => ({ k: 0, b: 0, vx: 0, back: many2(3, i => new Skin(scene, 22, 17, flameSkin({ long: [1.5, 1.5, 1.1][i], wide: [.36, .40, .26][i], speed: [4.8, 3.6, 5][i], lick: [1, 1, 1.25][i], thick: [.9, .7, .72][i] }), { order: [2.1, 2, 5][i] })), tongues: LICKS.map(() => new Skin(scene, RN, 7, flameSkin({ long: 1.1, wide: .20, speed: 4.2, lick: .75, thick: .86 }), { order: 5 })) }));
   /** One coat of fire that streams up behind him and off his fists and shoulders. k: how big */
   function coat(i, g, f, want, dt) {
-    const o = coats[i]; o.k += (want - o.k) * Math.min(1, dt * (want > o.k ? 7 : 4)); if (!g || o.k < .03) { o.back.forEach(s => s.hide()); o.tongues.forEach(s => s.hide()); return; }
+    const o = coats[i]; o.k += (want - o.k) * Math.min(1, dt * (want > o.k ? 9 : 4)); o.b += ((f.burn > 0 ? Math.min(1, f.burn / 24) : 0) - o.b) * Math.min(1, dt * 7); if (!g || o.k < .03 && o.b < .03) { o.back.forEach(s => s.hide()); o.tongues.forEach(s => s.hide()); return; }
     const k = o.k, vx = (g.root?.position.x ?? f.x) - (o.px ?? f.x); o.px = g.root?.position.x ?? f.x; o.vx += (clamp(vx / Math.max(.004, dt), -9, 9) - o.vx) * Math.min(1, dt * 7); const lean = -o.vx * .11, a = Math.min(1, k * 1.6); g.world('hips', Q); g.world('chest', P);
+    if (o.k < .03) o.back.forEach(s => s.hide()); else {
     const low = Math.min(Q.y, P.y) - .78, top = Math.max(Q.y, P.y) + .55 + 1.25 * k, bx = (Q.x + P.x) / 2;
-    o.back.forEach((s, n) => { const N = s.n, near = n === 2; for (let j = 0; j < N; j++) { const u = j / (N - 1); X[j] = bx + (P.x - Q.x) * (u - .35) * .6 + lean * u * u + Math.sin(u * 4 - clock * [6.5, 5, 7.5][n] + n * 2) * .10 * u; Y[j] = low + u * (top - low) * [1, 1.08, .82][n]; } sheet(s, near ? .52 : -.34 - n * .16, u => [1.02, 1.22, .80][n] * (.62 + .38 * Math.sin(Math.min(1, u * 1.5) * 1.9)) * (.8 + .25 * k), (u, c) => (near ? .10 + .42 * c * c - u * .45 : 1.0 - u ** 1.7 * 1.05) - Math.abs(c) ** (near ? 6 : 2.4) * 1.05 - (u < .16 ? (1 - u / .16) * .7 : 0), a * [1, .8, .85][n], [.02, -.14, .02][n], n * 4.3 + i * 7); });
-    o.tongues.forEach((s, n) => { g.world(LICKS[n], H); const l = .95 * (.5 + .55 * k), dir = 1.571 + clamp(o.vx * .16, -1.1, 1.1) + Math.sin(clock * 3 + n * 2.1) * .16; line(RN, H.x, H.y - .16, dir, l, 0, .11, n * 2.3, 8.5); sheet(s, H.z + .10, u => .30 * drop(u) * (.6 + .45 * k), (u, c) => 1.05 - c * c * 1.0 - u * .5 - root(u) * .6, k > .8 ? a : a * .0 + (k - .5) * 3.3 * a, 0, n * 3.1); });
-    if (many(1.3 * k, dt)) sparks(f.x, f.y + 1.2, 1, .6, .9, 1.8, { vx: lean * 3 });
+    o.back.forEach((s, n) => { const N = s.n, near = n === 2; for (let j = 0; j < N; j++) { const u = j / (N - 1); X[j] = bx + (P.x - Q.x) * (u - .35) * .6 + lean * u * u + Math.sin(u * 4 - clock * [6.5, 5, 7.5][n] + n * 2) * .10 * u; Y[j] = low + u * (top - low) * [1, 1.08, .82][n]; } sheet(s, near ? .52 : -.34 - n * .16, u => [1.02, 1.22, .80][n] * (.62 + .38 * Math.sin(Math.min(1, u * 1.5) * 1.9)) * (.8 + .25 * k), (u, c) => (near ? .10 + .42 * c * c - u * .45 : 1.0 - u ** 1.7 * 1.05) - Math.abs(c) ** (near ? 6 : 2.4) * 1.05 - (u < .16 ? (1 - u / .16) * .7 : 0), a * [1, .8, .85][n], [.02, -.14, .02][n], n * 4.3 + i * 7); }); }
+    // someone who is burning: three small flames, no more than that
+    o.tongues.forEach((s, n) => { g.world(LICKS[n], H); const big = o.k > .5 && n < 2, q = big ? 1 : o.b, l = big ? .95 * (.5 + .55 * k) : .30 + .10 * Math.sin(clock * 7 + n * 2.4), dir = 1.571 + clamp(o.vx * .16, -1.1, 1.1) + Math.sin(clock * 3 + n * 2.1) * .16; if (q < .03) return s.hide(); line(RN, H.x + (n === 2 ? .12 : 0), H.y + (n === 2 ? .34 : big ? -.16 : 0), dir, l, 0, .11, n * 2.3, 8.5); sheet(s, H.z + (n === 2 ? .3 : .12), u => (big ? .30 * (.6 + .45 * k) : .11) * drop(u), (u, c) => 1.05 - c * c - u * .5 - root(u) * .6, big ? Math.min(1, (o.k - .5) * 3.3) : q, big ? 0 : .15, n * 3.1); });
+    if (many(1.3 * k + .12 * o.b, dt)) sparks(f.x, f.y + 1.2, 1, .5, .7, 1.6, { vx: lean * 3 });
   }
 
   // ---------- fireballs ----------
@@ -99,57 +101,69 @@ export function makeFire(scene, flow, circle) {
     fragmentShader: `varying vec2 v;varying vec3 vW;uniform sampler2D uN;uniform float uTime;uniform vec2 uK;${HEAT}${BLAZE}void main(){if(abs(vW.x)>${RULES.edge.toFixed(2)}||vW.z>${STAGE.front.toFixed(2)}||vW.z<-${STAGE.back.toFixed(2)})discard;float r=length(v),n=texture2D(uN,v*.42+.3).x,m=texture2D(uN,v*1.1).y;float a=smoothstep(1.,.45,r+(n-.5)*.5);float crack=pow(max(0.,1.-abs(m-.5)*2.6),9.)*(1.-r)*uK.y*(.7+.3*sin(uTime*3.+n*20.));vec3 C=mix(vec3(.012,.009,.008),blaze(.55),clamp(crack*1.6,0.,1.));gl_FragColor=vec4(C,a*uK.x*.86);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
-}` }), marks = two(() => { const m = card(scorchM(), 1); m.rotation.x = -Math.PI / 2; m.position.y = .008; return { m, q: null, k: 0, h: 0 }; });
-  const FN = 15, FM = 45, beds = two(() => many2(3, i => new Skin(scene, FN, FM, flameSkin({ long: [1.5, 1.3, .8][i], wide: [.50, .42, .30][i], speed: [2.8, 3.1, 2.4][i], lick: 1.0, thick: [.72, .9, .84][i] }), { order: [2.2, 2.6, 6][i] })));
+}` }), marks = many2(4, () => { const m = card(scorchM(), 1); m.rotation.x = -Math.PI / 2; m.position.y = .008; return { m, q: null, k: 0, h: 0 }; });
+  const FN = 15, FM = 45, beds = many2(4, () => many2(3, i => new Skin(scene, FN, FM, flameSkin({ long: [1.5, 1.3, .8][i], wide: [.50, .42, .30][i], speed: [2.8, 3.1, 2.4][i], lick: 1.0, thick: [.72, .9, .84][i] }), { order: [2.2, 2.6, 6][i] })));
   /** Burning ground: three rows of tall, waving flames, one behind the other. */
   function drawFires(w, dt) {
+    for (const c of marks) if (c.q && !w.fires.includes(c.q)) c.q = null; for (const q of w.fires) if (!marks.some(c => c.q === q)) { const c = marks.find(c => !c.q); if (c) { c.q = q; c.k = 0; } }
     marks.forEach((c, i) => {
-      const q = w.fires[i], A = ULTS.sun; if (q) {
-        if (c.q !== q) { c.q = q; c.k = 0; } c.k = Math.min(1, c.k + dt * 5); const left = clamp((A.burns - q.t) / 50, 0, 1), up = ease(Math.min(1, q.t / 24)) * left; c.h = up; c.m.position.x = q.x; c.m.scale.set(q.r * 1.25, Math.min(2.4, q.r * 1.1), 1);
-        beds[i].forEach((s, n) => { const z = [-1.15, -.35, 1.05][n], tall = [2.0, 1.55, .72][n] * (.25 + .75 * up), wide = q.r * [.95, 1.05, .85][n]; for (let a = 0; a < FN; a++) { const u = a / (FN - 1); for (let j = 0; j < FM; j++) { const d = j / (FM - 1) * 2 - 1, x = clamp(q.x + d * wide, .06 - RULES.edge, RULES.edge - .06), sway = Math.sin(x * 1.3 + u * 2.4 - clock * 3.1 + n * 2) * .16 * u, hump = .62 + .38 * Math.sin(x * 2.1 + n * 1.7 + clock * .8) * Math.sin(x * .9 - clock * .5 + n); s.put(a, j, x + sway - d * .12 * u, .015 + u * tall, z + .1 * Math.sin(x * 3 + n)); s.look(a, j, (1.0 - Math.abs(d) ** 5 * .9) - u / hump * 1.0 + .05, up, [-.16, .03, .06][n] + .16 * (1 - u)); s.uv(a, j, u * tall, x + n * 3.3); } } s.done(); });
+      const q = c.q; if (q) {
+        c.k = Math.min(1, c.k + dt * 5); const left = clamp((q.life - q.t) / 40, 0, 1), up = ease(Math.min(1, q.t / 14)) * left, T = q.tall / 1.7; c.h = up; c.m.position.x = q.x; c.m.scale.set(q.r * 1.25, Math.min(2.4, q.r * 1.1), 1);
+        beds[i].forEach((s, n) => { const z = [-1.15, -.35, 1.05][n], tall = [2.0, 1.55, .72][n] * T * (.25 + .75 * up), wide = q.r * [.95, 1.05, .85][n]; for (let a = 0; a < FN; a++) { const u = a / (FN - 1); for (let j = 0; j < FM; j++) { const d = j / (FM - 1) * 2 - 1, x = clamp(q.x + d * wide, .06 - RULES.edge, RULES.edge - .06), sway = Math.sin(x * 1.3 + u * 2.4 - clock * 3.1 + n * 2) * .16 * u, hump = .62 + .38 * Math.sin(x * 2.1 + n * 1.7 + clock * .8) * Math.sin(x * .9 - clock * .5 + n); s.put(a, j, x + sway - d * .12 * u, .015 + u * tall, z + .1 * Math.sin(x * 3 + n)); s.look(a, j, (1.0 - Math.abs(d) ** 5 * .9) - u / hump * 1.0 + .05, up, [-.16, .03, .06][n] + .16 * (1 - u)); s.uv(a, j, u * tall, x + n * 3.3); } } s.done(); });
         for (let n = many(.6 * up, dt); n--;) sparks(q.x, .4, 1, q.r, .3, 2); if (many(.08 * up, dt)) add(SMOKE, q.x + rnd(-1, 1) * q.r * .7, rnd(1.2, 1.7), -.9, rnd(-.2, .2), rnd(.7, 1.2), 0, rnd(.35, .5), rnd(1.2, 1.8), { g: -.3, grow: 2.2, alpha: .22, heat: .3, spin: rnd(-.4, .4) }); light(q.x, .7, .9, HOT, .9 * up); shine(q.x, 3.2, HOT, .30 * up * (.92 + .08 * Math.sin(clock * 11)));
-      } else { beds[i].forEach(s => s.hide()); c.q = null; c.h *= Math.exp(-3 * dt); c.k = Math.max(0, c.k - dt * .8); } c.m.visible = c.k > .01; c.m.material.uniforms.uK.value.set(c.k, c.h);
+      } else { beds[i].forEach(s => s.hide()); c.h *= Math.exp(-3 * dt); c.k = Math.max(0, c.k - dt * .8); } c.m.visible = c.k > .01; c.m.material.uniforms.uK.value.set(c.k, c.h);
     });
   }
 
-  // ---------- the phoenix ----------
-  const SN = 30, CN = 13, TN = 24, TW = 9, birds = two(() => ({ wings: [1, -1].map(side => ({ side, s: new Skin(scene, SN, CN, flameSkin({ long: 1.5, wide: .34, speed: 3.2, lick: .42, thick: .92 }), { order: side > 0 ? 3.2 : 3 }) })), tail: many2(3, () => new Skin(scene, TN, TW, flameSkin({ long: 1.6, wide: .24, speed: 4.6, lick: .5, thick: .86 }), { order: 4 })), k: 0, beat: 0, dive: 0, fall: 0 }));
-  function drawBird(i, w, dt, golems) {
-    const b = birds[i], f = w.f[i], g = golems[i], A = ABILITIES.phoenix, mine = g && f.state === 'ability' && f.ab === 'phoenix', got = mine && f.caught, on = mine && (got ? f.t < A.land + 16 : f.t >= 3 && f.t < A.end + 14), ease1 = (k, v, r) => k + (v - k) * Math.min(1, dt * r); b.k = on ? Math.min(1, b.k + dt * 5) : b.k * Math.exp(-8 * dt); if (b.k < .02 || !g) { if (!on) b.k = 0; for (const q of b.wings) q.s.hide(); b.tail.forEach(s => s.hide()); return; }
-    b.dive = ease1(b.dive, mine && !got && f.t >= A.go && f.t < A.end ? 1 : 0, 12); b.fall = ease1(b.fall, got && f.t >= A.dive - 3 && f.t < A.land + 3 ? 1 : 0, 14); const climb = got && f.t >= A.rise - 4 && f.t < A.top ? 1 : 0; b.beat += dt * (climb ? 15 : 7.5); const s = f.face, k = ease(b.k), beat = Math.sin(b.beat) * (climb ? 1 : .6) * (1 - b.fall) * (1 - b.dive * .8), L = 2.35 * k, dv = b.dive, fl = b.fall, t = clock; g.world('chest', P); g.world('hips', Q);
-    // hovering he faces us, one wing to each side; in the swoop both sweep back behind him, on the way down both stream up
-    for (const q of b.wings) {
-      const near = q.side > 0, o = near ? -1 : 1, A0 = lerp(lerp(near ? 2.42 - .42 * beat : .72 + .42 * beat, near ? 2.66 : 2.02, dv), near ? 2.0 : 1.14, fl), curl = lerp(lerp(-o * 1.15 - o * .5 * beat, near ? .5 : .7, dv), -o * .55, fl); let x = P.x + s * o * .14 * (1 - dv), y = P.y + .16; const z = P.z + lerp(-.26, near ? .30 : -.40, Math.max(dv, 0));
-      for (let n = 0; n < SN; n++) {
-        const u = n / (SN - 1), a = A0 + curl * (u - .35); if (n) { x += s * Math.cos(a) * L / (SN - 1); y += Math.sin(a) * L / (SN - 1); }
-        // seven long feathers, each a flame of its own that starts at the bone and ends in a point
-        const seven = u * 7, id = Math.floor(Math.min(6.999, seven)), mid = Math.abs(seven - id - .5) * 2, tip = (1 - mid ** 2.0), size = (.50 + .92 * Math.sin(Math.min(1, .22 + (id + .5) / 7 * .86) * 2.7)) * k, c = size * (.66 + .34 * tip) * (1 + .05 * Math.sin(t * 7 + id * 1.3));
-        let cx = lerp(lerp(s * o * (u * .75 - .05), -s * .94, dv), s * o * .10, fl), cy = lerp(lerp(-1, -.42 + .3 * u, dv), 1, fl); const cl = Math.hypot(cx, cy) || 1; cx /= cl; cy /= cl;
-        for (let m = 0; m < CN; m++) { const v = m / (CN - 1), sway = .10 * v * v * Math.sin(v * 3.2 - t * 8 + u * 6); q.s.put(n, m, x + cx * v * c - cy * sway, y + cy * v * c + cx * sway, z + v * .05); q.s.look(n, m, (1.12 - v ** 1.6 * (.62 + .55 * mid ** 1.5) - (v < .06 ? .3 : 0)) * (u > .95 ? (1 - u) / .05 * .5 + .5 : 1), Math.min(1, b.k * 1.6), .30 * (1 - v) ** 2 + .05 * tip * (1 - v)); q.s.uv(n, m, v * c, u * 1.9 + id * .7 + (near ? 0 : 5)); }
-      } q.s.done();
-    }
-    b.tail.forEach((r, n) => { const l = 2.3 * k, back = lerp(lerp(s > 0 ? 4.0 : 5.42, s > 0 ? 3.05 : .09, dv), 1.571, fl); for (let m = 0; m < TN; m++) { const u = m / (TN - 1), wv = Math.sin(u * 4.4 - t * 7 + n * 1.7) * .22 * u, a = back + (n - 1) * .24; X[m] = Q.x + Math.cos(a) * u * l - Math.sin(a) * wv; Y[m] = Q.y - .05 + Math.sin(a) * u * l + Math.cos(a) * wv; } sheet(r, Q.z - .2 + (n - 1) * .14, u => (.12 + .17 * Math.sin(u * 2.6) ** 1.4) * k, (u, c) => 1.04 - c * c * .9 - u ** 2 * .78, Math.min(1, b.k * 1.5), .14, n * 3.7); });
-    light(P.x, P.y + .3, 1, HOT, 2.0 * k); shine(f.x, 3.4, HOT, .26 * k / (1 + f.y * .35)); if (on) for (let n = many(1.8, dt); n--;) add(EMBER, P.x + rnd(-2, 2) * k, P.y + rnd(-.8, 1.4), rnd(-.8, 1), rnd(-.8, .8), rnd(-1.2, .8), 0, rnd(.016, .034), rnd(.6, 1.3), { g: .7, turb: 8, drag: .8, stretch: .1, floor: 2 });
+  // ---------- the rush: he is the head of a comet ----------
+  const tails = two(() => many2(2, i => new Skin(scene, 26, 13, flameSkin({ long: 2.0, wide: .44, speed: 9, lick: 1.15, thick: i ? .72 : .92 }), { order: i ? 1.9 : 4 })));
+  function drawRush(i, w, dt, golems) {
+    const f = w.f[i], A = ABILITIES.blaze, on = golems[i] && f.state === 'ability' && f.ab === 'blaze' && f.t >= A.at && f.t < A.end + 9, S = tails[i]; if (!on) return S.forEach(s => s.hide()); golems[i].world('chest', P); const s = f.face, end = Math.max(0, f.t - A.end) / 9, L = Math.min(3.4, .5 + (Math.min(f.t, A.end) - A.at) * A.v) * (1 - end * .55) + .6;
+    S.forEach((q, n) => { for (let a = 0; a < 26; a++) { const u = a / 25; X[a] = P.x + s * (1.15 - u * (L + .4) * (n ? 1.12 : 1)); Y[a] = P.y - .12 + .16 * Math.sin(u * 5 - clock * 16 + n * 2) * u + .22 * u * u; } sheet(q, n ? -.42 : .46, u => (n ? 1.12 : .86) * Math.sqrt(Math.min(1, .03 + u * 4.6)) * (1 - u ** 2 * .62), (u, c) => 1.05 - Math.abs(c) ** 2.2 * .95 - u ** 1.5 * 1.2 - (n ? 0 : ease(1 - Math.abs(u - .30) * 4) * .62), 1 - end, n ? -.05 : .16, n * 5 + i); });
+    light(P.x, P.y, .9, HOT, 2 * (1 - end)); shine(P.x - s, 3, HOT, .28 * (1 - end)); for (let n = many(3, dt); n--;) sparks(P.x - s * rnd(0, L), P.y, 1, .2, .7, 1.2, { vx: s * 3 });
   }
-  /** They hit the ground together. */
-function smash(x) { nova(x, .7, 2.1, .4); fan(x, .1, 3.9, { spread: 1.6, len: .8, z: -.35, rise: .7, heat: .1 }); fan(x, .1, 2.6, { spread: 1.5, len: .6, z: .45, rise: .5, heat: .28 }); fan(x, .05, 3.6, { spread: 1.6, len: .7, z: 1.1, flat: .22, heat: .05 }); sparks(x, .5, 46, .8, .4, 5, { g: 4 }); }
+
+  // ---------- the dragon: a head, a long body made of the way it has flown, and a mane of flames along its back ----------
+  const DN = 60, DM = 13, DX = new Float32Array(DN), DY = new Float32Array(DN), DZ = new Float32Array(DN), drakes = two(() => ({
+    mane: new Skin(scene, DN, DM, flameSkin({ long: 1.5, wide: .34, speed: 6.5, lick: 1.35, thick: .84 }), { order: 4 }), body: new Skin(scene, DN, DM, flameSkin({ long: 1.2, wide: .30, speed: 5, lick: .55, thick: .97 }), { order: 4.4 }),
+    top: card(dragonHead(0), 6.2), jaw: card(dragonHead(1), 6), beard: many2(2, () => new Skin(scene, 20, 5, flameSkin({ long: .9, wide: .12, speed: 5, lick: .4, thick: .95 }), { order: 6.4 })), flip: 1, k: 0, open: 0, snap: 0 }));
+  function drawDragon(i, w, dt) {
+    const o = drakes[i], q = w.dragons.find(q => q.by === i), A = ABILITIES.dragon; if (!q || q.path.length < 3) { o.k = 0; for (const s of [o.mane, o.body, ...o.beard]) s.hide(); o.top.visible = o.jaw.visible = false; return; }
+    const p = q.path, len = p.length, left = q.go ? clamp((A.life - q.t) / 32, 0, 1) : 1, birth = q.go ? 1 : clamp(q.t / 10, 0, 1); o.k += (1 - o.k) * Math.min(1, dt * 6);
+    for (let n = 0; n < DN; n++) { const u = n / (DN - 1) * (len - 1), a = Math.min(len - 2, u | 0), k = u - a; const c0 = p[Math.max(0, a - 1)], c1 = p[a], c2 = p[a + 1], c3 = p[Math.min(len - 1, a + 2)]; [DX, DY, DZ].forEach((o, d) => { const s0 = c0[d], s1 = c1[d], s2 = c2[d], s3 = c3[d]; o[n] = s1 + .5 * k * (s2 - s0 + k * (2 * s0 - 5 * s1 + 4 * s2 - s3 + k * (3 * (s1 - s2) + s3 - s0))); }); }
+    const g = Math.min(2, len - 1), hx = p[0][0] - p[g][0], hy = p[0][1] - p[g][1], hz = p[0][2] - p[g][2], turned = Math.max(.42, Math.hypot(hx, hy) / (Math.hypot(hx, hy, hz) || 1)), face = Math.abs(hx) > .04 ? Math.sign(hx) : Math.sign(o.flip) || 1; o.flip += (face - o.flip) * Math.min(1, dt * 11); const F = o.flip, ang = Math.atan2(hy, hx); o.ang = o.ang === undefined || o.last !== q ? ang : o.ang + Math.atan2(Math.sin(ang - o.ang), Math.cos(ang - o.ang)) * Math.min(1, dt * 20); o.last = q;
+    let along = 0; for (let n = 0; n < DN; n++) {
+      const a = Math.max(0, n - 1), b = Math.min(DN - 1, n + 1), tx = DX[a] - DX[b], ty = DY[a] - DY[b], tz = DZ[a] - DZ[b], l = Math.hypot(tx, ty, tz) || 1, flat = Math.hypot(tx, ty) || 1, coil = clamp(Math.abs(DZ[n]) * 2.4 + Math.abs(tz) / l * 2.4, 0, 1), turn = coil > .02 && tx * F < 0 ? -1 : 1, n1 = -ty / flat * (1 - coil) * turn, n2 = tx / flat * (1 - coil) * turn + (F < 0 ? -1 : 1) * coil, nl = Math.hypot(n1, n2) || 1, nx = n1 / nl, ny = n2 / nl, side = Math.abs(tz) / l * Math.sign(DX[n] - w.f[i].x) * Math.min(1, coil * 2), u = n / (DN - 1); if (n) along += Math.hypot(DX[n] - DX[n - 1], DY[n] - DY[n - 1], DZ[n] - DZ[n - 1]);
+      const thick = A.r * (.62 + .50 * Math.sin(Math.min(1, u * 2.2 + .25) * 2.2)) * (1 - u ** 2.2 * .92) * birth, up = (thick * (1.75 + .30 * Math.sin(along * 5.2 - clock * 9)) + .10) * (1 - .38 * coil), low = thick * 1.18 * (1 - .28 * coil), hi = lerp(low, up, .5 + .5 * F), lo = lerp(up, low, .5 + .5 * F), fade = left * Math.min(1, (1 - u) * 5 + .1) - (1 - left) * u;
+      for (let m = 0; m < DM; m++) {
+        const c = m / (DM - 1) * 2 - 1, d = c > 0 ? c * hi : c * lo, cap = Math.sqrt(1 - c * c) * thick * side, wave = Math.sin(along * 2.4 - clock * 10) * .07 * u; o.mane.put(n, m, DX[n] + cap * 1.25 + nx * (d + wave) - tx / l * Math.max(0, c * F) * up * .55, DY[n] + ny * (d + wave) - ty / l * Math.max(0, c * F) * up * .55, DZ[n] - .06); o.mane.look(n, m, 1.02 - Math.abs(c) ** 1.7 * 1.02 - u ** 3 * .5 - (1 - left) * .9, clamp(fade * 1.6, 0, 1), -.06); o.mane.uv(n, m, along, d + 3 * i);
+        const e = c * thick * .74 * (1 - .15 * coil), scale = .5 + .5 * Math.sin(along * 13 + Math.abs(c) * 2.6), belly = clamp(-c * F, 0, 1); o.body.put(n, m, DX[n] + cap + nx * (e + wave), DY[n] + ny * (e + wave), DZ[n] + .05 + .10 * (1 - c * c)); o.body.look(n, m, 1.25 - c * c * .85 - u ** 4 * .8 - (1 - left) * .8, clamp(fade * 1.8, 0, 1), .10 + .26 * scale * (1 - belly) + .30 * belly - .16 * (1 - scale)); o.body.uv(n, m, along, e + 1.3);
+      }
+    } o.mane.done(); o.body.done();
+    // the head: the upper half and the jaw, which opens as it comes near and snaps shut
+    if (q.bites !== o.bit) { o.bit = q.bites; if (q.bites) o.snap = 1; } o.snap *= Math.exp(-5 * dt); const foe = w.f[1 - i], near = q.go && !q.rest ? clamp(1 - (Math.hypot(foe.x - q.x, foe.y + 1 - q.y) - 1.2) / 3, .12, 1) : .15; o.open += (near * .62 * (1 - o.snap) - o.open) * Math.min(1, dt * 12);
+    const H0 = 1.02 * birth * (.9 + .1 * o.k), c = Math.cos(o.ang), sn = Math.sin(o.ang), at = (m, x, y, r, z) => { m.visible = left > .02 && birth > .3; m.position.set(DX[0] + c * x * H0 * turned - sn * y * H0 * F, DY[0] + sn * x * H0 * turned + c * y * H0 * F, DZ[0] + z); m.rotation.z = o.ang + r * F; m.scale.set(H0 * 1.28 * turned, H0 * .80 * (Math.abs(F) < .12 ? .12 * (Math.sign(F) || 1) : F), 1); m.material.uniforms.uK.value.set(left, q.go ? 1 : .8); };
+    const hinge = [-.05, -.12], r = -o.open, cx = .0 - hinge[0], cy = -hinge[1]; at(o.top, .40, .10 + .10 * o.open, o.open * .30, .20); at(o.jaw, .40 + hinge[0] + cx * Math.cos(r) - cy * Math.sin(r), .10 + hinge[1] + cx * Math.sin(r) + cy * Math.cos(r), r, .16);
+    o.beard.forEach((s, n) => { const x0 = DX[0] + c * 1.25 * H0 + sn * F * .02, y0 = DY[0] + sn * 1.25 * H0 + (n ? -.06 : .10); line(20, x0, y0, o.ang + Math.PI - F * (n ? -.42 : .55), 1.5 * birth, n ? -.1 : .1, .16, n * 2 + 1, 10); sheet(s, DZ[0] + .3, u => .055 * (1 - u * .8), (u, v) => 1.1 - v * v * .7 - u * .3, left * birth, .35, n * 4); });
+    light(q.x, q.y, 1, HOT, 2.1 * left * birth); shine(q.x, 3.0, HOT, .24 * left * birth); const mid = p[len >> 1]; light(mid[0], mid[1], .8, HOT, 1.1 * left * birth); shine(mid[0], 3.4, HOT, .18 * left * birth);
+    for (let n = many(2.4 + 6 * (1 - left), dt); n--;) { const m = Math.random() * DN | 0; sparks(DX[m], DY[m], 1, .3, .3, 1.2); } if (many(.12, dt)) { const m = rnd(.3, 1) * (DN - 1) | 0; add(SMOKE, DX[m], DY[m] + .3, DZ[m] - .4, rnd(-.3, .3), rnd(.6, 1.2), 0, rnd(.3, .5), rnd(.9, 1.4), { g: -.5, grow: 2.2, alpha: .20, heat: .35, spin: rnd(-.4, .4) }); }
+  }
 
   /** One picture of the fire in the world. */
   function draw(w, dt, golems, hands) {
     clock += dt; w.f.forEach((f, i) => {
       const g = golems[i], here = g && f.y > -5, c = here && f.state === 'ability' ? f.ab : ''; let want = 0;
       if (here) {
-        if (f.burn > 0) { want = .62 * Math.min(1, f.burn / 24 + .3); light(f.x, f.y + 1.1, .9, HOT, .55); shine(f.x, 1.4, HOT, .10); }
-        if (f.power > 0) { const k = f.power > 90 || f.power % 16 < 9 ? 1 : .55; want = 1.05 * k; light(f.x, f.y + 1.2, 1, HOT, .95 * k); shine(f.x, 2.0, HOT, .20 * k); }
-        if (c === 'power' && f.t < ABILITIES.power.at) { const k = f.t / ABILITIES.power.at; want = Math.max(want, .55 * k); light(f.x, f.y + 1, 1, HOT, k); for (let n = many(1 + 3 * k, dt); n--;) { const a = rnd(0, 6.283), d = rnd(1.1, 1.9), l = rnd(.25, .45); add(EMBER, f.x + Math.cos(a) * d, f.y + 1 + Math.sin(a) * d, rnd(-.4, .6), -Math.cos(a) * d / l * .8, -Math.sin(a) * d / l * .8, 0, rnd(.018, .034), l, { stretch: .12 }); } }
-        if (f.state === 'ult' && f.r.ult === 'sun' && f.t < ULTS.sun.at + 6) want = Math.max(want, .7 * ease(f.t / 20)); if (c === 'phoenix' && f.t > 2) want = Math.max(want, .45);
+        if (f.burn > 0) light(f.x, f.y + 1.1, .9, HOT, .22);
+        if (c === 'blaze') want = f.t < ABILITIES.blaze.at ? .5 * f.t / ABILITIES.blaze.at : 0; if (c === 'dragon' && f.t < ABILITIES.dragon.go + 8) { const k = ease(f.t / ABILITIES.dragon.go); want = .55 * k; light(f.x, f.y + 1, 1, HOT, 1.2 * k); shine(f.x, 2.6, HOT, .2 * k); }
+        if (f.state === 'ult' && f.r.ult === 'sun' && f.t < ULTS.sun.at + 6) want = Math.max(want, .7 * ease(f.t / 20));
         if (c === 'fireball' && f.t < (f.air ? 27 : 11) || c === 'flames' && f.t < 13) { hands(i, H, 'N'); light(H.x, H.y, .5, HOT, .6); for (let n = many(1.0, dt); n--;) add(FLAME, H.x + rnd(-.05, .05), H.y + rnd(-.04, .06), H.z + rnd(0, .12), 0, rnd(.9, 1.6), 0, rnd(.20, .30), rnd(.18, .28), { g: -2, grow: 1.3, stretch: .5, heat: 1.2 }); }
       } coat(i, here ? g : null, f, want, dt);
     });
-    drawBalls(w, dt); drawJets(w, dt, hands); drawSuns(w, dt); drawFires(w, dt); drawBird(0, w, dt, golems); drawBird(1, w, dt, golems); drawFans(dt);
+    drawBalls(w, dt); drawJets(w, dt, hands); drawSuns(w, dt); drawFires(w, dt); for (const i of [0, 1]) { drawRush(i, w, dt, golems); drawDragon(i, w, dt); } drawFans(dt);
   }
-  function reset() { fans.forEach(q => { q.t = 9; q.len = 1; }); novas.forEach(q => { q.t = 9; }); marks.forEach(c => { c.k = 0; c.q = null; }); birds.forEach(b => { b.k = 0; }); jets.forEach(j => { j.tail = 1; }); coats.forEach(c => { c.k = 0; c.px = undefined; }); }
+  function reset() { fans.forEach(q => { q.t = 9; q.len = 1; }); novas.forEach(q => { q.t = 9; }); marks.forEach(c => { c.k = 0; c.q = null; }); jets.forEach(j => { j.tail = 1; }); coats.forEach(c => { c.k = c.b = 0; c.px = undefined; }); }
   /** Water meets fire. */
   function steam(x, y, k = 1) { for (let n = Math.round(7 * k); n--;) add(MIST, x + rnd(-.4, .4) * k, y + rnd(-.3, .4), rnd(-.2, .4), rnd(-.8, .8), rnd(.8, 2.2), 0, rnd(.3, .6) * Math.sqrt(k), rnd(.6, 1.2), { grow: 2.4, drag: 1.4, g: -.6, alpha: .75 }); }
-  return { draw, reset, nova, sunfall, sunburst, smash, fan, steam };
+  return { draw, reset, nova, sunfall, sunburst, fan, steam };
 }

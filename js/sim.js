@@ -1,9 +1,9 @@
 // The fight itself: no graphics, one call to step() per 1/60 s. The same inputs always give the same fight.
 // Distances are metres, speeds are metres per step.
-import { ELEMENTS, ABILITIES, ULTS, BURN, MOVES, COMBO, ESCAPE_STEPS, RULES, GUARD, JUMP, DASH } from './data.js';
+import { ELEMENTS, ABILITIES, ULTS, BURN, TOUCH, COMBO, DIVE, CHAIN, DOWN, wane, ESCAPE_STEPS, RULES, GUARD, JUMP, DASH } from './data.js';
 
-export const BUTTONS = ['jump', 'punch', 'kick', 'dash', 'a1', 'a2', 'a3', 'a4', 'ult'];
-const BUFFER = 14, G = 20 / 3600, EDGE = RULES.edge, BODY = 1.12, CLOSE = 1.4, STUNNED = new Set(['hit', 'kneel']);   // BODY: how close two golems can stand. CLOSE: how close a blow brings him
+export const BUTTONS = ['jump', 'punch', 'dash', 'a1', 'a2', 'a3', 'a4', 'ult'];
+const BUFFER = 14, G = 20 / 3600, EDGE = RULES.edge, BODY = 1.12, CLOSE = 1.4;    // BODY: how close two golems can stand. CLOSE: how close a blow brings him
 const FLOORED = new Set(['launch', 'down', 'getup', 'ko', 'held']);
 const HOLDS = new Set(['attack', 'ability', 'guard', 'down', 'getup', 'ult', 'win']);      // busy on the ground: he keeps his footing at an edge
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -12,11 +12,11 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function makeFighter(spec, i, x) {
   const r = ELEMENTS[spec.id];
   return { id: spec.id, i, r, max: r.hp, hp: r.hp, x, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, state: 'idle', t: 0, inv: 0,
-    move: null, ab: null, air: false, caught: false, landed: false, link: -1, linkAt: 0, stun: 0, hitStep: -1, hitN: 0, cds: r.abilities.map(id => ABILITIES[id].ready || 0),
-    dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, power: 0, gone: false };
+    move: null, ab: null, air: false, caught: false, landed: false, link: -1, stun: 0, chain: 0, m1: 0, fresh: 0, juggle: false, safe: false, float: 0, chase: 0, hitStep: -1, hitN: 0, cds: r.abilities.map(id => ABILITIES[id].ready || 0),
+    dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, hot: 0, gone: false };
 }
 export function makeWorld(specs) {
-  return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], waves: [], pool: null, balls: [], jets: [], suns: [], fires: [], blades: [], twisters: [], events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
+  return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], sharks: [], pool: null, balls: [], jets: [], suns: [], fires: [], dragons: [], blades: [], twisters: [], events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
 }
 /** Is there floor under this spot? m: how far a foot may hang over the edge. */
 export const over = (w, x, m = .1) => Math.abs(x) <= EDGE + m;
@@ -26,31 +26,41 @@ export const aloft = (w, f) => f.y !== 0 || !over(w, f.x);
 export const footing = (w, x, inn = .5) => clamp(x, inn - EDGE, EDGE - inn);
 export const gap = (a, b) => Math.abs(a.x - b.x);
 export const other = (w, f) => w.f[1 - f.i];
-const set = (f, s) => { f.state = s; f.t = 0; f.tow = f.gone = f.fly = false; };
+const set = (f, s) => { f.state = s; f.t = 0; f.tow = f.gone = f.juggle = f.slammed = f.through = false; f.float = 0; };
 const emit = (w, type, o) => w.events.push({ type, ...o });
-/** Can this fighter be hit or grabbed right now? */
 /** Sets him on fire. Water puts it out. */
 const ignite = (w, f, n) => { if (f.hp <= 0) return; if (!f.burn) emit(w, 'ignite', { i: f.i }); f.burn = Math.max(f.burn, n); };
+/** They are touching flames. It hurts for as long as they do, but it doesn't stop them. */
+const scald = (w, by, d) => {
+  if (d.hot > 0 || !w.live || d.hp <= 0 || d.state === 'bubble' || d.inv > 0 && !FLOORED.has(d.state)) return; d.hot = TOUCH.every; ignite(w, d, 24); emit(w, 'scald', { i: d.i, by: by.i, x: d.x, y: d.y + 1 }); d.lastHit = w.frame; hurt(w, d, by, Math.round(TOUCH.dmg * (d.state === 'guard' ? .5 : 1)), { knock: .5 });
+};
 const douse = (w, f) => { if (f.burn) { f.burn = 0; emit(w, 'steam', { x: f.x, y: f.y + 1.1 }); } };
+/** Can this fighter be hit or grabbed right now? */
 const open = f => f.inv <= 0 && !FLOORED.has(f.state);
+/** The same for one power. After an uppercut everything reaches them; the low ones also reach someone who is down. */
+const can = (f, id) => open(f) || !f.safe && (f.juggle || !!(ABILITIES[id] || ULTS[id])?.low && (f.state === 'down' || f.state === 'getup' || f.state === 'launch' && (f.t > 8 || f.slammed)));
 const armored = f => f.state === 'ability' && !!ABILITIES[f.ab].armored;
 
-/** The next blow in the combo, or null. Punch always continues it: he throws the kicks by himself. */
-export function nextInCombo(w, f) {
-  return f.link >= 0 && f.link < 7 && STUNNED.has(other(w, f).state) ? COMBO[f.link + 1] : null;
+/** The number of the next punch in the combo (1 to 7), or 0 if it is over: 1, 2, 3, uppercut, then in the air 1, 2, 3, slam. Never more than eight. */
+export function nextHit(w, f) {
+  const foe = other(w, f), n = f.link + 1; if (f.link < 0 || n > 7 || foe.m1 >= 8) return 0;
+  return n < 4 ? foe.state === 'hit' ? n : 0 : foe.juggle && !foe.safe ? foe.m1 >= 7 ? 7 : n : 0;
 }
-function startMove(w, f, kind, step) {
-  const foe = other(w, f), m = MOVES[kind];
-  if (!aloft(w, f)) f.face = foe.x >= f.x ? 1 : -1;
-  f.move = { kind, step, ...m };
-  if (kind === 'kick' && step === 6) f.move.startup += 3;
-  f.landed = false; f.buf = {};
-  if (step <= 0) f.combo = 0;
-  set(f, 'attack'); emit(w, 'swing', { i: f.i, kind, step });
+/** Is the one he sent up close enough to punch? */
+const beside = (f, foe) => gap(f, foe) <= 2.3 && Math.abs(foe.y - f.y) <= 1.7;
+function startMove(w, f, m, step) {
+  const foe = other(w, f); if (!aloft(w, f) || m.air) f.face = foe.x >= f.x ? 1 : -1;
+  f.move = { ...m, step }; f.landed = false; f.buf = {};
+  set(f, 'attack'); if (m.air) f.float = m.startup + 8; emit(w, 'swing', { i: f.i, kind: m.kind, step });
+}
+/** Jump after someone he sent up: just high enough to come face to face. They hang there for a moment. */
+function leap(w, f, foe) {
+  f.face = foe.x >= f.x ? 1 : -1; f.move = null; f.buf.jump = 0; set(f, 'idle'); f.y = Math.max(f.y, .001); f.chase = 30; foe.float = Math.max(foe.float, 24);
+  f.vy = clamp((foe.y + Math.max(0, foe.vy) * 4 - f.y) / 13 + G * 6.5, JUMP.first, .3); f.vx = clamp((foe.x - f.face * 1.15 - f.x) / 13, -.2, .2); emit(w, 'jump', { i: f.i, x: f.x, y: f.y, after: true });
 }
 export function tryAbility(w, f, n) {
   const id = f.r.abilities[n], a = ABILITIES[id], air = aloft(w, f);
-  if (!id || f.cds[n] > 0 || air && !a.air || id === 'phoenix' && !over(w, f.x, 0)) return false;
+  if (!id || f.cds[n] > 0 || air && !a.air) return false;
   const foe = other(w, f); f.face = foe.x >= f.x ? 1 : -1;
   f.ab = id; f.air = air; f.caught = false; f.buf = {}; f.link = -1; f.cds[n] = a.cd;
   set(f, 'ability'); emit(w, 'ability', { i: f.i, id, air });
@@ -65,32 +75,35 @@ function tryUlt(w, f) {
   set(f, 'ult'); w.stop = 20; emit(w, 'ult', { i: f.i, x: f.x, y: f.y }); return true;
 }
 
-/** Lands one hit. Returns 'miss', 'blocked' or 'hit'. h: dmg, kind, step, stun, push, knock, up, chip, guard, grab, hard */
+/** Lands one hit. Returns 'miss', 'blocked' or 'hit'. h: dmg, kind, step, stun, push, knock, up, chip, guard, grab, hard. air: a punch at someone he sent up. juggle: this one sends them up, and he can follow */
 export function strike(w, a, d, h) {
-  if (!open(d) && !h.grab) return 'miss';
-  if (a.power > 0) h = { ...h, dmg: Math.round(h.dmg * ABILITIES.power.more), burn: Math.max(h.burn || 0, ABILITIES.power.burn) };
-  const x = d.x - (h.away || a.face) * .25, y = d.y + (h.kind === 'kick' ? 1.2 : 1.32);
+  const punch = h.kind !== 'ability'; if (!h.grab && !(punch ? open(d) || h.air && d.juggle && !d.safe : can(d, h.ability)) || punch && (d.m1 >= 8 || d.fresh > 0)) return 'miss';
+  const x = d.x - (h.away || a.face) * .25, y = d.y + (h.kind === 'upper' ? 1.7 : 1.32);
   if (d.state === 'guard' && !h.grab && !h.hard) {
-    d.guard -= h.guard || GUARD.perHit; d.vx = (h.away || a.face) * .05; if (h.kind !== 'ability') a.vx = -a.face * .03;
-    emit(w, 'block', { x, y, i: d.i, big: h.kind === 'ability', small: !!h.small }); w.stop = h.small ? 0 : 4;
+    d.guard -= h.guard || GUARD.perHit; d.vx = (h.away || a.face) * .05; if (punch) a.vx = -a.face * .03;
+    emit(w, 'block', { x, y, i: d.i, big: !punch, small: !!h.small }); w.stop = h.small ? 0 : 4;
     hurt(w, d, a, Math.max(1, Math.round(h.dmg * (h.chip ?? GUARD.basic))));
     if (d.state === 'guard' && d.guard <= 0) breakGuard(w, d);
     return 'blocked';
   }
-  const wasStunned = STUNNED.has(d.state), linked = h.step > 0 || h.keep || d.free, small = !!h.small; if (d.state === 'bubble') { h = { ...h, dmg: h.dmg + ABILITIES.bubble.pop }; emit(w, 'pop', { i: d.i, x: d.x, y: d.y + 1 }); } d.free = !!h.free;
+  const small = !!h.small; if (!d.chain) a.combo = 0; d.chain += small ? CHAIN.small : 1; if (punch) d.m1++; else if (!small) d.m1 = 0;       // a power in between, and the punches start over
+  if (!h.ult) h = { ...h, dmg: Math.round(h.dmg * wane(d.chain)) }; if (d.state === 'bubble') { h = { ...h, dmg: h.dmg + ABILITIES.bubble.pop }; emit(w, 'pop', { i: d.i, x: d.x, y: d.y + 1 }); }
+  const lost = d.chain >= CHAIN.most && !h.ult && !h.grab; if (lost && !h.knock) h = { ...h, knock: 1.2, up: .1, air: false, juggle: false };
   a.combo++; d.hitN++; d.lastHit = w.frame; d.took = h.kind;
-  const final = h.step === 7, big = !!h.knock || final;
-  emit(w, 'hit', { x, y, dmg: h.dmg, i: d.i, by: a.i, big, final, kind: h.kind, step: h.step, ability: h.ability, small, combo: a.combo }); if (h.burn) ignite(w, d, h.burn); else if (a.id === 'water' && h.kind === 'ability') douse(w, d);
-  w.stop = small ? 0 : h.hard ? 14 : final ? 13 : big ? 10 : h.step === 6 ? 8 : h.kind === 'kick' ? 5 : 4;
+  const final = h.step === 7, big = !!h.knock;
+  emit(w, 'hit', { x, y, dmg: h.dmg, i: d.i, by: a.i, big, final, kind: h.kind, step: h.step, ability: h.ability, small, combo: a.combo }); if (h.burn) ignite(w, d, h.burn); else if (a.id === 'water' && !punch) douse(w, d);
+  w.stop = small ? 0 : h.hard ? 14 : final ? 13 : h.kind === 'upper' ? 9 : big ? 10 : h.step === 2 || h.step === 6 ? 6 : 4;
   if (hurt(w, d, a, h.dmg, h)) return 'hit';
   if (armored(d) && !h.breaks) { w.stop = 4; return 'hit'; }     // he feels it, but keeps going
-  d.link = -1; d.move = null; d.ab = null; d.combo = 0; d.face = a.x >= d.x ? 1 : -1;
-  if (big || d.y > .15) return launch(d, h.away || a.face, h.knock || 1, h.up, h.spin), 'hit';
-  if (wasStunned && !linked) {                     // out of order: shove away, so no endless jabs
-    set(d, 'hit'); d.stun = 14; d.inv = 26; d.hitStep = -1; d.vx = a.face * .16; return 'hit';
+  d.link = -1; d.move = null; d.ab = null; d.face = a.x >= d.x ? 1 : -1;
+  if (h.air && !big) {                             // held up there by the punches
+    launch(d, a.face, .3, .034); d.juggle = true; d.float = 32; d.hitStep = h.step; a.float = 24; a.vx = d.vx; return 'hit';
   }
-  set(d, h.step === 6 ? 'kneel' : 'hit');
-  d.stun = h.step === 6 ? 46 : h.stun; d.hitStep = h.step; d.vx = a.face * (h.push || .03);
+  if (big || d.y > .15) {
+    launch(d, h.away || a.face, h.knock || 1, h.up, h.spin); d.hitStep = -1; d.safe = lost; if (final) { d.slammed = true; if (!over(w, d.x)) d.vy = -.1; a.float = 0; a.vy = -.16; }
+    if (h.juggle && !lost) { d.juggle = true; a.link = 3; } return 'hit';
+  }
+  set(d, 'hit'); d.inv = 0; d.stun = h.stun; d.hitStep = h.step; d.vx = a.face * (h.push || .03);
   return 'hit';
 }
 /** Takes health away. Returns true if that was the last of it. */
@@ -108,19 +121,20 @@ function act(w, f, inp) {                          // free to choose: move, jump
   if (f.buf.ult && tryUlt(w, f)) return;
   for (let n = 0; n < f.r.abilities.length; n++) if (f.buf['a' + (n + 1)] && (!air || f.y > .35) && tryAbility(w, f, n)) return;
   if (f.buf.dash && f.dashCd <= 0 && !(air && f.airDash)) return dash(w, f, dir, air);
+  const next = nextHit(w, f);
   if (air) {
+    if (next >= 4 && f.buf.punch && beside(f, foe)) return startMove(w, f, COMBO[next], next);
+    if (f.chase > 0 && foe.juggle) { f.vx += (clamp((foe.x - f.face * 1.15 - f.x) * .2, -.2, .2) - f.vx) * .4; if (f.vy < .02 && f.y < foe.y + .1) f.float = 2; if (f.buf.punch) return; }       // closing in on the one he sent up
     if (f.buf.jump && f.jumps > 0) { f.jumps--; f.vy = JUMP.second; f.buf.jump = 0; if (dir) f.vx = dir * Math.max(JUMP.drift, Math.abs(f.vx) * .8); emit(w, 'jump', { i: f.i, x: f.x, y: f.y, air: true }); return; }
-    if ((f.buf.kick || f.buf.punch) && f.y > 0) { f.vx = f.face * Math.max(.06, Math.abs(f.vx)); return startMove(w, f, 'fly', -1); }
+    if (f.buf.punch && f.y > 0) { f.vx = f.face * Math.max(.06, Math.abs(f.vx)); return startMove(w, f, DIVE, -1); }
     if (dir) f.vx += clamp(dir * JUMP.drift - f.vx, -JUMP.turn, JUMP.turn); else f.vx *= .985;
     return;
   }
   f.face = foe.x >= f.x ? 1 : -1;
-  const next = nextInCombo(w, f);
-  if (next && (f.buf.punch || f.buf[next])) return startMove(w, f, next, f.link + 1);
-  if (f.buf.punch) return startMove(w, f, 'punch', 0);
-  if (f.buf.kick) return startMove(w, f, 'kick', -1);
+  if (next >= 4 && f.buf.jump && gap(f, foe) < 3.4) return leap(w, f, foe);
+  if (f.buf.punch && !(next >= 4 && gap(f, foe) < 2.6)) { const n = next < 4 ? next : 0; return startMove(w, f, COMBO[n], n); }       // under them there is nothing to hit: he saves it for the jump
   if (inp.block && f.guard >= GUARD.least) { f.vx = 0; set(f, 'guard'); return; }
-  f.dir = dir * f.face; f.vx = dir * RULES.walk * f.r.speed * (f.power > 0 ? ABILITIES.power.run : 1) / 60; f.walk += Math.abs(f.vx);
+  f.dir = dir * f.face; f.vx = dir * RULES.walk * f.r.speed / 60; f.walk += Math.abs(f.vx);
   if (f.buf.jump) { f.vy = JUMP.first; f.y = .001; f.buf.jump = 0; f.vx *= 1.25; emit(w, 'jump', { i: f.i, x: f.x }); }
 }
 /** A short burst of speed, on the ground or once in the air. It gives no protection: it is for getting around, and back onto the stage. */
@@ -128,25 +142,37 @@ function dash(w, f, dir, air) {
   f.dashDir = dir || f.face; f.dashCd = DASH.cd; f.buf = {}; f.link = -1; f.vy = 0; f.move = null; if (air) f.airDash = true;
   set(f, 'dash'); emit(w, 'dash', { i: f.i, x: f.x, y: f.y, dir: f.dashDir, air });
 }
+/** Out of a combo, once in a while: a dash right after the second or the sixth hit. */
+function slip(w, f) {
+  if (!f.buf.dash || f.escapeCd > 0 || !ESCAPE_STEPS.includes(f.hitStep)) return false;
+  dash(w, f, f.want || -f.face, aloft(w, f)); f.inv = 14; f.escapeCd = RULES.escapeCd; f.through = true; emit(w, 'escape', { i: f.i }); return true;
+}
 function runAttack(w, f) {
-  const m = f.move, foe = other(w, f), d = gap(f, foe), t = f.t;
-  if (m.kind !== 'fly') {
+  const m = f.move, foe = other(w, f), d = gap(f, foe), t = f.t, up = m.kind === 'dive' || m.air;
+  if (m.air) {                                     // he stays with them
+    if (foe.juggle && t < m.startup + m.active && !f.landed) { f.float = Math.max(f.float, 2); f.vx += (clamp((foe.x - f.face * 1.15 - f.x) * .3, -.22, .22) - f.vx) * .5; f.vy += (clamp((foe.y - .06 - f.y) * .3, -.2, .2) - f.vy) * .5; } else f.vx *= .92;
+  } else if (!up) {
     f.vx *= .7;
     if (t < m.startup && d > CLOSE + .02) f.vx = f.face * Math.min(m.step > 0 ? .13 : .045, (d - CLOSE) / (m.startup - t));
   }
   if (!f.landed && t >= m.startup && t < m.startup + m.active) {
     const ahead = (foe.x - f.x) * f.face > -.3, dy = Math.abs(foe.y - f.y);
-    if (ahead && d <= m.reach && dy <= 1.05) {
-      const kick = m.kind !== 'punch', alone = m.step < 0;
-      const res = strike(w, f, foe, { kind: kick ? 'kick' : 'punch', dmg: kick ? f.r.kick : f.r.punch, step: m.step, stun: m.stun, push: alone ? .1 : m.push });
-      if (res !== 'miss') { f.landed = res; f.hitAt = t; if (res === 'hit') { f.link = m.step; f.linkAt = w.frame; } else f.link = -1; }
+    if (ahead && d <= m.reach && dy <= (m.air ? 1.35 : 1.05)) {
+      const res = strike(w, f, foe, { kind: m.kind, dmg: f.r.punch * m.x, step: m.step, stun: m.stun, push: m.push, knock: m.knock, up: m.up, air: m.air, juggle: m.kind === 'upper' });
+      if (res !== 'miss') { f.landed = res; f.hitAt = t; f.link = res === 'hit' ? m.step : -1; }
     }
     if (f.state !== 'attack') return;
   }
-  if (f.landed === 'hit' && m.step >= 0 && t >= f.hitAt + m.link) { const next = nextInCombo(w, f); if (next && (f.buf.punch || f.buf[next])) return startMove(w, f, next, m.step + 1); }
-  if (m.kind === 'fly') { if (!aloft(w, f) && t > 2 || t >= m.startup + m.active) set(f, 'idle'); return; }
+  if (f.landed === 'hit' && t >= f.hitAt + (m.link || 6)) {          // it landed: the next punch, the jump after them, or straight into a power
+    const next = nextHit(w, f), air = aloft(w, f);
+    if (next >= 4 && !air) { if (f.buf.jump) return leap(w, f, foe); } else if (next && f.buf.punch) return startMove(w, f, COMBO[next], next);
+    if (f.buf.ult && tryUlt(w, f)) return;
+    for (let n = 0; n < f.r.abilities.length; n++) if (f.buf['a' + (n + 1)] && (!air || f.y > .35) && tryAbility(w, f, n)) return;
+  }
+  if (!f.landed && !up && FLOORED.has(foe.state)) for (let n = 0; n < f.r.abilities.length; n++) if (f.buf['a' + (n + 1)] && tryAbility(w, f, n)) return;       // punching at nothing while they lie there: a power gets him out of it
+  if (up) { if (!aloft(w, f) && t > 2 || t >= m.startup + m.active + (m.air ? m.recovery : 0)) set(f, 'idle'); return; }
   if (f.landed && f.buf.dash && f.dashCd <= 0 && t >= m.startup + m.active) return dash(w, f, f.want || 0, false);
-  if (t >= m.startup + m.active + m.recovery + (!f.landed && m.missed || 0)) { set(f, 'idle'); if (f.landed !== 'hit') f.link = -1; }
+  if (t >= m.startup + m.active + m.recovery) { set(f, 'idle'); if (f.landed !== 'hit' && !foe.juggle) f.link = -1; }
 }
 
 // ---------- the powers ----------
@@ -179,7 +205,7 @@ function runAbility(w, f, inp) {
       if (t === a.slam && foe.state === 'held') { foe.state = 'hit'; foe.y = .04; strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'grab', step: -1, knock: 1, up: .096, grab: true }); emit(w, 'slam', { x: foe.x, i: f.i }); }
     } else if (t >= a.dash[0] && t < a.dash[1]) {
       f.vx = f.face * Math.min(a.dash[2], Math.max(0, gap(f, foe) - BODY));
-      if ((foe.x - f.x) * f.face > -.3 && gap(f, foe) <= a.reach && Math.abs(foe.y - f.y) < 1.1 && open(foe) && !armored(foe)) {
+      if ((foe.x - f.x) * f.face > -.3 && gap(f, foe) <= a.reach && Math.abs(foe.y - f.y) < 1.1 && can(foe, 'grab') && !armored(foe)) {
         f.vx = 0; f.caught = true; f.t = 0; f.inv = a.slam; set(foe, 'held'); Object.assign(foe, { vx: 0, vy: 0, face: -f.face, link: -1, move: null, ab: null, inv: 0 }); emit(w, 'caught', { x: foe.x, y: 1.2, i: f.i }); w.stop = 4; return;
       }
     }
@@ -190,18 +216,13 @@ function runAbility(w, f, inp) {
   else if (id === 'beam') runBeam(w, f, foe, a, inp);
   else if (id === 'bubble') { if (t === a.at) { w.bubbles.push({ by: f.i, x: f.x + f.face * .9, y: f.y + 1.15, dir: f.face, t: 0 }); emit(w, 'blow', { i: f.i, x: f.x + f.face * .9, y: f.y + 1.15 }); } }
   else if (id === 'whip') runWhip(w, f, foe, a);
-  else if (id === 'tsunami') {
-    if (t === a.swell) { w.waves.push({ by: f.i, x: clamp(f.x + f.face * 1.5, -EDGE, EDGE), dir: f.face, t: 0, go: false, hit: false }); emit(w, 'swell', { i: f.i, x: f.x + f.face * 1.5 }); }
-    if (t === a.at) { const v = w.waves.find(v => v.by === f.i && !v.go); if (v) { v.go = true; emit(w, 'wave', { i: f.i, x: v.x }); } }
-  }
+  else if (id === 'shark') { if (t === a.at) { const x = footing(w, f.x + f.face * 1.4, .4); w.sharks.push({ by: f.i, x, dir: f.face, t: 0, k: 0, v: .03, phase: 'swim', hit: '', hold: false }); emit(w, 'pound', { i: f.i, x }); emit(w, 'fin', { i: f.i, x }); } }
   else if (id === 'fireball') {
     const A = f.air ? a.air : a, shot = f.air ? A.at.indexOf(t) : t === a.at ? 0 : -1; total = A.total;
     if (shot >= 0) { f.face = foe.x >= f.x ? 1 : -1; const b = { by: f.i, x: f.x + f.face * .85, y: f.y + 1.22, vx: f.face * A.v, vy: 0, t: 0, r: A.r, air: f.air, n: shot }; if (f.air) { const dx = foe.x - b.x, dy = foe.y + 1 - b.y, l = Math.max(.6, Math.hypot(dx, dy)); if (dx * f.face > .2) { b.vx = dx / l * A.v; b.vy = dy / l * A.v; } } w.balls.push(b); emit(w, 'shoot', { i: f.i, x: b.x, y: b.y, small: f.air }); }
   } else if (id === 'flames') runFlames(w, f, foe, a, inp);
-  else if (id === 'power') {
-    if (t === 2) emit(w, 'gather', { i: f.i, x: f.x });
-    if (t === a.at) { f.power = a.time; emit(w, 'power', { i: f.i, x: f.x, y: f.y }); if (gap(f, foe) < a.r && Math.abs(foe.y - f.y) < 1.2) strike(w, f, foe, { dmg: a.dmg / a.more, kind: 'ability', ability: 'power', step: -1, knock: 1, up: .1, away: foe.x >= f.x ? 1 : -1, burn: a.burn }); }
-  } else if (id === 'phoenix') { runPhoenix(w, f, foe, a); if (f.caught) total = a.slamTotal; }
+  else if (id === 'blaze') runBlaze(w, f, foe, a);
+  else if (id === 'dragon') { if (t === a.at) { w.dragons.push({ by: f.i, x: f.x - f.face * .9, y: .2, z: 0, a: f.face > 0 ? 0 : Math.PI, t: 0, go: false, bites: 0, rest: 0, path: [] }); emit(w, 'coil', { i: f.i, x: f.x, y: f.y }); } }
   else if (id === 'blade') {
     const A = f.air ? a.air : a, shot = f.air ? A.at.indexOf(t) : t === a.at ? 0 : -1; total = A.total;
     if (shot >= 0) { f.face = foe.x >= f.x ? 1 : -1; const b = { by: f.i, x: f.x + f.face * .8, y: f.y + 1.18, vx: f.face * A.v, vy: 0, t: 0, r: a.r, air: f.air, n: shot }; if (f.air) { const dx = foe.x - b.x, dy = foe.y + 1 - b.y, l = Math.max(.6, Math.hypot(dx, dy)); if (dx * f.face > .2) { b.vx = dx / l * A.v; b.vy = dy / l * A.v; } } w.blades.push(b); emit(w, 'slash', { i: f.i, x: b.x, y: b.y, small: f.air }); }
@@ -215,7 +236,7 @@ function runAbility(w, f, inp) {
 }
 function erupt(w, f, foe, h, a) {
   h.up = 1; emit(w, 'erupt', { x: h.x, i: f.i });
-  if (Math.abs(foe.x - h.x) < h.r + .14 && foe.y < 4 && foe.y > -.5) strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'mountain', step: -1, knock: .5, up: .215, hard: true, spin: true, away: foe.x >= h.x ? 1 : -1 });
+  if (Math.abs(foe.x - h.x) < h.r + .14 && foe.y < 4 && foe.y > -.5) strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'mountain', step: -1, knock: .5, up: .215, hard: true, spin: true, juggle: true, away: foe.x >= h.x ? 1 : -1 });
 }
 // ---------- Water ----------
 /** The beam goes on while the button is held, and slowly follows them up and down. */
@@ -228,39 +249,55 @@ function runBeam(w, f, foe, a, inp) {
   for (const h of w.hills) if (h.up && h.h > 1.2 && (h.x - b.x) * f.face > 0) b.len = Math.min(b.len, Math.max(.1, Math.abs(h.x - b.x) - .8));
   const q = (foe.x - b.x) * f.face; if (q > -.5 && q - .35 <= b.len && Math.abs(b.y + b.slope * q - foe.y - 1) < 1.05 && foe.state !== 'ko') { b.len = Math.max(.1, q - .2); b.hit = true; }
   for (const r of w.rocks) if (r.by !== f.i && !r.held) { const k = (r.x - b.x) * f.face; if (k > 0 && k < b.len && Math.abs(b.y + b.slope * k - r.y) < r.r + .5) r.gone = true; }
-  if (b.hit && b.tick <= 0) { b.tick = a.every; strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'beam', step: -1, stun: a.stun, push: a.push, chip: a.chip, guard: a.guard, keep: true, free: true, small: true }); }
+  if (b.hit && b.tick <= 0) { b.tick = a.every; strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'beam', step: -1, stun: a.stun, push: a.push, chip: a.chip, guard: a.guard, small: true }); }
 }
 function runWhip(w, f, foe, a) {
   const t = f.t; if (t === a.lash) { w.whips.push({ by: f.i, t: 0, hit: false }); emit(w, 'lash', { i: f.i, x: f.x, y: f.y + 1.3 }); }
   const l = w.whips.find(l => l.by === f.i); if (!l) return;
   if (!l.hit && t >= a.at && t < a.at + 6 && (foe.x - f.x) * f.face > -.2 && gap(f, foe) <= a.reach && Math.abs(foe.y - f.y) < 1.6) {
-    const res = strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'whip', step: -1, stun: a.stun, push: 0, chip: a.chip, guard: a.guard, keep: true, free: true });
+    const res = strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'whip', step: -1, stun: a.stun, push: 0, chip: a.chip, guard: a.guard });
     if (res === 'hit' && !armored(foe) && foe.hp > 0) { l.hit = true; l.from = [foe.x, foe.y]; l.at = t; set(foe, 'hit'); foe.stun = a.stun; foe.hitStep = -1; foe.vx = foe.vy = 0; foe.inv = 0; foe.spin = false; foe.tow = true; } else if (res === 'blocked' || res === 'hit') l.at = -99;
     if (l.at === -99) w.whips = w.whips.filter(q => q !== l);
   }
   if (l.hit && foe.state === 'hit' && t - l.at <= a.pull) { const k = clamp((t - l.at) / a.pull, 0, 1), e = k * k * (3 - 2 * k), to = clamp(f.x + f.face * CLOSE, .2 - EDGE, EDGE - .2); foe.x = l.from[0] + (to - l.from[0]) * e; foe.y = l.from[1] * (1 - e) + a.lift * Math.sin(k * Math.PI) * (k < 1); foe.vy = 0; if (k === 1) foe.tow = false, emit(w, 'yank', { i: foe.i, x: foe.x }); }
 }
 function runWater(w) {
-  const B = ABILITIES.bubble, T = ABILITIES.tsunami, busy = (i, id) => w.f[i].state === 'ability' && w.f[i].ab === id;
+  const B = ABILITIES.bubble, busy = (i, id) => w.f[i].state === 'ability' && w.f[i].ab === id;
   w.beams = w.beams.filter(b => busy(b.by, 'beam')); w.whips = w.whips.filter(l => busy(l.by, 'whip') && ++l.t < 60);
   w.bubbles = w.bubbles.filter(b => {
     const by = w.f[b.by], foe = other(w, by), gone = () => { emit(w, 'pop', { x: b.x, y: b.y, small: true }); return false; }; b.t++; b.x += b.dir * B.v; b.y += .006 * Math.sin(b.t * .12);
     const l = w.beams.find(l => l.by !== b.by); if (l && (b.x - l.x) * l.dir > 0 && (b.x - l.x) * l.dir < l.len && Math.abs(l.y + l.slope * (b.x - l.x) * l.dir - b.y) < .8) return gone();
     const rock = w.rocks.find(r => r.by !== b.by && !r.held && Math.abs(r.x - b.x) < r.r + B.r && Math.abs(r.y - b.y) < r.r + B.r); if (rock || b.t > B.life || w.hills.some(h => h.up && h.h > 1.2 && Math.abs(h.x - b.x) < .9)) return gone();
-    if (Math.abs(b.x - foe.x) < .72 && Math.abs(foe.y + 1 - b.y) < 1.25 && open(foe) && foe.state !== 'bubble') {
+    if (Math.abs(b.x - foe.x) < .72 && Math.abs(foe.y + 1 - b.y) < 1.25 && can(foe, 'bubble') && foe.state !== 'bubble') {
       if (foe.state === 'guard' || armored(foe)) { strike(w, by, foe, { dmg: B.dmg, kind: 'ability', ability: 'bubble', step: -1, stun: 20, chip: B.chip, guard: B.guard, away: b.dir }); return gone(); }
-      by.combo++; foe.hitN++; foe.lastHit = w.frame; emit(w, 'hit', { x: foe.x, y: foe.y + 1.2, dmg: B.dmg, i: foe.i, by: by.i, kind: 'ability', ability: 'bubble', step: -1, small: true, combo: by.combo });
-      if (!hurt(w, foe, by, B.dmg)) { foe.link = foe.hitStep = -1; foe.move = foe.ab = null; foe.vx = b.dir * .01; foe.vy = 0; foe.y0 = Math.max(0, foe.y); set(foe, 'bubble'); emit(w, 'trap', { i: foe.i, x: foe.x, y: foe.y + 1 }); } return false;
+      if (!foe.chain) by.combo = 0; foe.chain++; foe.m1 = 0; by.combo++; foe.hitN++; foe.lastHit = w.frame; emit(w, 'hit', { x: foe.x, y: foe.y + 1.2, dmg: B.dmg, i: foe.i, by: by.i, kind: 'ability', ability: 'bubble', step: -1, small: true, combo: by.combo });
+      if (!hurt(w, foe, by, B.dmg)) { foe.link = foe.hitStep = -1; foe.move = foe.ab = null; foe.vx = b.dir * .01; foe.vy = 0; foe.y0 = Math.max(0, foe.y); foe.inv = 0; set(foe, 'bubble'); emit(w, 'trap', { i: foe.i, x: foe.x, y: foe.y + 1 }); } return false;
     }
     return true;
   });
-  w.waves = w.waves.filter(v => {
-    const by = w.f[v.by], foe = other(w, by); v.t++; if (!v.go) return busy(v.by, 'tsunami') || (emit(w, 'ebb', { x: v.x }), false);
-    v.x += v.dir * T.v; if (!v.hit && Math.abs(v.x + v.dir * .3 - foe.x) < .8 && foe.y < T.top && foe.y > -.6) v.hit = strike(w, by, foe, { dmg: T.dmg, kind: 'ability', ability: 'tsunami', step: -1, knock: 1.55, up: .16, hard: true, spin: true, breaks: true, away: v.dir }) !== 'miss';
-    for (const r of w.rocks) if (r.by !== v.by && !r.held && Math.abs(r.x - v.x) < 1) r.gone = true; w.bubbles = w.bubbles.filter(b => b.by === v.by || Math.abs(b.x - v.x) > .9);
-    if (Math.abs(v.x) > EDGE + .5 && v.x * v.dir > 0) { emit(w, 'spill', { x: v.x, dir: v.dir }); return false; } return true;
-  });
+  w.sharks = w.sharks.filter(q => swim(w, q));
 }
+/** The shark: a fin that runs after them, a moment out of sight, and then the jump. */
+function swim(w, q) {
+  const A = ABILITIES.shark, by = w.f[q.by], foe = other(w, by); q.t++; q.k++;
+  if (q.phase === 'swim') {
+    const d = clamp(foe.x, .5 - EDGE, EDGE - .5) - q.x; q.v = Math.min(A.v, q.v + .004); if (Math.abs(d) > .1) q.dir = Math.sign(d); q.x = footing(w, q.x + clamp(d, -q.v, q.v), .4); if (!w.live) { emit(w, 'under', { x: q.x, i: q.by }); return false; }
+    if (q.t > 16 && Math.abs(d) < .5 || q.t > A.swim) { q.phase = 'under'; q.k = 0; const to = footing(w, foe.x + foe.vx * 14, .7); if (Math.abs(to + q.dir * A.far) > EDGE - .5) q.dir = -q.dir; q.x = to; emit(w, 'under', { x: q.x, i: q.by }); }
+    return true;
+  }
+  if (q.phase === 'under') { if (q.k >= A.under) { q.phase = 'leap'; q.k = 0; emit(w, 'breach', { x: q.x, i: q.by, dir: q.dir }); } return true; }
+  const [mx, my] = maw(q); if (!q.hit && q.k < A.leap * .45 && Math.abs(foe.x - mx) < A.r && foe.y > my - 2.6 && foe.y < my + .8) {
+    q.hit = strike(w, by, foe, { dmg: A.dmg, kind: 'ability', ability: 'shark', step: -1, knock: .05, up: .1, hard: true, spin: true, breaks: true, away: q.dir }); if (q.hit === 'miss') q.hit = ''; else { q.hold = q.hit === 'hit' && foe.state === 'launch'; if (q.hold) emit(w, 'chomp', { x: foe.x, y: foe.y + 1, i: foe.i }); }
+  }
+  if (q.hold && foe.state !== 'launch') q.hold = false;
+  if (q.hold) {                                    // between its teeth: up, over, and down again
+    const down = q.k >= A.leap * .86; foe.x += (mx - foe.x) * .55; foe.y += (Math.max(.05, my - .95) - foe.y) * .55; foe.vx = 0; foe.vy = G; foe.t = 9;
+    if (down) { q.hold = false; foe.y = .05; strike(w, by, foe, { dmg: A.slam, kind: 'ability', ability: 'shark', step: -1, knock: .5, up: .15, spin: true, grab: true, juggle: true, away: q.dir }); emit(w, 'splashdown', { x: foe.x, i: q.by, hit: true }); }
+  } else if (q.k === Math.round(A.leap * .92) && q.hit !== 'hit') emit(w, 'splashdown', { x: mx, i: q.by });
+  return q.k < A.leap * 1.8;
+}
+/** Where its mouth is, k steps into the jump: out of the floor, up in a steep curve, and back in. */
+export function maw(q, k = q.k) { const A = ABILITIES.shark, u = k / A.leap; return [q.x + q.dir * (A.far * u * u * (1.6 - .6 * u) - .35 * Math.sin(Math.min(1, u) * Math.PI)), 4 * (A.high + .6) * u * (1 - u) - .6]; }
 /** Trapped: he floats up and drifts until the bubble pops. */
 function float(w, f) {
   const B = ABILITIES.bubble, k = Math.min(1, f.t / 40); f.vx = clamp(f.vx * .97, -.02, .02); if (Math.abs(f.x + f.vx) > EDGE - .4 && f.x * f.vx > 0) f.vx = 0; f.y = f.y0 + B.rise * k * k * (3 - 2 * k) + .06 * Math.sin(f.t * .07) * k;
@@ -269,72 +306,77 @@ function float(w, f) {
 // ---------- Fire ----------
 /** The flamethrower goes on while the button is held. */
 function runFlames(w, f, foe, a, inp) {
-  if (f.t === a.at) { w.jets.push({ by: f.i, t: 0, len: 0, n: 0, hit: false }); emit(w, 'roar', { i: f.i }); }
+  if (f.t === a.at) { w.jets.push({ by: f.i, t: 0, len: 0, n: 0, next: 6, hit: false }); emit(w, 'roar', { i: f.i }); }
   const j = w.jets.find(j => j.by === f.i), n = f.r.abilities.indexOf('flames'); if (!j) return;
-  j.t++; j.len = Math.min(a.reach, j.len + .42); const q = (foe.x - f.x) * f.face; j.hit = q > -.2 && q < j.len + .2 && Math.abs(foe.y - f.y) < 1.1;
+  j.t++; j.len = Math.min(a.reach, j.len + .42); const q = (foe.x - f.x) * f.face; const L = j.len * 1.16 + .5, u = clamp(q / L, 0, 1), mid = f.y + 1.2 + .34 * u * u, half = .28 + .75 * u;       // the same shape as the flames you see: narrow at his hands, wide and rising at the end
+  const was = j.hit; j.hit = q > -.35 && q < L && foe.y < mid + half && foe.y + (foe.state === 'down' ? .7 : 2.1) > mid - half; if (j.hit && !was && j.t > 3) j.next = j.t;
   w.bubbles = w.bubbles.filter(b => b.by === f.i || (b.x - f.x) * f.face < 0 || (b.x - f.x) * f.face > j.len || (emit(w, 'steam', { x: b.x, y: b.y }), false));
   const end = j.t > a.max || j.t > a.min && !inp['a' + (n + 1)];
-  if (j.hit && (end || j.t % a.every === 6)) { j.n++; strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'flames', step: -1, stun: end ? 26 : a.stun, push: end ? a.blow : a.push, chip: a.chip, guard: a.guard, keep: true, free: !end, small: true, burn: a.burn }); }
+  if (j.hit && (end || j.t >= j.next)) { j.n++; j.next = j.t + a.every; strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'flames', step: -1, stun: end ? 26 : a.stun, push: end ? a.blow : a.push, chip: a.chip, guard: a.guard, small: true, burn: a.burn }); }
   if (end) { w.jets = w.jets.filter(q => q !== j); f.cds[n] = a.cd; f.t = a.total - a.tail; emit(w, 'gutter', { i: f.i }); }
 }
-/** Burning wings: a swoop, and whoever he catches goes up into the sky with him and comes down hard. */
-function runPhoenix(w, f, foe, a) {
-  const t = f.t, s = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
-  if (f.caught) {
-    f.vx = 0; f.fly = true; const [x0, y0, x1] = f.path;
-    if (t === a.rise) emit(w, 'takeoff', { i: f.i, x: f.x, y: f.y });
-    if (t === a.dive) emit(w, 'swoop', { i: f.i, x: f.x, y: f.y, down: true });
-    if (t < a.land) {                              // up in one long curve, over the top, and straight down with them underneath
-      const up = s((t - a.rise) / (a.top - a.rise)), hang = clamp((t - a.top) / (a.dive - a.top), 0, 1), dn = clamp((t - a.dive + 1) / (a.land - a.dive), 0, 1) ** 1.8, under = s((t - a.top + 6) / (a.dive - a.top + 4)), top = a.high + .22 * Math.sin(hang * Math.PI);
-      f.x = clamp(x0 + (x1 - x0) * up - f.face * .75 * Math.sin(up * Math.PI), .4 - EDGE, EDGE - .4); f.y = y0 + (top - y0) * up; if (t >= a.dive) f.y = a.high + (1 - a.high) * dn;
-      const q = Math.min(1, .2 + t * .1); foe.x += (clamp(f.x + f.face * (.82 - .52 * under), .1 - EDGE, EDGE - .1) - foe.x) * q; foe.y += (Math.max(.03, f.y - .08 - .90 * under) - foe.y) * q; foe.vx = foe.vy = 0; foe.t = t;
-    }
-    if (t === a.land) { if (foe.state === 'held') { foe.state = 'hit'; foe.y = .04; strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'phoenix', step: -1, knock: .9, up: .12, spin: true, grab: true, burn: a.burn }); } emit(w, 'smash', { x: foe.x, i: f.i }); w.stop = Math.max(w.stop, 12); }
-    if (t >= a.land) { const k = clamp((t - a.land) / 24, 0, 1); f.y = k < 1 ? (1 - s(k)) + .55 * Math.sin(k * Math.PI) : 0; if (k >= 1) f.fly = false; }
-    return;
+/** He is the flame: a rush along the floor or through the air, right through them, and the floor burns behind him. */
+function runBlaze(w, f, foe, a) {
+  const t = f.t; if (t === 1) { f.swept = false; emit(w, 'gather', { i: f.i, x: f.x }); }
+  if (t === a.at) {
+    f.face = foe.x >= f.x ? 1 : -1; f.inv = Math.max(f.inv, 8); f.vy = 0; emit(w, 'blaze', { i: f.i, x: f.x, y: f.y });
+    if (over(w, f.x, 0) && f.y < 2.6) { w.fires = w.fires.filter(q => q.by !== f.i || !q.trail); w.fires.push({ by: f.i, trail: true, x: f.x, from: f.x, r: .3, t: 0, tall: a.tall, life: a.life }); }
   }
-  if (t === 1) { f.air = false; f.fly = true; f.vy = 0; f.path = [f.x, f.y]; emit(w, 'wings', { i: f.i, x: f.x, y: f.y }); }
-  if (t < a.go) { f.face = foe.x >= f.x ? 1 : -1; f.vx *= .8; f.y = f.path[1] + .42 * s(t / a.go); }
-  if (t === a.go) { f.path[1] = clamp(foe.y * .8, 0, 2.6) + .15; emit(w, 'swoop', { i: f.i, x: f.x, y: f.y }); }
-  if (t >= a.go && t < a.end) {
-    const k = (t - a.go) / (a.end - a.go); f.vx = f.face * Math.min(a.v * (1 - .65 * k * k), Math.max(.03, gap(f, foe) - BODY)); f.y += (f.path[1] - f.y) * .2;
-    if ((foe.x - f.x) * f.face > -.3 && gap(f, foe) <= a.reach && Math.abs(foe.y - f.y) < .74 && open(foe) && !armored(foe)) {
-      const mid = clamp(f.x + f.face * 1.1, 1.7 - EDGE, EDGE - 1.7); f.vx = 0; f.caught = true; f.t = 0; f.inv = a.land + 6; f.path = [f.x, f.y, mid]; set(foe, 'held'); Object.assign(foe, { vx: 0, vy: 0, face: -f.face, link: -1, move: null, ab: null, inv: 0 }); emit(w, 'caught', { x: foe.x, y: foe.y + 1.2, i: f.i }); w.stop = 5; return;
+  f.through = t >= a.at && t <= a.end + 1; if (t < a.at || t > a.end) { if (t > a.end) f.vx *= .82; if (t === a.end + 2) f.face = foe.x >= f.x ? 1 : -1; return; }
+  f.vx = f.face * a.v; if (!f.air && !over(w, f.x + f.vx, -.3)) f.vx = 0;
+  if (!f.swept && Math.abs(foe.x - f.x) < 1.05 && Math.abs(foe.y - f.y) < 1.3) { const res = strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'blaze', step: -1, knock: .15, up: a.up, chip: a.chip, guard: a.guard, burn: a.burn, juggle: true, away: f.face }); if (res !== 'miss') f.swept = res; }
+  const q = w.fires.find(q => q.by === f.i && q.trail); if (q && over(w, f.x, 0)) { q.x = (q.from + f.x) / 2; q.r = Math.abs(f.x - q.from) / 2 + .35; }
+}
+const turned = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+/** The dragon: it winds up around him, then hunts. Its head bites, and the rest of it is as long as the way it has just flown. */
+function fly(w, q) {
+  const A = ABILITIES.dragon, by = w.f[q.by], foe = other(w, by); q.t++;
+  if (!q.go) {
+    const n = A.go - A.at, k = q.t / n, a = k * 11.5; if (by.state !== 'ability' || by.ab !== 'dragon') { emit(w, 'poof', { x: q.x, y: q.y, big: true }); return false; }
+    q.x = by.x - by.face * Math.cos(a) * .95 * (1 - .15 * k); q.z = Math.sin(a) * .85; q.y = by.y + .2 + 1.5 * k;
+    if (q.t >= n) { q.go = true; q.t = 0; q.x = by.x + by.face * .9; q.y = by.y + 1.35; q.a = Math.atan2(foe.y + 1.1 - q.y, foe.x - q.x); emit(w, 'dragon', { i: q.by, x: q.x, y: q.y }); }
+  } else {
+    if (q.rest > 0) q.rest--; const left = A.life - q.t, hunt = q.rest < 30 && w.live && left > 30, to = Math.atan2(foe.y + 1.05 - q.y, foe.x - q.x); if (hunt) q.a = turned(q.a + clamp(turned(to - q.a), -A.turn, A.turn)); else if (left <= 30) q.a = turned(q.a + clamp(turned((Math.cos(q.a) >= 0 ? .35 : Math.PI - .35) - q.a), -.05, .05));
+    if (q.y < .8 && Math.sin(q.a) < 0) q.a = turned(q.a + (Math.cos(q.a) >= 0 ? 1 : -1) * .16); if (q.y > 3.9 && Math.sin(q.a) > 0) q.a = turned(q.a - (Math.cos(q.a) >= 0 ? 1 : -1) * .15);              // it skims the floor, it doesn't go through it
+    const h = q.a + .42 * Math.sin(q.t * .19); q.x += Math.cos(h) * A.v; q.y = Math.max(.62, q.y + Math.sin(h) * A.v); q.z += (.55 * Math.sin(q.t * .12) - q.z) * .12;
+    if (!q.rest && Math.abs(foe.x - q.x) < A.head && q.y > foe.y - .4 && q.y < foe.y + 2.5 && left > 18) {
+      const res = strike(w, by, foe, { dmg: A.dmg, kind: 'ability', ability: 'dragon', step: -1, knock: .3, up: A.up, chip: A.chip, guard: A.guard, burn: A.burn, spin: true, juggle: true, away: Math.cos(q.a) >= 0 ? 1 : -1 }); if (res !== 'miss') { q.rest = A.rest; q.bites++; emit(w, 'bite', { x: q.x, y: q.y, i: q.by }); }
     }
+    for (let n = 5; n < q.path.length; n += 4) { const [x, y] = q.path[n]; if (Math.abs(x - foe.x) < A.r + .34 && y + A.r > foe.y && y - A.r < foe.y + (foe.state === 'down' ? .8 : 2.1)) { scald(w, by, foe); break; } }
   }
-  if (t === a.end) f.fly = false;
+  q.path.unshift([q.x, q.y, q.z]); if (q.path.length > A.long) q.path.length = A.long; return !q.go || q.t < A.life;
 }
 function runFire(w) {
   const F = ABILITIES.fireball, A = ULTS.sun, poof = b => { emit(w, 'poof', { x: b.x, y: b.y, small: b.air }); return false; }, wet = b => { emit(w, 'steam', { x: b.x, y: b.y }); return false; };
+  w.dragons = w.dragons.filter(q => fly(w, q));
   w.jets = w.jets.filter(j => w.f[j.by].state === 'ability' && w.f[j.by].ab === 'flames');
   w.balls = w.balls.filter(b => {
     const by = w.f[b.by], foe = other(w, by), S = b.air ? F.air : F; b.t++; b.x += b.vx; b.y += b.vy;
     const twin = w.balls.find(q => q.by !== b.by && !q.gone && Math.hypot(q.x - b.x, q.y - b.y) < q.r + b.r + .15); if (b.gone || twin) { if (twin) twin.gone = true; return poof(b); }
     if (w.rocks.some(r => r.by !== b.by && !r.held && Math.hypot(r.x - b.x, r.y - b.y) < r.r + b.r) || w.hills.some(h => h.up && h.h > 1.2 && Math.abs(h.x - b.x) < .9 && b.y < h.h)) return poof(b);
     const l = w.beams.find(l => l.by !== b.by); if (l && (b.x - l.x) * l.dir > 0 && (b.x - l.x) * l.dir < l.len && Math.abs(l.y + l.slope * (b.x - l.x) * l.dir - b.y) < .8) return wet(b);
-    if (w.waves.some(v => v.by !== b.by && v.go && Math.abs(v.x - b.x) < .8 && b.y < 2.8)) return wet(b);
     const bub = w.bubbles.find(q => q.by !== b.by && Math.hypot(q.x - b.x, q.y - b.y) < .42 + b.r + .1); if (bub) { w.bubbles = w.bubbles.filter(q => q !== bub); return wet(b); }
-    if (Math.abs(b.x - foe.x) < .5 + b.r && foe.y < b.y - .5 && foe.y + 2.1 > b.y - b.r && strike(w, by, foe, { dmg: S.dmg, kind: 'ability', ability: 'fireball', step: -1, stun: F.stun, push: F.push, chip: F.chip, guard: F.guard, keep: true, free: true, burn: S.burn, away: Math.sign(b.vx) || by.face }) !== 'miss') return poof(b);
+    if (Math.abs(b.x - foe.x) < .5 + b.r && foe.y < b.y - .5 && foe.y + 2.1 > b.y - b.r && strike(w, by, foe, { dmg: S.dmg, kind: 'ability', ability: 'fireball', step: -1, stun: F.stun, push: F.push, chip: F.chip, guard: F.guard, burn: S.burn, away: Math.sign(b.vx) || by.face }) !== 'miss') return poof(b);
     if (b.y < b.r * .8 && over(w, b.x, 0) && b.vy < 0) return poof(b); return b.t < 120 && b.y > RULES.pit;
   });
   w.suns = w.suns.filter(s => {
     const by = w.f[s.by], foe = other(w, by); s.t++;
     if (!s.go) { if (by.state !== 'ult') { emit(w, 'poof', { x: s.x, y: s.y, big: true }); return false; } const g = Math.min(1, s.t / (A.at - A.grow - 14)); s.R = .12 + (A.R - .12) * g * g * (3 - 2 * g); s.x = by.x; s.y = by.y + 2.05 + s.R; return true; }
     if (!s.down) {
-      s.x += s.vx; s.y += s.vy; if (Math.hypot(foe.x - s.x, foe.y + 1 - s.y) < s.R + .2 && foe.inv <= 0) ignite(w, foe, 90); if (s.y > s.R * .5) return true;
+      s.x += s.vx; s.y += s.vy; if (Math.hypot(foe.x - s.x, foe.y + 1 - s.y) < s.R + .5) scald(w, by, foe); if (s.y > s.R * .5) return true;
       s.down = 1; emit(w, 'sunfall', { x: s.x, i: s.by }); w.stop = Math.max(w.stop, 8); const d = foe.x - s.x;       // get out of the circle, or block and take half
       if (Math.abs(d) < A.r && foe.y < 4 && foe.y > -1) s.hit = strike(w, by, foe, { dmg: A.dmg, kind: 'ability', ability: 'sun', ult: true, step: -1, knock: .22, up: .17, spin: true, breaks: true, chip: A.blocked, guard: 999, burn: A.burn, away: Math.abs(d) > .1 ? Math.sign(d) : by.face });
       return true;
     }
     s.down++; s.R += .012; s.y += (s.R * .42 - s.y) * .06; if (s.down < A.burst) return true;
     emit(w, 'sunburst', { x: s.x, y: s.y, i: s.by }); if (s.hit === 'hit' && foe.state === 'launch') strike(w, by, foe, { dmg: A.spikeDmg, kind: 'ability', ability: 'sun', ult: true, step: -1, knock: 1, up: .15, spin: true, grab: true, burn: A.burn, away: Math.abs(foe.x - s.x) > .1 ? Math.sign(foe.x - s.x) : by.face });
-    w.fires.push({ by: s.by, x: s.x, r: A.fire, t: 0 }); return false;
+    w.fires.push({ by: s.by, x: s.x, r: A.fire, t: 0, tall: 1.7, life: A.burns }); return false;
   });
   w.fires = w.fires.filter(q => {
-    if (w.waves.some(v => v.go && Math.abs(v.x - q.x) < .6) || w.pool && Math.abs(w.pool.x - q.x) < 2.2) { emit(w, 'steam', { x: q.x, y: .4, big: true }); return false; }
-    const foe = other(w, w.f[q.by]); if (foe.y >= 0 && foe.y < .4 && Math.abs(foe.x - q.x) < q.r && foe.inv <= 0 && foe.state !== 'ko') ignite(w, foe, 42); return ++q.t < A.burns;
+    if (w.pool && Math.abs(w.pool.x - q.x) < 2.2 || w.sharks.some(v => v.by !== q.by && v.phase === 'leap' && v.k === 1 && Math.abs(v.x - q.x) < q.r + 1)) { emit(w, 'steam', { x: q.x, y: .4, big: true }); return false; }
+    const by = w.f[q.by], foe = other(w, by), up = Math.min(1, q.t / 14) * Math.min(1, (q.life - q.t) / 40); if (q.t > 3 && foe.y > -.4 && foe.y < q.tall * up * .85 && Math.abs(foe.x - q.x) < q.r + .3) scald(w, by, foe); return ++q.t < q.life;
   });
-  for (const f of w.f) { if (f.power > 0) f.power--; if (f.burn > 0) { f.burn--; if (w.live && f.hp > 1) { const n = Math.min(f.hp - 1, BURN / 60), by = other(w, f); f.hp -= n; by.dealt += n; charge(w, by, n); } if (f.state === 'bubble' || f.y < -2) douse(w, f); } }
+  for (const f of w.f) { if (f.hot > 0) f.hot--; if (f.fresh > 0) f.fresh--; if (f.burn > 0) { f.burn--; if (w.live && f.hp > 1) { const n = Math.min(f.hp - 1, BURN / 60), by = other(w, f); f.hp -= n; by.dealt += n; charge(w, by, n); } if (f.state === 'bubble' || f.y < -2) douse(w, f); } }
 }
 // ---------- Air ----------
 /** Everything in front of him is blown away, and shots go back to where they came from. */
@@ -355,17 +397,17 @@ function runBlink(w, f, foe, a) {
     if (gap(f, foe) < a.far && spot !== undefined && foe.y > -.5) { f.x = spot; if (foe.y > .3) { f.y = foe.y; f.vy = .05; } } else f.x = footing(w, f.x + f.face * a.ahead, .4);
     f.face = foe.x >= f.x ? 1 : -1; emit(w, 'blink', { i: f.i, x: f.x, y: f.y, from });
   }
-  if (t === a.hit) { emit(w, 'upper', { i: f.i, x: f.x, y: f.y }); if (gap(f, foe) < a.reach && Math.abs(foe.y - f.y) < 1.4) strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'blink', step: -1, knock: .45, up: a.up, chip: a.chip, guard: a.guard }); }
+  if (t === a.hit) { emit(w, 'upper', { i: f.i, x: f.x, y: f.y }); if (gap(f, foe) < a.reach && Math.abs(foe.y - f.y) < 1.4) strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'blink', step: -1, knock: .2, up: a.up, juggle: true, chip: a.chip, guard: a.guard }); }
 }
 function runAir(w) {
   const B = ABILITIES.blade, T = ABILITIES.tornado, fade = b => { emit(w, 'fade', { x: b.x, y: b.y }); return false; }, near = (p, q, r) => Math.hypot(p.x - q.x, p.y - q.y) < r;
   w.blades = w.blades.filter(b => {
     const by = w.f[b.by], foe = other(w, by), S = b.air ? B.air : B, D = Math.sign(b.vx) || by.face; b.t++; b.x += b.vx; b.y += b.vy; if (b.gone) return fade(b);
     const twin = w.blades.find(q => q.by !== b.by && !q.gone && near(q, b, .8)) || w.balls.find(q => q.by !== b.by && !q.gone && near(q, b, .8)); if (twin) { twin.gone = true; return fade(b); }
-    if (w.rocks.some(r => r.by !== b.by && !r.held && near(r, b, r.r + .3)) || w.hills.some(h => h.up && h.h > 1.2 && Math.abs(h.x - b.x) < .9 && b.y < h.h) || w.waves.some(v => v.by !== b.by && v.go && Math.abs(v.x - b.x) < .8 && b.y < 2.8)) return fade(b);
+    if (w.rocks.some(r => r.by !== b.by && !r.held && near(r, b, r.r + .3)) || w.hills.some(h => h.up && h.h > 1.2 && Math.abs(h.x - b.x) < .9 && b.y < h.h)) return fade(b);
     const l = w.beams.find(l => l.by !== b.by); if (l && (b.x - l.x) * l.dir > 0 && (b.x - l.x) * l.dir < l.len && Math.abs(l.y + l.slope * (b.x - l.x) * l.dir - b.y) < .8) return fade(b);
     w.bubbles = w.bubbles.filter(q => q.by === b.by || !near(q, b, .95) || (emit(w, 'pop', { x: q.x, y: q.y, small: true }), false));       // it cuts a bubble open and flies on
-    if (Math.abs(b.x - foe.x) < .5 + b.r && foe.y < b.y - .5 && foe.y + 2.1 > b.y - b.r && strike(w, by, foe, { dmg: S.dmg, kind: 'ability', ability: 'blade', step: -1, stun: B.stun, push: B.push, chip: B.chip, guard: B.guard, keep: true, free: true, away: D }) !== 'miss') return fade(b);
+    if (Math.abs(b.x - foe.x) < .5 + b.r && foe.y < b.y - .5 && foe.y + 2.1 > b.y - b.r && strike(w, by, foe, { dmg: S.dmg, kind: 'ability', ability: 'blade', step: -1, stun: B.stun, push: B.push, chip: B.chip, guard: B.guard, away: D }) !== 'miss') return fade(b);
     if (b.y < .25 && over(w, b.x, 0) && b.vy < 0) return fade(b); return b.t < 90 && b.y > RULES.pit;
   });
   w.twisters = w.twisters.filter(q => {
@@ -457,7 +499,7 @@ function runLines(w) {
     while (l.n < a.n && l.t >= l.n * a.every) { const x = l.x + l.dir * (a.first + l.n * a.gap); l.n++; if (!over(w, x, -.2)) continue; const s = { x, h: .6 + l.n * .237, k: 0, t: 0, n: l.n }; l.list.push(s); emit(w, 'spike', { x, h: s.h, n: l.n }); }
     for (const s of l.list) {
       s.t++; const u = Math.min(1, s.t / 5.4); s.k = s.t < 5.4 ? 1 - (1 - u) ** 2 : s.t < 57 ? 1 : Math.max(0, 1 - (s.t - 57) / 18);
-      if (!l.hit && s.t < 18 && Math.abs(s.x - foe.x) < .77 && foe.y < s.h * s.k + .1 && foe.y > -.3) l.hit = strike(w, by, foe, { dmg: a.dmg, kind: 'ability', ability: 'spikes', step: -1, knock: 1, up: .1 + s.h * .014, away: l.dir, chip: a.chip, guard: a.guard }) !== 'miss';
+      if (!l.hit && s.t < 18 && Math.abs(s.x - foe.x) < .77 && foe.y < s.h * s.k + .1 && foe.y > -.3) l.hit = strike(w, by, foe, { dmg: a.dmg, kind: 'ability', ability: 'spikes', step: -1, knock: .8, up: .115 + s.h * .014, juggle: true, away: l.dir, chip: a.chip, guard: a.guard }) !== 'miss';
     }
     return l.n < a.n || l.list.some(s => s.t < 76);
   });
@@ -514,13 +556,14 @@ function touch(w, f) {                             // back on his feet
 function travel(w, f, inp) {
   const px = f.x, py = f.y, was = aloft(w, f); f.x += f.vx;
   if (f.state === 'held' || f.state === 'ult' || f.state === 'bubble') return;
-  if (f.fly) { f.x = clamp(f.x, .4 - EDGE, EDGE - .4); f.vy = 0; return; }       // on wings
   if (!was && !over(w, f.x) && HOLDS.has(f.state)) { f.x = over(w, px) ? px : footing(w, px, 0); f.vx = 0; }
   if (!was && over(w, f.x)) { f.jumps = 1; f.airDash = f.climb = false; return; }
   if (f.state === 'dash') f.vy = 0;
+  else if (f.float > 0) { f.float--; f.vy *= .8; }
   else if (f.state === 'ability' && f.air && f.t < ABILITIES[f.ab].air.float) f.vy += (.004 - f.vy) * .2; else f.vy = Math.max(-.32, f.vy - G);       // he hangs in the air while he lifts the rock
   f.y += f.vy;
-  if (f.y <= 0 && py >= 0 && over(w, f.x)) { touch(w, f); if (f.state === 'ability' && f.air) { set(f, 'idle'); f.ab = null; } if (f.state === 'idle') emit(w, 'touch', { x: f.x }); return; }
+  // a power started just above the floor goes on from there; any other one ends when he lands
+  if (f.y <= 0 && py >= 0 && over(w, f.x)) { touch(w, f); if (f.state === 'ability' && f.air) { const a = ABILITIES[f.ab], at = a.air.rise ?? a.air.at?.[0] ?? a.air.at ?? a.at ?? 6; if (f.t < Math.min(at, 9)) f.air = false; else { set(f, 'idle'); f.ab = null; } } if (f.state === 'idle') emit(w, 'touch', { x: f.x }); return; }
   if (f.y < 0) {                                   // below the floor: the sides of the stage are solid
     const R = .3; let wall = 0; if (Math.abs(f.x) < EDGE + R) { wall = (px || f.x) > 0 ? -1 : 1; f.x = -wall * (EDGE + R); }
     if (wall) {
@@ -535,7 +578,7 @@ function drop(w, f) {
   if (f.state === 'ko') { f.y = RULES.pit; f.vx = f.vy = 0; return; }
   const foe = other(w, f); if (w.live) { f.falls++; f.hp -= Math.round(f.max * RULES.fall); f.lastHit = w.frame; emit(w, 'fell', { i: f.i, x: f.x }); }
   if (f.hp <= 0) { f.hp = 0; f.state = 'ko'; f.move = f.ab = null; f.thud = true; f.y = RULES.pit; f.vx = f.vy = 0; if (w.live) { w.live = false; w.winner = 1 - f.i; emit(w, 'ko', { i: f.i, x: f.x, fell: true }); } return; }
-  f.x = footing(w, foe.x > 0 ? -2.4 : 2.4, .8); f.y = 4.6; f.vx = f.vy = 0; f.inv = 100; f.back = 100; f.move = f.ab = null; f.link = f.hitStep = -1; f.combo = 0; f.buf = {}; f.jumps = 1; f.airDash = f.climb = false; f.face = foe.x >= f.x ? 1 : -1; set(f, 'idle'); emit(w, 'back', { i: f.i, x: f.x, y: f.y });
+  f.x = footing(w, foe.x > 0 ? -2.4 : 2.4, .8); f.y = 4.6; f.vx = f.vy = 0; f.inv = 100; f.back = 100; f.move = f.ab = null; f.link = f.hitStep = -1; f.combo = f.chain = f.m1 = f.chase = f.fresh = 0; f.safe = false; f.buf = {}; f.jumps = 1; f.airDash = f.climb = false; f.face = foe.x >= f.x ? 1 : -1; set(f, 'idle'); emit(w, 'back', { i: f.i, x: f.x, y: f.y });
 }
 
 export function step(w, inputs) {
@@ -548,7 +591,7 @@ export function step(w, inputs) {
   if (w.live && --w.clock <= 0) { const [a, b] = w.f.map(f => f.hp / f.max); w.live = false; w.winner = a === b ? null : a > b ? 0 : 1; emit(w, 'time', {}); }
   w.f.forEach((f, i) => {
     f.t++;
-    for (const k of ['dashCd', 'escapeCd', 'inv', 'back']) if (f[k] > 0) f[k]--;
+    for (const k of ['dashCd', 'escapeCd', 'inv', 'back', 'chase']) if (f[k] > 0) f[k]--;
     charge(w, f, ULTS[f.r.ult].idle);
     if (f.state !== 'guard') f.guard = Math.min(GUARD.max, f.guard + GUARD.refill);
     f.cds = f.cds.map(c => c > 0 ? c - 1 : 0);
@@ -565,28 +608,31 @@ export function step(w, inputs) {
       case 'bubble': float(w, f); break;
       case 'ult': runUlt(w, f); break;
       case 'held': if (other(w, f).state !== 'ability' || !other(w, f).caught) { launch(f, -f.face, .6); f.inv = 20; } break;
-      case 'hit': case 'kneel':
+      case 'hit':
         f.vx *= .86;
-        if (w.live && f.buf.dash && f.escapeCd <= 0 && ESCAPE_STEPS.includes(f.hitStep)) { dash(w, f, f.want || -f.face, aloft(w, f)); f.inv = 14; f.escapeCd = RULES.escapeCd; f.through = true; emit(w, 'escape', { i }); break; }
+        if (w.live && slip(w, f)) break;
         if (f.t >= f.stun) { set(f, 'idle'); f.hitStep = -1; }
         break;
       case 'dash': {
         const foe = other(w, f), ahead = (foe.x - f.x) * f.dashDir; f.vx = f.dashDir * DASH.speed * (f.t < 9 ? 1 : .6);
         if (!f.through && ahead > 0 && Math.abs(foe.y - f.y) < 1.2 && !FLOORED.has(foe.state)) f.vx = f.dashDir * Math.min(Math.abs(f.vx), Math.max(0, ahead - BODY));       // he stops in front of them
-        if (f.t >= DASH.time || f.t >= 8 && (f.buf.punch || f.buf.kick || f.buf.jump)) { set(f, 'idle'); f.through = false; f.vx *= .4; } break;
+        if (f.t >= DASH.time || f.t >= 8 && (f.buf.punch || f.buf.jump)) { set(f, 'idle'); f.through = false; f.vx *= .4; } break;
       }
       case 'launch': case 'ko':
-        f.vx *= .985;
+        f.vx *= .985; if (f.juggle && w.live && slip(w, f)) break;
         if (f.state === 'launch' && !over(w, f.x) && f.t > 20 && f.vy < .02) { set(f, 'idle'); f.inv = 14; f.jumps = 1; f.airDash = false; break; }     // thrown off the stage: he gets one chance to come back
-        if (f.y === 0 && f.t > 3 && over(w, f.x)) { f.vx *= .8; if (f.state === 'launch') { set(f, 'down'); emit(w, 'land', { x: f.x, i }); } else if (!f.thud) { f.thud = true; emit(w, 'land', { x: f.x, i, ko: true }); } }
+        if (f.y === 0 && f.t > 3 && over(w, f.x)) { f.vx *= .8; if (f.state === 'launch') { const hard = f.slammed; set(f, 'down'); emit(w, 'land', { x: f.x, i, hard }); } else if (!f.thud) { f.thud = true; emit(w, 'land', { x: f.x, i, ko: true }); } }
         break;
-      case 'down': f.vx *= .8; if (f.t >= 34) set(f, 'getup'); break;
-      case 'getup': f.vx = 0; if (f.t >= 26) { set(f, 'idle'); f.inv = 8; } break;
+      case 'down': f.vx *= .8; if (f.t >= DOWN.lie) set(f, 'getup'); break;
+      case 'getup': f.vx = 0; if (f.t >= DOWN.rise) { set(f, 'idle'); f.inv = DOWN.safe; f.fresh = f.m1 >= 8 ? DOWN.slam : 0; } break;
     }
     travel(w, f, inp);
     for (const b in f.buf) if (f.buf[b] > 0) f.buf[b]--;
   });
-  for (const f of w.f) if (f.link >= 0 && f.state === 'idle' && !nextInCombo(w, f)) { f.link = -1; f.combo = 0; }
+  for (const f of w.f) {
+    if (f.link >= 0 && f.state === 'idle' && !nextHit(w, f)) f.link = -1;
+    if (f.chain && f.state !== 'hit' && f.state !== 'bubble' && !FLOORED.has(f.state)) { f.chain = f.m1 = 0; f.safe = false; }       // back on his feet: the next combo starts from one
+  }
   const solid = f => !FLOORED.has(f.state) && f.state !== 'ult' && !f.through, [a, b] = w.f, stay = (f, x) => { if (aloft(w, f) || over(w, x) || f.state === 'idle') f.x = x; };
   runRocks(w); runLines(w); runHills(w); runCrater(w); runWater(w); runPool(w); runFire(w); runAir(w);
   if (solid(a) && solid(b) && Math.abs(a.y - b.y) <= 1.2 && gap(a, b) < BODY) {

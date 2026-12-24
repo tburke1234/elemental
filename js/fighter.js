@@ -2,29 +2,28 @@
 import * as THREE from 'three';
 import { Golem } from './golem.js';
 import { blank, evalPose, blendPose, ANIM } from './poses.js';
-import { ABILITIES, ELEMENTS, RULES, ULTS } from './data.js';
+import { ABILITIES, DOWN, ELEMENTS, RULES, ULTS } from './data.js';
 
 // The eight blows of the combo: animation and the frame it connects on.
-const BLOWS = [['jab', 6], ['kick', 9], ['cross', 7], ['elbow', 11], ['round', 15], ['hammer', 13], ['boot', 11], ['upper', 9]];
+const BLOWS = [['jab', 6], ['cross', 7], ['hook', 9], ['upper', 9], ['ajab', 5], ['across', 5], ['ahook', 7], ['aslam', 9]];
 const last = a => ANIM[a][ANIM[a].length - 1][0], HALF = Math.PI / 2;
 
 /** Which animation a state shows, how far into it, and how fast to blend into it (steps). */
 function show(f, o) {
   switch (f.state) {
     case 'attack': {
-      const m = f.move; if (m.kind === 'fly') return ['fly', f.t, 4];
-      const [a, hit] = m.step < 0 ? ['boot', 11] : BLOWS[m.step], end = m.active + m.recovery;
+      const m = f.move; if (m.kind === 'dive') return ['dive', f.t, 4];
+      const [a, hit] = BLOWS[m.step], end = m.active + m.recovery;
       return [a, f.t < m.startup ? f.t / m.startup * hit : hit + (f.t - m.startup) / end * (last(a) - hit), 4];
     }
-    case 'ability': return [f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.ab === 'grab' && f.caught ? 'slam' : f.ab === 'phoenix' && f.caught ? 'carry' : f.ab, f.t, 4];
+    case 'ability': return [f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.ab === 'grab' && f.caught ? 'slam' : f.ab, f.t, 4];
     case 'guard': return o.blocked < 14 ? ['blockHit', o.blocked, 3] : ['block', f.t, 4];
-    case 'hit': if (f.tow) return ['tow', f.t, 4]; return f.stun > 40 ? ['stagger', f.t, 3] : [f.took === 'kick' ? 'hitM' : 'hitH', f.t / f.stun * 26, 3];
-    case 'kneel': return ['kneel', f.t, 3];
+    case 'hit': if (f.tow) return ['tow', f.t, 4]; return f.stun > 40 ? ['stagger', f.t, 3] : [f.hitStep === 2 ? 'hitM' : 'hitH', f.t / f.stun * 26, 3];
     case 'held': return ['held', f.t, 4];
-    case 'launch': return [f.spin ? 'spin' : 'air', f.t, 4];
+    case 'launch': return f.slammed ? ['spiked', f.t, 3] : f.juggle && f.hitStep >= 0 ? ['juggle', f.t, 2] : [f.spin ? 'spin' : 'air', f.t, 4];
     case 'ko': return f.y > 0 || f.t < 4 ? [f.spin ? 'spin' : 'air', f.t, 4] : ['down', f.t, 3];
     case 'down': return ['down', f.t, 5];
-    case 'getup': return ['getup', f.t, 5];
+    case 'getup': return ['getup', f.t * 26 / DOWN.rise, 4];
     case 'dash': return [f.dashDir * f.face > 0 ? 'dash' : 'bdash', Math.min(8, f.t), 2];
     case 'ult': return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky' }[f.r.ult] || 'ult', f.t, 3];
     case 'bubble': return ['float', f.t, 6];
