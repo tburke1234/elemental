@@ -85,11 +85,11 @@ float cov=smoothstep(0.,.10,d)*vF.y,halo=smoothstep(-.60,.05,d)*uK.y*vF.y;if(hal
 #include <colorspace_fragment>
 gl_FragColor=vec4(gl_FragColor.rgb*cov+vec3(1.,.34,.06)*halo*(1.-cov),cov*mix(uK.x*.60,uK.x,smoothstep(.0,.40,d)));}` });
 }
-/** Wind you can see: long, clean white lines that race along the skin over a thin veil of mint. aF.x: how solid and white, aF.y: alpha, aF.z: how teal.
+/** cold: white and blue instead of mint. Wind you can see: long, clean white lines that race along the skin over a thin veil of mint. aF.x: how solid and white, aF.y: alpha, aF.z: how teal.
     scale: how many lines along and across. stripes: ribbons that wind around a tube, spin: how fast they turn, wind: how steep they climb, wide: how wide each one is (0 to 1), veil: how much there is between them.
     solid: 1 makes one bold ribbon out of a thin tube, white in the middle and teal along its edges. */
-export function windSkin({ scale = [1, 1], speed = 1.6, thick = .8, stripes = 0, spin = 1, wind = 1, wide = .5, veil = 1, solid = 0 } = {}) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime, uS: { value: new THREE.Vector4(scale[0], scale[1], speed, thick) } }, vertexShader: V,
+export function windSkin({ scale = [1, 1], speed = 1.6, thick = .8, stripes = 0, spin = 1, wind = 1, wide = .5, veil = 1, solid = 0, cold = false } = {}) {
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime, uS: { value: new THREE.Vector4(scale[0], scale[1], speed, thick) } }, vertexShader: V,
     fragmentShader: `varying vec3 vN,vP,vF;varying vec2 vU;uniform sampler2D uM;uniform float uTime;uniform vec4 uS;
 void main(){vec2 q=vU*uS.xy;float t=uTime*uS.z;float a=texture2D(uM,q*vec2(.5,1.)-vec2(t*.5,0.)).x,b=texture2D(uM,q*vec2(.7,2.)-vec2(t*.9,.31)).y,c=texture2D(uM,q*vec2(.9,5.)-vec2(t*1.4,.67)).z;
 float body=smoothstep(.30,.75,a*.65+b*.35+vF.x*.22),line=smoothstep(.60,.72,a*.22+b*.38+c*.40+vF.x*.20);
@@ -101,6 +101,8 @@ float al=clamp((body*${solid ? '.50' : `.26*${veil.toFixed(2)}`}+line*${solid ? 
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` });
+  if (cold) for (const [a, b] of [['vec3(.012,.22,.17),vec3(.12,.66,.49)', 'vec3(.03,.20,.46),vec3(.34,.70,1.)'], ['vec3(.92,1.12,1.03)', 'vec3(.96,1.08,1.18)'], ['vec3(.03,.34,.26)', 'vec3(.08,.34,.66)'], ['vec3(.10,.42,.32)', 'vec3(.16,.36,.50)']]) m.fragmentShader = m.fragmentShader.replace(a, b);      // the same wind, full of snow
+  return m;
 }
 /** A cutting edge of wind: razor-white at the front, mint behind it, and gone at the back. uv.x: 0 = the edge, 1 = the back, uv.y: along the edge. */
 export function edgeSkin() {

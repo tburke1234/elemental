@@ -16,7 +16,7 @@ function show(f, o) {
       const [a, hit] = BLOWS[m.step], end = m.active + m.recovery;
       return [a, f.t < m.startup ? f.t / m.startup * hit : hit + (f.t - m.startup) / end * (last(a) - hit), 4];
     }
-    case 'ability': return [f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.ab === 'grab' && f.caught ? 'slam' : f.ab, f.t, 4];
+    case 'ability': return [f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.air && f.ab === 'shards' ? 'shardsAir' : f.ab === 'barrier' && f.again ? 'snap' : f.ab === 'grab' && f.caught ? 'slam' : f.ab, f.t, 4];
     case 'guard': return o.blocked < 14 ? ['blockHit', o.blocked, 3] : ['block', f.t, 4];
     case 'hit': if (f.tow) return ['tow', f.t, 4]; return f.stun > 40 ? ['stagger', f.t, 3] : [f.hitStep === 2 ? 'hitM' : 'hitH', f.t / f.stun * 26, 3];
     case 'held': return ['held', f.t, 4];
@@ -25,11 +25,13 @@ function show(f, o) {
     case 'down': return ['down', f.t, 5];
     case 'getup': return ['getup', f.t * 26 / DOWN.rise, 4];
     case 'dash': return [f.dashDir * f.face > 0 ? 'dash' : 'bdash', Math.min(8, f.t), 2];
-    case 'ult': return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky' }[f.r.ult] || 'ult', f.t, 3];
+    case 'ult': return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky', blizzard: 'blizzard' }[f.r.ult] || 'ult', f.t, 3];
     case 'bubble': return ['float', f.t, 6];
+    case 'frozen': return ['frozen', f.t, 3];
     case 'win': return ['win', f.t, 10];
   }
   if (f.y !== 0 || Math.abs(f.x) > RULES.edge + .1) return ['jump', f.t, 5];
+  if (f.skate > 0) return [f.vx * f.face < -.004 ? 'skateB' : 'skate', o.time * 60, 7];
   if (Math.abs(f.vx) > .004) return [f.vx * f.face > 0 ? 'walkF' : 'walkB', f.t, 7];
   return ['idle', o.time * 60, 9];
 }
@@ -55,7 +57,8 @@ export class Fighter extends Golem {
     const shiver = f.state === 'hit' && this.rattle > .5 ? (Math.random() - .5) * .03 : 0;
     this.z += ((f.spin && FLYING.has(f.state) ? 1.7 : 0) - this.z) * (1 - Math.exp(-12 * dt)); this.root.visible = !f.gone; this.root.position.set(x + shiver, y, this.z); this.root.rotation.y = this.yaw + (this.spinY || 0); this.apply(this.pose, sg);
     if (this.turn < 1) { this.turn = Math.min(1, this.turn + dt * 9); const k = this.turn * this.turn * (3 - 2 * this.turn); this.joints.forEach((j, i) => { j.position.lerpVectors(this.old[i][0], j.position, k); j.quaternion.copy(q.copy(this.old[i][1]).slerp(j.quaternion, k)); }); }
-    this.flash = Math.max(0, this.flash - dt * 9); this.own.uFlash.value = this.flash * .16 + (f.back > 0 ? .14 + .12 * Math.sin(this.time * 24) : 0);
+    this.flash = Math.max(0, this.flash - dt * 9); this.cold = (this.cold || 0) + ((f.state === 'frozen' ? .20 : f.chill > 0 ? .10 : 0) - (this.cold || 0)) * Math.min(1, dt * 9); this.own.uFlashC.value.setRGB(1 - .55 * Math.min(1, this.cold * 8), 1 - .18 * Math.min(1, this.cold * 8), 1);       // blue with cold
+    this.own.uFlash.value = this.cold + this.flash * .16 + (f.back > 0 ? .14 + .12 * Math.sin(this.time * 24) : 0);
     const hurt = Math.max(0, 1 - (f.max ? f.hp / f.max : 1)); this.own.uDamage.value = hurt < .35 ? 0 : (hurt - .35) / .65;                        // cracks open as he loses health
     const call = f.state === 'ult' ? (f.t < ULTS[f.r.ult].land + 8 ? 2.4 : 0) : f.state === 'ability' ? Math.min(1, f.t / (ABILITIES[f.ab].at || 12)) : f.r && f.ult >= ULTS[f.r.ult].need ? .5 + .35 * Math.sin(this.time * 6) : 0; this.charge = (this.charge || 0) + (call - (this.charge || 0)) * Math.min(1, dt * 10); this.own.uCharge.value = this.charge * .35; this.setGlow(1 + this.charge * .22);
     this.update(dt);

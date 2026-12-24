@@ -2,7 +2,7 @@
 // browsers to each other; after that they talk directly. "talk" always arrives and carries the arrangements, "keys" is quick and carries the buttons.
 import { ELEMENTS, STONES } from './data.js';
 import { ARENAS } from './maps.js';
-const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ', ROOM = 'boulder-brawl-v1-', VERSION = new URL(import.meta.url).searchParams.get('v') || 'dev', SILENT = 12000, LOADING = 60000, PART = 12000;
+const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ', ROOM = 'boulder-brawl-v1-', VERSION = new URL(import.meta.url).searchParams.get('v') || 'dev', SILENT = 12000, LOADING = 60000, FIRST = 30000, PART = 12000;
 const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k), str = s => typeof s === 'string' && s.length < 40;
 export const clean = s => String(s).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
 /** Rooms can't open inside Claude, only on a website. */
@@ -10,7 +10,7 @@ export const here = !('claude' in window) && !/claude/i.test(location.hostname);
 export const SITE = 'tburke1234.github.io/elemental';
 // state: off, making (asking for a room), open (waiting for a friend), joining, lobby (both here, choosing), fight
 export const N = { state: 'off', code: '', host: false, ping: 0, note: '', me: { id: 'earth', stone: 'slate', ready: false }, friend: null, map: '' };
-let hooks = {}, peer, talk, keys, quiet = 0, loading = false, pings = [], beat, limit, count = 0, ups = {}, waiting = null, again = [false, false], parts = [], turn = 0;
+let hooks = {}, peer, talk, keys, quiet = 0, loading = false, begun = -1e9, pings = [], beat, limit, count = 0, ups = {}, waiting = null, again = [false, false], parts = [], turn = 0;
 export const init = h => { hooks = h; addEventListener('pagehide', () => leave()); };
 const set = (state, note = '') => { N.state = state; N.note = note; hooks.changed(); };
 const say = m => { try { if (talk?.open) talk.send(m); } catch { /* it will notice the silence */ } };
@@ -46,8 +46,8 @@ function take(q, live) {
   if (q.label === 'keys') { keys = q; return; } talk = q; quiet = 0; clearTimeout(limit);
   q.on('close', () => { if (live() && talk === q) leave('Your friend left.'); }); q.on('error', () => {});
   say({ t: 'hello', v: VERSION, id: N.me.id, stone: N.me.stone, map: N.host ? N.map : '' });
-  // a page can freeze for seconds while a fight loads. So a beat never counts for more than a second or so, and loading gets more time
-  let was = performance.now(); clearInterval(beat); beat = setInterval(() => { const t = performance.now(); say({ t: 'ping', at: t }); quiet += Math.min(1200, t - was); was = t; if (quiet > (loading ? LOADING : SILENT)) leave('Your friend lost the connection.'); }, 1000);
+  // a page can freeze for seconds while a fight loads. So a beat never counts for more than a second or so, and loading gets more time, as do the first seconds of the fight, when a slow device draws everything for the first time
+  let was = performance.now(); clearInterval(beat); beat = setInterval(() => { const t = performance.now(); say({ t: 'ping', at: t }); quiet += Math.min(1200, t - was); was = t; if (quiet > (loading ? LOADING : t - begun < FIRST ? FIRST : SILENT)) leave('Your friend lost the connection.'); }, 1000);
 }
 function hear(m) {
   if (m.k !== undefined && m.b) return hooks.keys(m);
@@ -78,7 +78,7 @@ function go() {
   const m = { key: 'm' + ++count, map: N.map, players: [a, b] }; again = [false, false]; loading = true; N.state = 'fight'; say({ t: 'go', ...m }); hooks.start({ ...m, mine: 0 });
 }
 /** Says that this side has loaded, and waits for the other one. */
-export async function loaded(key) { say({ t: 'up', key }); if (!ups[key]) await new Promise((yes, no) => { waiting = { key, yes, no }; }); loading = false; }
+export async function loaded(key) { say({ t: 'up', key }); if (!ups[key]) await new Promise((yes, no) => { waiting = { key, yes, no }; }); loading = false; begun = performance.now(); }
 export function wantAgain() { again[0] = true; say({ t: 'again' }); rematch(); }
 export const theyWantAgain = () => again[1];
 function rematch() { if (N.host && again[0] && again[1]) go(); }

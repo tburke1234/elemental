@@ -1,4 +1,4 @@
-// Where the menus take place: the storm of the four elements, a cracked boulder whose four pieces are the buttons of the main menu,
+// Where the menus take place: the storm of the elements, a cracked boulder whose four pieces are the buttons of the main menu,
 // rocks that drift around, and the rock each golem stands on. main.js shows it instead of the arena.
 import * as THREE from 'three';
 import { ASSETS } from './golem.js';
@@ -45,7 +45,7 @@ const WIDE = (() => {
     play: { el: 'fire', words: ['Play'], at: [.285, .505, .435, .66], p: [[.022, .13], [.09, .045], [.21, .02], [.33, .035], [.45, 0], D, ...down1, X, ...down2, N, [.36, .965], [.23, 1], [.10, .975], [.03, .88], [0, .66], [.016, .48], [.002, .31]] },
     multi: { el: 'water', words: ['Multiplayer'], at: [.782, .245, .335, .27], p: [D, [.69, .035], [.81, 0], [.92, .03], [.982, .11], [1, .28], H, ...[...right2].reverse(), Y, ...[...right1].reverse(), X, ...[...down1].reverse()] },
     settings: { el: 'earth', words: ['Settings'], at: [.652, .755, .185, .24], p: [X, ...right1, Y, ...low, L, [.69, 1], [.58, .975], N, ...[...down2].reverse()] },
-    lab: { el: 'air', words: ['Mixing', 'Lab'], sub: 'Coming soon', at: [.890, .745, .155, .33], p: [Y, ...right2, H, [1, .66], [.985, .84], [.94, .965], [.85, .98], L, ...[...low].reverse()] },
+    lab: { el: 'air', words: ['Mixing', 'Lab'], at: [.890, .745, .165, .33], p: [Y, ...right2, H, [1, .66], [.985, .84], [.94, .965], [.85, .98], L, ...[...low].reverse()] },
   };
 })();
 const TALL = (() => {
@@ -55,7 +55,7 @@ const TALL = (() => {
     play: { el: 'fire', words: ['Play'], at: [.50, .225, .74, .25], p: [[.03, .05], [.18, .018], [.38, .03], [.58, 0], [.80, .022], [.95, .045], [1, .17], [.975, .28], A, ...[...one].reverse(), B, [0, .30], [.02, .17]] },
     multi: { el: 'water', words: ['Multiplayer'], at: [.50, .546, .84, .135], p: [B, ...one, A, [1, .52], C, ...two2, D, ...two1, E, [0, .56]] },
     settings: { el: 'earth', words: ['Settings'], at: [.250, .832, .385, .13], p: [E, ...two1, D, ...low, F, [.36, 1], [.17, .975], [.03, .94], [0, .81]] },
-    lab: { el: 'air', words: ['Mixing', 'Lab'], sub: 'Coming soon', at: [.755, .828, .33, .185], p: [D, ...two2, C, [1, .80], [.98, .93], [.84, .98], [.66, 1], F, ...[...low].reverse()] },
+    lab: { el: 'air', words: ['Mixing', 'Lab'], at: [.755, .828, .35, .185], p: [D, ...two2, C, [1, .80], [.98, .93], [.84, .98], [.66, 1], F, ...[...low].reverse()] },
   };
 })();
 // the title: one long slab, or a taller one with two lines on a phone held upright
@@ -68,10 +68,9 @@ export function inset(P, k) {
 }
 function carve(S, w, h, pr) {                       // the words, cut into the stone
   const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = Math.max(8, Math.round(w * pr)); c.height = Math.max(8, Math.round(h * pr)); x.scale(pr, pr); x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.globalCompositeOperation = 'lighter';
-  const font = (s, weight = 900) => `${weight} ${s}px "Saira Extra Condensed", Impact, "Arial Narrow", sans-serif`, words = S.words.map((t) => t.toUpperCase()); x.font = font(100); const wide = Math.max(...words.map((t) => x.measureText(t).width)), lines = words.length + (S.sub ? .42 : 0), size = Math.min(S.box[2] / wide * 100, S.box[3] / (lines * .80));
+  const font = (s, weight = 900) => `${weight} ${s}px "Saira Extra Condensed", Impact, "Arial Narrow", sans-serif`, words = S.words.map((t) => t.toUpperCase()); x.font = font(100); const wide = Math.max(...words.map((t) => x.measureText(t).width)), lines = words.length, size = Math.min(S.box[2] / wide * 100, S.box[3] / (lines * .80));
   const put = (draw) => { x.fillStyle = '#f00'; draw(0); for (const b of [.30, .12]) { x.shadowColor = '#0f0'; x.shadowBlur = size * b * pr; x.shadowOffsetX = 9999 * pr; x.fillStyle = '#0f0'; draw(-9999); x.shadowColor = 'transparent'; x.shadowBlur = x.shadowOffsetX = 0; } };
   let y = S.box[1] - lines * size * .80 / 2 + size * .74; for (const t of words) { x.font = font(size); put((o) => x.fillText(t, S.box[0] + o, y)); y += size * .82; }
-  if (S.sub) { const s = Math.max(15, size * .36); y = y - size * .82 + s * 1.25; x.font = `700 ${s}px "Saira Semi Condensed", "Arial Narrow", sans-serif`; put((o) => x.fillText(S.sub, S.box[0] + o, y)); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t;
 }
 const geometry = (P, N, U, R) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aR', new THREE.Float32BufferAttribute(R, 1)); g.computeVertexNormals(); return g; };
