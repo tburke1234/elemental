@@ -9,6 +9,14 @@ import { Fighter, standing } from './fighter.js';
 
 const rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), V = () => new THREE.Vector3(), lerp = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, make = (n, f) => Array.from({ length: n }, (_, i) => f(i)), GLOW = '#b9aee6', EMBERS = '#ff8a3a', BIG = 2.7;
 
+/** A tile of soft haze: three different patterns, from big and slow to fine. */
+function haze(N = 256) {
+  const D = new Uint8Array(N * N * 4), m = (a, n) => (a % n + n) % n, h = (x, y, k) => { let n = Math.imul(x + 1, 374761393) + Math.imul(y + 1, 668265263) + Math.imul(k, 144665); n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
+  const one = (x, y, n, k) => { x *= n; y *= n; const cx = Math.floor(x), cy = Math.floor(y), u = ease(x - cx), w = ease(y - cy), g = (i, j) => h(m(cx + i, n), m(cy + j, n), k); return lerp(lerp(g(0, 0), g(1, 0), u), lerp(g(0, 1), g(1, 1), u), w); }, all = (x, y, k) => { let s = 0; for (let o = 0; o < 5; o++) s += one(x, y, 4 << o, k + o) * .5 ** (o + 1); return s / .97; };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) for (let c = 0; c < 4; c++) D[(j * N + i) * 4 + c] = c > 2 ? 255 : 255 * clamp(all(i / N, j / N, 11 + c * 20), 0, 1);
+  const t = new THREE.DataTexture(D, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
+
 /** What the phantoms and the giant are made of: his own stones, but smoke. uK: how much of it is there, uCut: below this height it runs out into thin air. */
 const ghostly = core => new THREE.ShaderMaterial({ transparent: true, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime, uK: { value: 0 }, uCut: { value: new THREE.Vector4(-9, .1, 0, 1) }, uSize: { value: 1 } },
   vertexShader: `#include <common>
@@ -112,12 +120,31 @@ vec3 C=mix(vec3(.030,.025,.046),vec3(.16,.142,.215),smoothstep(0.,.45,l));C=mix(
       const out = Math.max(0, c.t - c.time), k = ease(c.t / 16) * (1 - ease(out / 26)), R = c.r;
       if (c.wind && out < 22) { for (const y of [.5, 1.3, 2.1]) pour(c.x - c.wind * 2, y, c.x + c.wind * 1.2, y, .7, { heat: 0, vx: c.wind * 15, vy: 1.5, k: .55 }); continue; }
       if (k < .03) continue; const slow = clock * .55 + c.x;
+      if (c.trail) {                                // what he leaves behind: long, low rolls that sink and thin out
+        const l = k * (1 - .45 * ease(c.t / c.time)), N = Math.max(3, Math.round(R * 2.2)); for (let n = 0; n < N; n++) { const x = c.x + ((n + .5) / N * 2 - 1) * R * .9 + .12 * Math.sin(slow * 2 + n * 2), y = [.34, 1.02, .66, 1.36][n % 4] + .10 * Math.sin(slow * 3 + n); pour(x - .34, y, x + .34, y + .05 * Math.sin(n), .27 + .06 * Math.sin(n * 2.3 + slow), { heat: .98 * l, front: .42, rows: n % 2 ? .6 : .25, vx: .5 * Math.sin(slow + n), vy: .55, swirl: n % 2 ? 1.6 : -1.6, k: .10, rag: .5 }); }
+        light(c.x, .9, .6, GLOW, .25 * k); continue;
+      }
       for (let n = 0; n < 8; n++) { const a = n / 8 * 6.2832 + slow * (n % 2 ? 1 : -.8), q = .62 + .20 * Math.sin(slow * 1.7 + n * 2.1), x = c.x + Math.cos(a) * R * q * .92, y = Math.max(.18, 1.02 + Math.sin(a) * 1.05 * (q + .2)); pour(x - .22, y, x + .22, y + .06, .40 + .14 * Math.sin(n * 1.9 + slow * 2), { heat: 1.02 * k, front: .46, rows: n % 2 ? .55 : .2, vx: -Math.sin(a) * .7 * (n % 2 ? 1 : -1), vy: .55 + Math.cos(a * 2 + slow) * .3, swirl: n % 2 ? 1.3 : -1.3, k: .08, rag: .55 }); }
       pour(c.x - R * .55, .55, c.x + R * .55, .75, .50, { heat: .85 * k, front: .4, rows: .6, k: .04, rag: .6, glow: .20 * (1 - ease(c.t / 60)) });
       for (const s of [-1, 1]) pour(c.x + s * R * .8, .16, c.x + s * R * 1.02, .14, .24, { heat: .85 * k, front: .7, rows: .8, vx: s * 1.2, vy: .5, k: .12, rag: .6 });
       light(c.x, 1.4, .8, GLOW, .45 * k); if (many(.22 * k, dt)) sparks(c.x, .8, 1, R * .7, .6, 1);
     }
   }
+
+  // ---------- on the lens: whoever stands in the smoke has it all over their screen ----------
+  let see = 0, eyesIn = 0; const lens = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { uM: { value: haze() }, uTime: SHARED.uTime, uSee: { value: 0 }, uAsp: { value: 1.6 }, uDense: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `varying vec2 v;uniform sampler2D uM;uniform float uTime,uSee,uAsp,uDense;
+// thin veils that drift by: haze bent by haze, no edges and no shadows, so that you look right through it
+void main(){float t=uTime;vec2 q=mat2(.82,.57,-.57,.82)*vec2(v.x*uAsp,v.y)*.25,q2=mat2(.34,-.94,.94,.34)*q;
+vec2 w=texture2D(uM,q2*.8+vec2(t*.010,-t*.016)).xy-.5,r=texture2D(uM,q*1.1+w*.75+vec2(-t*.014,-t*.022)+.4).yz-.5;
+float a=texture2D(uM,q2*1.05+r*.85+vec2(t*.016,-t*.030)).x,b=texture2D(uM,q*1.8+r*1.15+w*.5+vec2(-t*.024,-t*.055)+.7).z,veil=smoothstep(.34,.70,a),thread=smoothstep(.46,.66,b)*smoothstep(.36,.56,a);
+float rim=smoothstep(.35,1.35,length(v*vec2(.86,.95))),low=smoothstep(.9,-1.,v.y),k=.09+veil*.44+thread*.32;k*=.74+.42*rim+.20*low;k*=smoothstep(0.,1.,uSee*1.8-.8*(1.-veil));
+vec3 C=mix(vec3(.13,.121,.155),vec3(.42,.40,.475),clamp(veil*.55+thread*.6,0.,1.));
+float al=min(k*uDense,.62);if(al<.004)discard;gl_FragColor=vec4(C,al);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` })); lens.frustumCulled = false; lens.renderOrder = 999; lens.visible = false; scene.add(lens);
+  function drawLens(dt, aspect) { see += (eyesIn - see) * Math.min(1, dt * (eyesIn > see ? 6 : 2.6)); if (!eyesIn && see < .02) see = 0; lens.visible = see > 0; lens.material.uniforms.uSee.value = see; lens.material.uniforms.uAsp.value = aspect; }
 
   // ---------- him, made of smoke ----------
   const ghosts = []; const people = [];
@@ -154,7 +181,7 @@ vec3 C=mix(vec3(.030,.025,.046),vec3(.16,.142,.215),smoothstep(0.,.45,l));C=mix(
   function pop(x, y) { fan(x, y + .1, 2.0, { glow: .55, heat: 1.4, rows: .6, front: .75, len: .22 }); if (y < 1.2) roll(x, 2.5, .45, 1.0, 0); sparks(x, y, 30, .3, .3, 4.5, { g: 4 }); }
 
   /** One picture of the smoke in the world. */
-  function draw(w, dt, golems, hands) {
+  function draw(w, dt, golems, hands, aspect = 1.6) {
     clock += dt; now++; step = Math.max(1 / 240, dt); people.length = 0; const own = w.f.some(f => f.id === 'smoke'); if (own) ready();
     w.f.forEach((f, i) => {
       const g = golems[i], m = mem[i], here = g && f.y > -5, me = here && f.id === 'smoke', c = here && f.state === 'ability' ? f.ab : '', s = f.face; let mine = false, eye = 0;
@@ -180,12 +207,12 @@ vec3 C=mix(vec3(.030,.025,.046),vec3(.16,.142,.215),smoothstep(0.,.45,l));C=mix(
       m.b += ((f.choke > 0 ? Math.min(1, f.choke / 24) : 0) - m.b) * Math.min(1, dt * 7); if (here && m.b > .05 && f.hp > 0) { const puffing = Math.sin(clock * 8 + i * 2) > .2 ? 1 : .15; if (many(.42 * m.b * puffing, dt)) { g.world('head', H); wisp(H.x + s * .16, H.y + .02, rnd(.07, .12), { z: H.z + .25, vx: s * rnd(.5, 1.3), vy: rnd(.1, .6), life: rnd(.5, .9), alpha: .55 }); } }
       people.push({ x: g?.root.position.x ?? f.x, y: f.y + 1.0, k: here && !mine && !f.gone ? .8 : 0 });
     });
-    drawRings(w); drawBombs(w, dt); drawClouds(w, dt); if (ghosts.length) { drawPhantoms(w, dt); drawGiant(w, dt); } drawBursts(dt); body.step(dt, people);
+    drawRings(w); drawBombs(w, dt); drawClouds(w, dt); if (ghosts.length) { drawPhantoms(w, dt); drawGiant(w, dt); } drawBursts(dt); drawLens(dt, aspect); body.step(dt, people);
   }
   /** He is there again. */
   function form(i, dir = 0) { mem[i].form = 1; mem[i].wind = dir; }
   /** Loose puffs, for small hits. */
   function puff(x, y, n, speed = 3, o = {}) { for (let i = Math.round(n * flow.amount); i--;) { const a = o.dir === undefined ? rnd(0, 6.283) : o.dir + rnd(-1, 1) * (o.spread ?? .8), k = speed * rnd(.2, 1); wisp(x + rnd(-.12, .12), y + rnd(-.12, .12), rnd(.10, .22) * (o.size ?? 1), { z: rnd(-.1, .35), vx: Math.cos(a) * k, vy: Math.sin(a) * k + .3, alpha: .6 }); } }
-  function reset() { for (const q of [...booms, ...waves]) { q.t = 9; q.len = 1; } mem.forEach(m => { Object.assign(m, { x: {}, b: 0, form: 0, eye: 0, last: null }); }); parts.forEach(p => { p.x = {}; }); ghosts.forEach(g => { g.root.visible = false; g.key2 = ''; g.anim = ''; g.yaw = undefined; }); eyes.forEach(e => { e.g.visible = false; }); for (const m of [...hoops, ...shells]) m.visible = false; lands[0].g.visible = false; body.reset(); }
-  return { draw, reset, fan, roll, slam, pop, form, puff, sparks, ready, body };
+  function reset() { for (const q of [...booms, ...waves]) { q.t = 9; q.len = 1; } mem.forEach(m => { Object.assign(m, { x: {}, b: 0, form: 0, eye: 0, last: null }); }); parts.forEach(p => { p.x = {}; }); ghosts.forEach(g => { g.root.visible = false; g.key2 = ''; g.anim = ''; g.yaw = undefined; }); eyes.forEach(e => { e.g.visible = false; }); for (const m of [...hoops, ...shells, lens]) m.visible = false; see = 0; lands[0].g.visible = false; body.reset(); }
+  return { draw, reset, fan, roll, slam, pop, form, puff, sparks, ready, body, set eyes(k) { eyesIn = k; }, get see() { return see; }, set flat(on) { lens.material.uniforms.uDense.value = on ? 1.15 : 1; } };
 }

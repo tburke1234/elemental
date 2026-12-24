@@ -14,7 +14,7 @@ export function makeFighter(spec, i, x) {
   const r = ELEMENTS[spec.id];
   return { id: spec.id, i, r, max: r.hp, hp: r.hp, x, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, state: 'idle', t: 0, inv: 0,
     move: null, ab: null, air: false, caught: false, landed: false, link: -1, stun: 0, chain: 0, m1: 0, fresh: 0, juggle: false, safe: false, float: 0, chase: 0, hitStep: -1, hitN: 0, cds: r.abilities.map(id => ABILITIES[id].ready || 0),
-    dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, hot: 0, gone: false, chill: 0, cold: 0, hold: 0, thaw: 0, cracks: 0, choke: 0, fume: 0, veil: false };
+    dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, hot: 0, gone: false, chill: 0, cold: 0, hold: 0, thaw: 0, cracks: 0, choke: 0, fume: 0, murk: 0, veil: false };
 }
 export function makeWorld(specs) {
   return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], sharks: [], pool: null, balls: [], jets: [], suns: [], fires: [], dragons: [], blades: [], twisters: [], shards: [], prisons: [], crowns: [], storm: null, rings: [], bombs: [], clouds: [], phantoms: [], titan: null, events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
@@ -43,7 +43,14 @@ const nip = (w, by, d, n, every, cold) => {
   if (!w.live || d.hp <= 0 || d.state === 'bubble' || d.inv > 0 && !FLOORED.has(d.state)) return; if (d.state !== 'frozen') chill(w, d, cold); if (d.cold > 0) return; d.cold = every; emit(w, 'nip', { i: d.i, by: by.i, x: d.x, y: d.y + 1 }); d.lastHit = w.frame; hurt(w, d, by, Math.round(n * (d.state === 'guard' ? .5 : 1)), { knock: .5, ult: true });
 };
 /** Smoke in their lungs for n steps. */
-const smother = (w, f, n) => { if (f.hp <= 0) return; if (f.choke < 8) emit(w, 'choke', { i: f.i }); f.choke = Math.max(f.choke, n); };
+const smother = (w, f, n) => { if (f.hp <= 0) return; if (f.choke < 8) emit(w, 'choke', { i: f.i }); f.choke = Math.max(f.choke, n); f.murk = Math.max(f.murk, 26); };
+/** Whoever stands in his smoke coughs, can hardly see (murk), and loses a little all the time. */
+const fumes = (w, f, by) => {
+  if (!w.live || f.hp <= 0 || f.state === 'bubble' || (f.inv > 0 && !FLOORED.has(f.state))) return; smother(w, f, 40); if (f.fume > 0) return;
+  f.fume = CHOKE.every; emit(w, 'fume', { i: f.i, x: f.x, y: f.y + 1.4 }); f.lastHit = w.frame; hurt(w, f, by, Math.round(CHOKE.dmg * (f.state === 'guard' ? .5 : 1)), { knock: .5 });
+};
+/** Smoke that he leaves behind. It hangs there for a moment. */
+const trail = (w, f, a, b) => { const x = (a + b) / 2; if (over(w, x, 0)) w.clouds.push({ by: f.i, x, r: Math.max(1.3, Math.abs(b - a) / 2 + .35), t: 0, time: ABILITIES.vapor.trail, trail: true }); };
 /** Can this fighter be hit or grabbed right now? */
 const open = f => f.inv <= 0 && !FLOORED.has(f.state);
 /** The same for one power. After an uppercut everything reaches them; the low ones also reach someone who is down. */
@@ -530,7 +537,7 @@ function runVapor(w, f, foe, a) {
     if (t === A.at) { const to = footing(w, foe.x + foe.vx * 8, .4), n = Math.max(5, Math.ceil(Exact.hypot(to - f.x, f.y) / A.v)); f.path = { x: f.x, y: f.y, to, n, end: 999 }; f.gone = true; f.face = to >= f.x ? 1 : -1; emit(w, 'vapor', { i: f.i, x: f.x, y: f.y, air: true }); }
     const p = f.path; if (!p) return; const k = Math.min(1, (t - A.at) / p.n), up = { ...K, dmg: A.dmg, knock: A.knock, up: A.up, juggle: true, away: f.face }; f.inv = Math.max(f.inv, 3); f.vy = 0; f.x = p.x + (p.to - p.x) * k; f.y = p.y * (1 - k);
     if (!f.swept && Math.abs(foe.x - f.x) < .8 && Math.abs(foe.y - f.y) < 1.2) f.swept = strike(w, f, foe, up) !== 'miss';
-    if (k >= 1) { touch(w, f); f.air = f.gone = false; p.end = t + A.rest; emit(w, 'smokedive', { i: f.i, x: f.x }); f.face = foe.x >= f.x ? 1 : -1; if (!f.swept && gap(f, foe) < A.splash && foe.y < 1.3 && foe.y > -.3) strike(w, f, foe, { ...up, away: f.face }); f.swept = true; }
+    if (k >= 1) { touch(w, f); f.air = f.gone = false; p.end = t + A.rest; emit(w, 'smokedive', { i: f.i, x: f.x }); trail(w, f, f.x - 1.1, f.x + 1.1); f.face = foe.x >= f.x ? 1 : -1; if (!f.swept && gap(f, foe) < A.splash && foe.y < 1.3 && foe.y > -.3) strike(w, f, foe, { ...up, away: f.face }); f.swept = true; }
     return;
   }
   if (f.path && f.path.end) return;                // he came down out of the air: only the getting up is left
@@ -543,7 +550,7 @@ function runVapor(w, f, foe, a) {
     const k = (t - a.go) / (a.end - a.go), was = f.x; f.x = k < .6 ? p.x + (p.mid - p.x) * k / .6 : p.mid + (p.to - p.mid) * (k - .6) / .4; f.inv = Math.max(f.inv, 3); const lo = Math.min(was, f.x) - .5, hi = Math.max(was, f.x) + .5;
     if (!f.swept && foe.x > lo && foe.x < hi && Math.abs(foe.y - f.y) < 1.5) f.swept = strike(w, f, foe, { ...K, dmg: a.dmg, stun: a.stun, push: .01, away: f.face }) !== 'miss';
   }
-  if (t === a.end) { f.gone = f.through = false; f.face = foe.x >= f.x ? 1 : -1; emit(w, 'condense', { i: f.i, x: f.x, y: f.y }); }
+  if (t === a.end) { f.gone = f.through = false; f.face = foe.x >= f.x ? 1 : -1; emit(w, 'condense', { i: f.i, x: f.x, y: f.y }); trail(w, f, p.x, p.to); }
 }
 /** Gone. Then blows from every side, thrown by shapes of smoke; the last one is himself. */
 function runPhantom(w, f, foe, a) {
@@ -584,7 +591,7 @@ function runTitan(w, f) {
 function smokeOut(w, b) {
   const a = ABILITIES.bomb, by = w.f[b.by], foe = other(w, by); emit(w, 'smokeout', { i: b.by, x: b.x, y: b.y });
   if (Math.abs(foe.x - b.x) < a.near && Math.abs(foe.y + 1 - b.y) < 1.9) strike(w, by, foe, { dmg: a.dmg, kind: 'ability', ability: 'bomb', step: -1, stun: a.stun, push: a.push, chip: a.chip, guard: a.guard, choke: a.choke, away: foe.x >= b.x ? 1 : -1 });
-  if (over(w, b.x, .3)) { for (const c of w.clouds) if (c.by === b.by) c.time = Math.min(c.time, c.t + 10); w.clouds.push({ by: b.by, x: b.x, r: a.cloud.r, t: 0, time: a.cloud.time }); } return false;
+  if (over(w, b.x, .3)) { for (const c of w.clouds) if (c.by === b.by && !c.trail) c.time = Math.min(c.time, c.t + 10); w.clouds.push({ by: b.by, x: b.x, r: a.cloud.r, t: 0, time: a.cloud.time }); } return false;
 }
 function runSmoke(w) {
   const R = ABILITIES.rings, B = ABILITIES.bomb, near = (p, q, r) => Exact.hypot(p.x - q.x, p.y - q.y) < r, thin = b => { emit(w, 'thin', { x: b.x, y: b.y, r: b.r }); return false; };
@@ -596,6 +603,7 @@ function runSmoke(w) {
     const l = w.beams.find(l => l.by !== b.by); if (l && (b.x - l.x) * l.dir > 0 && (b.x - l.x) * l.dir < l.len && Math.abs(l.y + l.slope * (b.x - l.x) * l.dir - b.y) < .7) return thin(b);
     w.bubbles = w.bubbles.filter(q => q.by === b.by || !near(q, b, .5 + b.r * .6) || (emit(w, 'pop', { x: q.x, y: q.y, small: true }), false));
     if (!b.hit && Math.abs(b.x - foe.x) < .58 && foe.y < b.y + b.r * .7 && foe.y + 2.05 > b.y - b.r * .7) b.hit = strike(w, by, foe, { dmg: R.dmg, kind: 'ability', ability: 'rings', step: -1, stun: R.stun, push: R.push, chip: R.chip, guard: R.guard, small: true, choke: R.choke, away: Math.sign(b.vx) || by.face }) !== 'miss';
+    const back = (b.x - foe.x) * Math.sign(b.vx); if (back > .3 && back < Math.min(CHOKE.behind, b.t * Math.abs(b.vx)) && Math.abs(foe.y + 1.1 - b.y + b.vy * b.t * .3) < 1.2) fumes(w, foe, by);       // the smoke behind the ring
     if (b.air && b.y < .25 && b.y > -.4 && over(w, b.x, 0)) return thin(b); return b.t < 74 && b.y > RULES.pit || (b.y > RULES.pit && thin(b));
   });
   w.bombs = w.bombs.filter(b => {
@@ -607,14 +615,12 @@ function runSmoke(w) {
   });
   w.clouds = w.clouds.filter(c => {
     const by = w.f[c.by], foe = other(w, by); c.t++; if (!w.live) c.time = Math.min(c.time, c.t);
-    if (c.t < c.time && c.t > 8 && w.live && Math.abs(foe.x - c.x) < c.r * .92 && foe.y < 2.3 && foe.y > -.3 && foe.hp > 0 && foe.state !== 'bubble' && !(foe.inv > 0 && !FLOORED.has(foe.state))) {
-      smother(w, foe, 40); if (foe.fume <= 0) { foe.fume = B.cloud.every; emit(w, 'fume', { i: foe.i, x: foe.x, y: foe.y + 1.4 }); foe.lastHit = w.frame; hurt(w, foe, by, Math.round(B.cloud.nip * (foe.state === 'guard' ? .5 : 1)), { knock: .5 }); }
-    }
+    if (c.t < c.time && c.t > 8 && w.live && Math.abs(foe.x - c.x) < c.r * .92 && foe.y < 2.3 && foe.y > -.3 && foe.hp > 0) fumes(w, foe, by);
     return c.t < c.time + 50;
   });
   w.phantoms = w.phantoms.filter(p => ++p.t < 26);
   const g = w.titan; if (g) { g.t++; if (g.out ? ++g.out > ULTS.titan.fade : w.f[g.by].state !== 'ult') { if (g.out) w.titan = null; else g.out = 1; } }
-  for (const f of w.f) { if (f.choke > 0) f.choke--; if (f.fume > 0) f.fume--; f.veil = w.clouds.some(c => c.by === f.i && c.t > 10 && c.t < c.time && Math.abs(f.x - c.x) < c.r * .9 && f.y < 2.2 && f.y > -.3); }
+  for (const f of w.f) { if (f.choke > 0) f.choke--; if (f.fume > 0) f.fume--; if (f.murk > 0) f.murk--; f.veil = w.clouds.some(c => c.by === f.i && !c.trail && c.t > 10 && c.t < c.time && Math.abs(f.x - c.x) < c.r * .9 && f.y < 2.2 && f.y > -.3); }
 }
 // ---------- Skybreaker ----------
 /** One rush along the floor. If it lands, the cuts, the hang in the sky and the drop. */
