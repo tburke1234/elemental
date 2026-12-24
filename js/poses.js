@@ -115,6 +115,19 @@ const SEIZE_R = K({ hx: .16, hy: .76, hp: .20, ht: .10, st: -.1, ct: -.18, nx: 1
 const SEIZE_H = K({ hx: .06, hy: .90, hp: -.02, ht: .16, st: -.06, ct: -.06, nx: .82, ny: 1.98, nz: .20, np: -.4, fx: .06, fy: 1.02, fz: -.56, nfx: -.38, ffx: .42 });                                         // the fist closes and goes up
 const STUCK = K({ hx: -.08, hy: .80, hp: .04, sp: -.06, cp: -.08, ht: .62, dp: -.22, dt: .2, look: .6, nx: .34, ny: 1.40, nz: .36, fx: .46, fy: 1.58, fz: -.16, nfx: -.30, ffx: .24 });
 const HEAVE = K({ hx: -.10, hy: .96, hp: -.16, sp: -.30, cp: -.24, ht: .06, nx: -.16, ny: 2.28, nz: .28, fx: -.16, fy: 2.28, fz: -.28, nfx: -.34, nfz: .30, ffx: .30, ffz: .28, nft: -.35, fft: -.2, dp: -.1 });          // both fists over his head, up on his toes
+// ---- smoke
+const RING_W = K({ hx: -.10, hy: .80, hp: .06, ht: .50, ct: .12, nx: .24, ny: 1.42, nz: .40, np: .5, nw: -.3, fx: .34, fy: 1.46, fz: -.14, fp: .4, fw: -.3 });                                              // both hands before his mouth
+const RING_N = K({ hx: .20, hy: .78, hp: .20, ht: -.12, st: -.2, ct: -.30, nx: 1.38, ny: 1.32, nz: .08, nw: -1.0, fx: .30, fy: 1.40, fz: -.32, ffx: .54, nft: -.45 }), RING_F = K({ hx: .20, hy: .78, hp: .20, ht: .78, st: .2, ct: .26, fx: 1.38, fy: 1.32, fz: .02, fw: -1.0, nx: .22, ny: 1.36, nz: .48, ffx: .54 });      // one palm, the other palm
+const RING_B = K({ hx: .30, hy: .74, hp: .26, sp: .06, ht: .08, nx: 1.36, ny: 1.22, nz: .20, nw: -1.0, fx: 1.36, fy: 1.38, fz: -.20, fw: -1.0, ffx: .68, nft: -.5 });                                         // and both
+const LOB_W = K({ hx: -.16, hy: .82, hp: -.08, sp: -.10, ht: .92, st: .2, ct: .30, nx: -.48, ny: 1.62, nz: .56, np: .5, fx: .70, fy: 1.50, ffx: .34, ffy: .10 }), LOB_H = K({ hx: .24, hy: .84, hp: .18, ht: -.12, st: -.24, ct: -.36, nx: .98, ny: 2.06, nz: .06, fx: -.10, fy: 1.08, fz: -.60, nfx: -.44, nft: -.6, ffx: .58 }), LOB_E = K({ nx: 1.20, ny: 1.10, nz: -.08, hp: .30 }, LOB_H);      // an overhand throw
+const HIDE = K({ hx: -.02, hy: .58, hp: .40, sp: .22, cp: .10, ht: .40, nx: .40, ny: 1.52, nz: .20, np: .3, fx: .44, fy: 1.60, fz: -.10, fp: .3, nfx: -.34, ffx: .34, nk: .3, dp: .10 });                      // arms crossed before his face, sinking into it
+const BLOW_L = K({ hx: .40, hy: .70, hp: .30, sp: .08, ht: -.24, st: -.30, ct: -.44, nx: 1.52, ny: 1.30, nz: .04, fx: -.10, fy: 1.10, fz: -.66, nfx: -.62, nft: -.8, nfw: .3, ffx: .78 });                    // everything behind one fist
+const POUND_WF = K({ hx: -.10, hy: .92, hp: -.12, sp: -.16, cp: -.12, ht: .10, ct: -.15, fx: -.12, fy: 2.26, fz: -.48, fp: .4, nx: .60, ny: 1.34, ffx: .30, ffy: .46, fft: .2 }), POUND_HF = K({ hx: .28, hy: .50, hp: .92, sp: .34, cp: .12, ht: .55, fx: .86, fy: .17, fz: -.12, fp: .2, nx: .30, ny: .84, nz: .66, np: .4, ffx: .66, nfx: -.40, nft: -.7, dp: -.45 });      // as POUND, with the other fist
+// the giant of smoke: from the hips up, the rest of him is a cloud
+const TALL = K({ hy: .92, hp: .04, sp: .05, ht: -.10, nx: .46, ny: 1.02, nz: .74, fx: .52, fy: 1.00, fz: -.66 }), GROW = K({ hy: .94, hp: -.12, sp: -.14, cp: -.14, ht: -.15, nx: .20, ny: 1.74, nz: .98, np: .4, fx: .10, fy: 1.74, fz: -1.02, fp: .4, dp: -.2 });      // arms wide, he looks up and roars
+const HAM_W = K({ hy: .95, hp: -.12, sp: -.14, cp: -.10, ht: .30, ct: .22, nx: -.10, ny: 2.26, nz: .56, np: .4, fx: .70, fy: 1.24, fz: -.42 }), HAM_H = K({ hx: .16, hy: .80, hp: .56, sp: .34, cp: .12, ht: -.40, ct: -.20, nx: 1.00, ny: .42, nz: .10, np: .2, fx: -.02, fy: 1.20, fz: -.80, dp: -.55 });
+const HAM_WF = K({ hy: .95, hp: -.12, sp: -.14, cp: -.10, ht: -.40, ct: -.16, fx: -.06, fy: 2.26, fz: -.56, fp: .4, nx: .66, ny: 1.24, nz: .54 }), HAM_HF = K({ hx: .16, hy: .80, hp: .56, sp: .34, cp: .12, ht: .22, ct: .20, fx: 1.00, fy: .42, fz: -.10, fp: .2, nx: -.02, ny: 1.20, nz: .84, dp: -.55 });
+const BOTH_W = K({ hy: .98, hp: -.20, sp: -.28, cp: -.20, ht: -.10, nx: -.04, ny: 2.34, nz: .34, fx: -.04, fy: 2.34, fz: -.34, dp: -.1 }), BOTH_H = K({ hx: .18, hy: .76, hp: .60, sp: .38, cp: .14, ht: -.10, nx: 1.02, ny: .40, nz: .30, np: .2, fx: 1.02, fy: .40, fz: -.26, fp: .2, dp: -.6 });
 const HELD = { ...blank(), rp: -1.5, look: 0, dp: -.4, hp: -.1, sp: -.15, nx: -.35, ny: 1.3, nz: .8, fx: -.35, fy: 1.35, fz: -.7, nfx: -.30, nfy: .06, ffx: -.18, ffy: .12, nft: -.5, fft: -.5 };
 
 const E = { l: (u) => u, o: (u) => 1 - (1 - u) ** 3, i: (u) => u * u, x: (u) => u * u * (3 - 2 * u), b: (u) => 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2 };
@@ -170,6 +183,16 @@ export const ANIM = {
   dragon: [[0, STANCE], [7, CALL_1, "o"], [20, LIFT, "x"], [28, GUST_W, "x"], [33, GUST_H, "o"], [46, GUST_H, "l"], [62, STANCE, "x"]],
   whirl: [[0, STANCE], [12, CALL_1, "o"], [24, STIR_A, "x"], [38, STIR_B, "x"], [52, STIR_A, "x"], [66, STIR_B, "x"], [84, CALL_3, "x"], [92, CALL_UP, "o"], [126, CALL_UP, "l"], [142, STANCE, "x"]],
   ult: [[0, STANCE], [11, ULT_C, "o"], [14, ULT_C, "l"], [20, ULT_UP, "o"], [40, ULT_UP, "l"], [54, ULT_TOP, "x"], [60, ULT_TOP, "l"], [66, ULT_DN, "i"], [68, ULT_HIT, "i"], [94, ULT_HIT, "l"], [112, STANCE, "x"]],
+  rings: [[0, STANCE], [6, RING_W, "o"], [11, RING_N, "i"], [14, RING_W, "x"], [18, RING_F, "i"], [21, RING_W, "x"], [25, RING_B, "i"], [32, RING_B, "l"], [42, STANCE, "x"]],
+  ringsAir: [[0, JUMP_TUCK], [4, ACAST, "o"], [8, ACAST_N, "o"], [11, ACAST, "x"], [14, ACAST_F, "o"], [17, ACAST, "x"], [20, ACAST_B, "o"], [29, ACAST_B, "l"], [42, JUMP_DN, "x"]],
+  bomb: [[0, STANCE], [8, LOB_W, "o"], [12, LOB_H, "i"], [18, LOB_E, "o"], [22, LOB_E, "l"], [32, STANCE, "x"]],
+  bombAir: [[0, JUMP_TUCK], [5, ASLASH_W, "o"], [9, ASLASH_N, "i"], [20, ASLASH_N, "l"], [34, JUMP_DN, "x"]],
+  vapor: [[0, STANCE], [7, SKY_G, "o"], [18, SKY_G, "l"], [21, SKY_E, "o"], [28, SKY_E, "l"], [40, STANCE, "x"]],
+  vaporAir: [[0, JUMP_TUCK], [6, ICE_TUCK, "o"], [90, ICE_TUCK, "l"]],
+  phantom: [[0, STANCE], [9, HIDE, "o"], [26, HIDE, "l"], [31, CROSS_H, "o"], [44, CROSS_H, "l"], [62, STANCE, "x"]],
+  phantomEnd: [[0, HIDE], [66, CAST_W, "l"], [71, CAST_W, "l"], [76, BLOW_L, "i"], [92, BLOW_L, "l"], [108, STANCE, "x"]],
+  titan: [[0, STANCE], [14, CALL_3, "o"], [28, CALL_1, "x"], [46, CALL_UP, "o"], [58, CALL_UP, "l"], [70, POUND_W, "x"], [73, POUND_W, "l"], [80, POUND_H, "i"], [92, POUND_H, "l"], [108, POUND_WF, "x"], [111, POUND_WF, "l"], [118, POUND_HF, "i"], [131, POUND_HF, "l"], [150, HEAVE, "x"], [155, HEAVE, "l"], [162, ULT_HIT, "i"], [178, ULT_HIT, "l"], [194, STANCE, "x"]],
+  colossus: [[0, TALL], [34, TALL, "l"], [56, GROW, "o"], [66, GROW, "l"], [74, HAM_W, "x"], [76, HAM_W, "l"], [80, HAM_H, "i"], [92, HAM_H, "l"], [110, HAM_WF, "x"], [114, HAM_WF, "l"], [118, HAM_HF, "i"], [131, HAM_HF, "l"], [150, BOTH_W, "x"], [157, BOTH_W, "l"], [162, BOTH_H, "i"], [180, BOTH_H, "l"], [200, TALL, "x"]],
   win: [[0, STANCE], [16, WIN0, "x"], [30, WIN1, "b"], [600, WIN1, "l"]],
 };
 const lerpInto = (o, a, b, u) => { for (const k of KEYS) o[k] = a[k] + (b[k] - a[k]) * u; return o; };

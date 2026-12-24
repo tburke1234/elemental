@@ -38,7 +38,7 @@ const FRAG = `varying vec2 v;varying vec4 vK;varying vec2 vA;uniform sampler2D u
 void main(){float k=vK.x,seed=vA.x,age=vA.y,r=length(v);if(r>1.)discard;vec2 o=vec2(seed*7.31,seed*3.17);vec3 C=vec3(1.);float cov=0.,al=0.;
 if(k<.5){float x=v.x,b=(1.-x)*.5,y=v.y+(texture2D(uM,vec2(x*.26-age*.8,.2)+o).x-.5)*.7*(1.-b),n=texture2D(uM,vec2(x*.20-age*.9,v.y*.5)+o).y-.5,w=.50*sin(3.1416*pow(clamp(1.-b,0.,1.)*.96+.04,.55));
  float d=1.-abs(y)/max(w,.02)*1.0-smoothstep(.55,1.,1.-b)*.4+n*.9-age*age*1.1;cov=smoothstep(0.,.30,d)*vK.z*smoothstep(0.,.25,1.-b);C=blaze(d*.55*vK.y+.24*(1.-age));al=cov*.62;}
-else if(k<1.5){vec2 q=v*.20+o;float n=texture2D(uN,q+vec2(0.,age*.1)).x*.6+texture2D(uN,q*2.2).y*.4,d=(1.-r)*1.1+(n-.5)*1.7;cov=al=smoothstep(.05,.95,d)*vK.z*smoothstep(0.,.12,age)*(1.-age);C=mix(vec3(.045,.038,.036),vec3(.16,.145,.14),n)+heat(.42)*vK.y*(1.-age)*(1.-age)*.35;}
+else if(k<1.5){vec2 q=v*.20+o;float n=texture2D(uN,q+vec2(0.,age*.1)).x*.6+texture2D(uN,q*2.2).y*.4,d=(1.-r)*1.1+(n-.5)*1.7;cov=al=smoothstep(.05,.95,d)*vK.z*smoothstep(0.,.12,age)*(1.-age);C=mix(mix(vec3(.045,.038,.036),vec3(.16,.145,.14),n),mix(vec3(.12,.105,.16),vec3(.60,.56,.72),n),vK.w)+heat(.42)*vK.y*(1.-age)*(1.-age)*.35;}
 else if(k<2.5){vec2 q=v*vec2(.13,.24)+o;vec4 a=texture2D(uN,q-vec2(age*.10,0.));float n=a.x*.6+texture2D(uN,q*2.7-vec2(age*.2,.2)).y*.4,d=(1.-r*r)*1.05+(n-.5)*2.9-.22-age*1.0;float in1=smoothstep(0.,.16,d),e=1.-smoothstep(.04,.55,d),g=pow(1.-abs(a.w-.5)*2.,14.);
  C=mix(vec3(.012,.23,.70),vec3(.50,.84,1.),clamp(e*.75+g*.55,0.,1.));cov=al=in1*(.42+.34*e+.3*g)*vK.z*(1.-age*age*.7);}
 else if(k<3.5){float n=texture2D(uN,v*.16+o+vec2(age*.05,0.)).z;cov=al=pow(1.-r,1.4)*(.35+1.1*n)*vK.z*smoothstep(0.,.1,age)*(1.-age)*(1.-age);C=vec3(.78,.90,.98);}

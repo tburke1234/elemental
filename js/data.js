@@ -31,6 +31,9 @@ export const ELEMENTS = {
   ice: { name: 'Ice', role: 'Freeze and shatter', hp: 1950, speed: 1.02, punch: 30, abilities: ['shards', 'prison', 'glacier', 'icequake'], ult: 'blizzard', mix: ['water', 'air'],
     colors: { c1: 0x62addf, c2: 0xe4f8ff, spark: '#c4f1ff', trail: '#eefbff', dust: '#eef8ff' },
     about: 'The same stone, frozen to the core. He slows you down, locks you in ice, and buries the whole map in snow.' },
+  smoke: { name: 'Smoke', role: 'Hide and choke', hp: 1800, speed: 1.08, punch: 30, abilities: ['rings', 'bomb', 'vapor', 'phantom'], ult: 'titan', mix: ['fire', 'water'],
+    colors: { c1: 0x55506a, c2: 0xcfc8ea, spark: '#cdc4ec', trail: '#e4def6', dust: '#c4bfd2' },
+    about: 'The same stone, full of smoke. You lose sight of him, the air chokes you, and then he hits you from the side you were not looking at.' },
 };
 // The five stones he can be made of, the same ones ELEMENT FUSION picks from.
 export const STONES = { slate: 'Slate', grey: 'Grey', sand: 'Sand', clay: 'Clay', brown: 'Brown' };
@@ -74,7 +77,19 @@ export const ABILITIES = {
   glacier: { name: 'Ice Spikes', low: true, text: 'A line of ice spikes races across the floor. Each one is bigger than the last and leans further over', cd: sec(7), total: 44, at: 16, dmg: 125, n: 8, every: 4, first: 1.2, gap: .90, wider: .07, h: 1.0, grow: .55, lean: .08, tilt: .105, stay: 54, chill: 120, chip: .25, guard: 65, range: [1.2, 8] },
   // near, clear: how close they must be for the fists to hit, and how high up is safe. spikes: how far from him each ring stands, how tall it is, and when it comes up after the slam. stay: then they break.
   icequake: { name: 'Ice Quake', low: true, text: 'He slams both fists into the ground, and giant ice spikes burst up all around him. Hits don\'t stop him', cd: sec(16), ready: sec(5), total: 62, at: 25, dmg: 80, near: 1.6, clear: .6, spikes: [[1.3, 2.1, 3], [2.2, 3.3, 7], [3.2, 4.5, 11], [4.25, 5.7, 15]], spikeDmg: 130, hits: '80 damage from the fists, and 130 more from the spikes', stay: 58, chill: 150, chip: .3, guard: 80, armored: true, range: [0, 4.6] },
+  // Smoke, after the powers in Elemental Fusion. choke: how long they cough (see CHOKE). r, swell, most: how big a ring starts, how fast it grows, and how big it gets.
+  rings: { name: 'Smoke Rings', text: 'Three rings of smoke that swell as they fly and go right through whoever they hit. In the air he blows them down at them', cd: sec(4.5), total: 42, at: [11, 18, 25], n: 3, dmg: 26, hits: '26 damage for each ring, up to 3', v: .135, r: .36, swell: .0115, most: .95, stun: 27, push: .04, choke: 80, chip: .2, guard: 14, range: [1.3, 7.5], air: { total: 42, at: [8, 14, 20], v: .15, float: 28 } },
+  // v, lift, drop: how it flies. hop: how it bounces, once. near: how close to the bang hurts. cloud: how big it is, how long it hangs there, and what it does to them: nip, every so many steps.
+  bomb: { name: 'Smoke Bomb', low: true, text: 'It bounces once and bursts into a thick cloud. In there you can hardly see him and shots fly straight through him, while the other one chokes', cd: sec(11), total: 32, at: 12, dmg: 40, hits: '40 damage, and more for as long as they stay in the cloud', v: .085, lift: .07, drop: .0075, hop: .055, near: 1.5, stun: 28, push: .05, choke: 100, chip: .3, guard: 30, range: [.6, 5.4], cloud: { r: 2.3, time: sec(5), nip: 5, every: 20 }, air: { total: 34, at: 9, v: .19, float: 20 } },
+  // go, end: from when to when he is smoke. far: from how far away he finds them, past: where he comes out behind them, ahead: how far he goes if he doesn't.
+  vapor: { name: 'Smoke Dash', low: true, text: 'He turns to smoke, pours right through them and stands behind them. Nothing can touch him on the way. Punch right after. In the air he dives down on them', cd: sec(7.5), total: 40, at: 7, go: 7, end: 19, far: 5.4, past: 1.3, ahead: 4, dmg: 70, stun: 41, choke: 110, chip: .25, guard: 50, range: [1.3, 5.2], air: { at: 6, v: .34, rest: 20, dmg: 80, splash: 1.5, knock: .3, up: .16, float: 90 } },
+  // vanish: he is gone. blows: when each one lands, the last one is himself. lock: this many steps before the first one it is settled where it comes from. miss: when he can act again if that one didn't land.
+  phantom: { name: 'Phantom Strike', low: true, text: 'He melts away. If the first blow lands, four more come out of the smoke, from every side. Jump, dash or block the first one', cd: sec(18), ready: sec(6), total: 108, at: 30, vanish: 9, lock: 13, blows: [30, 40, 49, 59, 76], back: 9, far: 8, reach: 1.45, dmg: 30, last: 100, hits: '220 damage if the first blow lands', stun: 40, choke: 130, chip: .5, guard: 60, miss: 62, range: [1.2, 7] },
 };
+/** Smoke in their lungs: their powers come back at half the speed, and so does their block. */
+export const CHOKE = { cds: 2 };
+/** These fly straight through him while he hides in his cloud. */
+export const SHOTS = ['fireball', 'blade', 'shards', 'bubble', 'rings'];
 /** Ice slows people down: how fast they still walk and dash. */
 export const CHILL = { walk: .6, dash: .75 };
 export const FISTS = 45;                              // how long an uppercut or the last punch of a combo from Fire sets them on fire (steps)
@@ -101,6 +116,9 @@ export const ULTS = {
   // open: the storm breaks out, and it covers the whole map. time: how long it rages. nip, every: what it does to them, wherever they are. dmg: all of that together.
   blizzard: { name: 'Blizzard', low: true, text: 'A blizzard buries the whole map in snow and ice. It slows them down, it keeps on hurting them wherever they go, and the snow on their screen makes it hard to see. A block takes half', need: 1200, taken: .7, idle: .05,
     open: 30, land: 30, total: 58, time: 480, every: 15, nip: 14, chill: 26, dmg: 430, hits: 'About 430 damage in 8 seconds', blocked: .5, drift: 0 },
+  // rise: the smoke starts to build up behind him. blows: when each one lands, how far from the middle of it hurts, and how much. mark: this many steps before that the red circle shows where. reach: how far in front of the giant its fists come down. fade: how long it takes to blow away.
+  titan: { name: 'Smoke Giant', low: true, text: 'All the smoke in him rises up behind him and turns into a giant. Whatever he does, the giant does: a left, a right, and then both fists. Get out of the red circles', need: 1200, taken: .7, idle: .05,
+    rise: 14, blows: [[80, 1, 100], [118, 1, 110], [162, 1.6, 250]], mark: 28, reach: 2.3, high: 2.8, fade: 60, land: 162, total: 194, dmg: 460, stun: 26, hits: '100, 110 and 250 damage', cloud: 2.9, choke: 160, blocked: .5, drift: 0 },
 };
 
 // The punches, with the numbers from Elemental Arena: 1, 2, 3, uppercut. The uppercut sends them up: jump after them for 1, 2, 3 and a slam back down. That is all: eight at most.
