@@ -23,7 +23,7 @@ export const ELEMENTS = {
     about: 'The same stone, with the sea inside it. He is lighter on his feet, holds you where he wants you, and lets the shark do the rest.' },
   fire: { name: 'Fire', role: 'Fast, burns', hp: 1800, speed: 1.06, punch: 30, abilities: ['fireball', 'flames', 'blaze', 'dragon'], ult: 'sun',
     colors: { c1: 0xb01c04, c2: 0xff5a14, spark: '#ff5a1f', trail: '#ff9a4a', dust: '#eebf9c' },
-    about: 'The same stone, with a furnace inside it. He is quick, and whatever he touches keeps burning after he has moved on.' },
+    about: 'The same stone, with a furnace inside it. He is quick, and whatever he touches keeps burning after he has moved on. Even his uppercut sets them on fire.' },
   air: { name: 'Air', role: 'Quick, big pushes', hp: 2150, speed: 1.2, punch: 33, abilities: ['blade', 'gust', 'blink', 'tornado'], ult: 'skybreaker',
     colors: { c1: 0x2f9c7c, c2: 0xaef5da, spark: '#8df2cf', trail: '#d2fff0', dust: '#e2f5ed' },
     about: 'The same stone, with the wind inside it. He is the quickest on his feet, he is never where you left him, and he loves to blow people off the edge.' },
@@ -51,11 +51,11 @@ export const ABILITIES = {
   // v: how fast the fin runs after them, swim: for how long at most. under: steps between the fin going down and the jump. leap, high, far: how long, how high and how far it jumps.
   shark: { name: 'Shark', low: true, text: 'A fin cuts through the floor after them, then a giant shark jumps out, bites and drags them back down. Hits don\'t stop him, and a block doesn\'t stop it. When the fin goes under, get out of there', cd: sec(38), ready: sec(10), total: 56, at: 22, v: .12, swim: 150, under: 22, leap: 52, high: 3.1, far: 3.0, r: 1.05, dmg: 100, slam: 160, hits: '100 damage for the bite, 160 more when they hit the floor', armored: true, range: [1.2, 9] },
   // Fire. burn: how long they go on burning (BURN damage a second, but it never takes the last of their health). Water puts it out. Touching flames hurts too, see TOUCH.
-  fireball: { name: 'Fireball', text: 'A fast shot that sets them on fire. In the air he throws three', cd: sec(2.4), total: 29, at: 11, dmg: 56, v: .165, r: .34, stun: 25, push: .09, burn: 110, chip: .2, guard: 29, range: [1.8, 8],
+  fireball: { name: 'Fireball', text: 'A fast shot that sets them on fire. In the air he throws three', cd: sec(2.3), total: 28, at: 11, dmg: 56, v: .185, r: .34, stun: 25, push: .09, burn: 110, chip: .2, guard: 29, range: [1.8, 8],
     air: { total: 43, at: [8, 17, 27], dmg: 40, v: .149, r: .25, burn: 72, float: 34 } },
-  flames: { name: 'Flames', low: true, text: 'Hold the button to keep it going. Any part of the flames burns them, and the last of it blows them back', cd: sec(7), total: 147, at: 13, min: 26, max: 120, tail: 14, every: 9, dmg: 12, hits: '12 damage a hit, up to 14 hits, and they burn', stun: 20, push: .03, blow: .2, reach: 3.3, burn: 150, chip: .1, guard: 8, range: [.5, 2.7] },
+  flames: { name: 'Flames', low: true, text: 'Hold the button to keep it going. Any part of the flames burns them, and the last of it blows them back', cd: sec(7), total: 146, at: 12, min: 26, max: 120, tail: 14, every: 9, dmg: 12, hits: '12 damage a hit, up to 14 hits, and they burn', stun: 20, push: .03, blow: .2, reach: 3.4, burn: 150, chip: .1, guard: 8, range: [.5, 2.7] },
   // end: the last step of the rush. tall, life: how high the trail burns and for how long.
-  blaze: { name: 'Blaze', low: true, text: 'He turns into fire and shoots right through them. The trail he leaves goes on burning, and hurts them wherever they touch it', cd: sec(12), total: 38, at: 7, end: 20, v: .34, dmg: 80, hits: '80 damage, and more from the trail', up: .16, tall: 1.45, life: 105, burn: 60, chip: .25, guard: 50, range: [1.2, 5.6], air: { float: 24 } },
+  blaze: { name: 'Blaze', low: true, text: 'He turns into fire and shoots right through them. The trail he leaves goes on burning, and hurts them wherever they touch it', cd: sec(12), total: 33, at: 7, end: 20, v: .34, dmg: 80, hits: '80 damage, and more from the trail', up: .16, tall: 1.45, life: 105, burn: 60, chip: .25, guard: 50, range: [1.2, 5.6], air: { float: 24 } },
   // go: when it leaves him. v, turn: how fast it flies and how tightly it turns. long: how much of its path the body covers (steps). r: how thick the body is.
   dragon: { name: 'Dragon', low: true, text: 'A huge dragon of fire winds around him, flies at them, turns and comes back. The head bites, and every part of the body burns. A block takes half', cd: sec(32), ready: sec(8), total: 62, at: 6, go: 32, v: .165, turn: .058, life: 235, long: 46, r: .42, head: .95, dmg: 88, hits: '88 damage a bite, and more from the body', rest: 58, up: .15, burn: 60, chip: .5, guard: 60, armored: true, range: [1.4, 9] },
   // Air. slide: how far a blocked gust still pushes. far: how far away he can step from, ahead: how far he goes if they are further off. life, hold: how long the tornado lasts, and how long it spins them.
@@ -77,6 +77,7 @@ export const ABILITIES = {
 };
 /** Ice slows people down: how fast they still walk and dash. */
 export const CHILL = { walk: .6, dash: .75 };
+export const FISTS = 45;                              // how long an uppercut or the last punch of a combo from Fire sets them on fire (steps)
 export const BURN = 12;                               // damage a second while someone is on fire
 /** Any flame of his that touches them hurts: this much, every so many steps, for as long as they touch it. A block takes half. */
 export const TOUCH = { dmg: 6, every: 12 };

@@ -1,7 +1,7 @@
 // The fight itself: no graphics, one call to step() per 1/60 s. The same inputs always give the same fight.
 // Distances are metres, speeds are metres per step.
 import * as Exact from './exact.js';
-import { ELEMENTS, ABILITIES, ULTS, BURN, TOUCH, CHILL, COMBO, DIVE, CHAIN, DOWN, wane, ESCAPE_STEPS, RULES, GUARD, JUMP, DASH } from './data.js';
+import { ELEMENTS, ABILITIES, ULTS, BURN, FISTS, TOUCH, CHILL, COMBO, DIVE, CHAIN, DOWN, wane, ESCAPE_STEPS, RULES, GUARD, JUMP, DASH } from './data.js';
 
 export const BUTTONS = ['jump', 'punch', 'dash', 'a1', 'a2', 'a3', 'a4', 'ult'];
 const BUFFER = 14, G = 20 / 3600, EDGE = RULES.edge, BODY = 1.12, CLOSE = 1.4;    // BODY: how close two golems can stand. CLOSE: how close a blow brings him
@@ -99,7 +99,7 @@ export function strike(w, a, d, h) {
   const iced = d.state === 'frozen', broke = iced && !!(h.knock || h.hard); if (broke) { const P = ABILITIES.prison; h = { ...h, dmg: Math.round(h.dmg * P.shatter) + P.burst }; d.cracks = 9; emit(w, 'shatter', { i: d.i, x: d.x, y: d.y, by: a.i }); }       // a hard hit on someone in the ice
   a.combo++; d.hitN++; d.lastHit = w.frame; d.took = h.kind;
   const final = h.step === 7, big = !!h.knock;
-  emit(w, 'hit', { x, y, dmg: h.dmg, i: d.i, by: a.i, big, final, kind: h.kind, step: h.step, ability: h.ability, small, combo: a.combo }); if (h.burn) ignite(w, d, h.burn); else if (h.chill) chill(w, d, h.chill); else if (a.id === 'water' && !punch) douse(w, d);
+  emit(w, 'hit', { x, y, dmg: h.dmg, i: d.i, by: a.i, big, final, kind: h.kind, step: h.step, ability: h.ability, small, combo: a.combo }); if (h.burn) ignite(w, d, h.burn); else if (a.id === 'fire' && punch && (final || h.kind === 'upper')) ignite(w, d, FISTS); else if (h.chill) chill(w, d, h.chill); else if (a.id === 'water' && !punch) douse(w, d);
   w.stop = small ? 0 : h.hard ? 14 : final ? 13 : h.kind === 'upper' ? 9 : big ? 10 : h.step === 2 || h.step === 6 ? 6 : 4;
   if (hurt(w, d, a, h.dmg, h)) return 'hit';
   if (armored(d) && !h.breaks) { w.stop = 4; return 'hit'; }     // he feels it, but keeps going
