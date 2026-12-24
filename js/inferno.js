@@ -9,8 +9,10 @@ import { soft, BLAZE } from './flow.js';
 const X0 = -9.6, Y0 = -1.6, W = 19.2, H = 9.6, E = RULES.edge, MAX = 260, f = x => { const s = x.toFixed(4); return s; };
 const AREA = `const vec2 O=vec2(${f(X0)},${f(Y0)}),D=vec2(${f(W)},${f(H)});const float EDGE=${f(E)};`, FULL = 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
 
-export function makeInferno(scene, renderer, small, smoky = false) {
-  const able = !!renderer && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')), VW = small ? smoky ? 160 : 192 : smoky ? 256 : 320, VH = VW / 2, DW = small ? smoky ? 640 : 768 : smoky ? 1024 : 1152, DH = DW / 2, ROUNDS = small ? 10 : 16, cell = W / VW;
+// Wind is the same thing once more ('wind'): there and gone, hardly to be seen, only thin pale threads that lie along the way it blows.
+export function makeInferno(scene, renderer, small, kind = '') {
+  const smoky = kind === 'smoke', airy = kind === 'wind', slim = smoky || airy;
+  const able = !!renderer && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')), VW = small ? slim ? 160 : 192 : slim ? 256 : 320, VH = VW / 2, DW = small ? slim ? 640 : 768 : slim ? 1024 : 1152, DH = DW / 2, ROUNDS = small ? 10 : 16, cell = W / VW;
   const target = (w, h) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false }), pair = (w, h) => ({ a: target(w, h), b: target(w, h), swap() { [this.a, this.b] = [this.b, this.a]; } });
   let thrift = 1, wind, heat, press, curl, div, ready = false, alive = 0, clock = 0; const cam = new THREE.Camera(), tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const tV = { value: null }, tD = { value: null }, tC = { value: null }, tP = { value: null }, tS = { value: null }, uM = { value: soft() }, dt = { value: 0 }, time = { value: 0 }, px = { value: new THREE.Vector2(1 / VW, 1 / VH) }, who = { value: [new THREE.Vector4(), new THREE.Vector4()] };
@@ -21,10 +23,10 @@ export function makeInferno(scene, renderer, small, smoky = false) {
   const FLOOR = `bool rock(vec2 w){return w.y<0.&&abs(w.x)<EDGE;}`;
   const pCurl = shader({ tV, px }, `uniform sampler2D tV;uniform vec2 px;void main(){float l=texture2D(tV,u-vec2(px.x,0.)).y,r=texture2D(tV,u+vec2(px.x,0.)).y,b=texture2D(tV,u-vec2(0.,px.y)).x,t=texture2D(tV,u+vec2(0.,px.y)).x;gl_FragColor=vec4((r-l-t+b)*.5,0.,0.,1.);}`);
   const pWind = shader({ tV, tD, tC, uM, px, dt, time, who }, `uniform sampler2D tV,tD,tC,uM;uniform vec2 px;uniform float dt,time;uniform vec4 who[2];${FLOOR}
-void main(){vec2 w=O+u*D,v=texture2D(tV,u-dt*texture2D(tV,u).xy/D).xy*exp(-dt*${smoky ? '1.5' : '1.1'});vec4 d=texture2D(tD,u);float T=min(max(d.r,max(d.g,d.b)),1.6);
-v.y+=${smoky ? 'dt*(1.1*T+9.*min(d.a,1.))' : 'dt*(6.+11.*T)*T'};
-float l=abs(texture2D(tC,u-vec2(px.x,0.)).x),r=abs(texture2D(tC,u+vec2(px.x,0.)).x),b=abs(texture2D(tC,u-vec2(0.,px.y)).x),t=abs(texture2D(tC,u+vec2(0.,px.y)).x),c=texture2D(tC,u).x;vec2 g=vec2(t-b,l-r);g/=length(g)+1e-3;v+=g*c*dt*${smoky ? '10.' : '13.'};
-vec4 n=texture2D(uM,w*.15+vec2(time*.06,-time*${smoky ? '.12' : '.42'})),m=texture2D(uM,w*.38+vec2(-time*.11,-time*${smoky ? '.30' : '.95'}));v+=dt*min(T*1.8,1.)*${smoky ? '.42' : '1.'}*((n.xy-.5)*vec2(44.,22.)+(m.zw-.5)*vec2(46.,26.));
+void main(){vec2 w=O+u*D,v=texture2D(tV,u-dt*texture2D(tV,u).xy/D).xy*exp(-dt*${airy ? '1.3' : smoky ? '1.5' : '1.1'});vec4 d=texture2D(tD,u);float T=min(max(d.r,max(d.g,d.b)),1.6);
+v.y+=${airy ? 'dt*.5*T' : smoky ? 'dt*(1.1*T+9.*min(d.a,1.))' : 'dt*(6.+11.*T)*T'};
+float l=abs(texture2D(tC,u-vec2(px.x,0.)).x),r=abs(texture2D(tC,u+vec2(px.x,0.)).x),b=abs(texture2D(tC,u-vec2(0.,px.y)).x),t=abs(texture2D(tC,u+vec2(0.,px.y)).x),c=texture2D(tC,u).x;vec2 g=vec2(t-b,l-r);g/=length(g)+1e-3;v+=g*c*dt*${airy ? '15.' : smoky ? '10.' : '13.'};
+vec4 n=texture2D(uM,w*.15+vec2(time*.06,-time*${airy ? '.10' : smoky ? '.12' : '.42'})),m=texture2D(uM,w*.38+vec2(-time*.11,-time*${airy ? '.24' : smoky ? '.30' : '.95'}));v+=dt*min(T*1.8,1.)*${airy ? '.36' : smoky ? '.42' : '1.'}*((n.xy-.5)*vec2(44.,22.)+(m.zw-.5)*vec2(46.,26.));
 for(int i=0;i<2;i++){vec2 q=(w-who[i].xy)/vec2(.44,.98);v*=1.-smoothstep(1.,.55,length(q))*who[i].z;}
 if(rock(w))v=vec2(0.);else if(rock(w-vec2(0.,D.y*px.y*1.5)))v=vec2(v.x*.985,max(v.y,0.));
 float s=length(v);if(!(s<1e4))v=vec2(0.);else v*=min(1.,17./max(s,1e-3));gl_FragColor=vec4(v,0.,1.);}`);
@@ -32,10 +34,10 @@ float s=length(v);if(!(s<1e4))v=vec2(0.);else v*=min(1.,17./max(s,1e-3));gl_Frag
   const keep = { value: 1 }, pPress = shader({ tP, tS, px, keep }, `uniform sampler2D tP,tS;uniform vec2 px;uniform float keep;${FLOOR}void main(){vec2 w=O+u*D;float h=D.x*px.x,c=texture2D(tP,u).x,l=texture2D(tP,u-vec2(px.x,0.)).x,r=texture2D(tP,u+vec2(px.x,0.)).x,b=texture2D(tP,u-vec2(0.,px.y)).x,t=texture2D(tP,u+vec2(0.,px.y)).x;if(rock(w-vec2(0.,h)))b=c;vec2 e=smoothstep(vec2(0.),vec2(.02),min(u,1.-u));gl_FragColor=vec4(clamp((l+r+b+t)*keep-h*h*texture2D(tS,u).x,-400.,400.)*.25*e.x*e.y,0.,0.,1.);}`);
   const pGrad = shader({ tP, tV, px }, `uniform sampler2D tP,tV;uniform vec2 px;${FLOOR}void main(){vec2 w=O+u*D;float h=D.x*px.x,c=texture2D(tP,u).x,l=texture2D(tP,u-vec2(px.x,0.)).x,r=texture2D(tP,u+vec2(px.x,0.)).x,b=texture2D(tP,u-vec2(0.,px.y)).x,t=texture2D(tP,u+vec2(0.,px.y)).x;bool on=rock(w-vec2(0.,h));if(on)b=c;vec2 v=texture2D(tV,u).xy-.5*vec2(r-l,t-b)/h;if(on)v.y=max(v.y,0.);if(rock(w))v=vec2(0.);gl_FragColor=vec4(v,0.,1.);}`);
   const pHeat = shader({ tV, tD, uM, dt, time }, `uniform sampler2D tV,tD,uM;uniform float dt,time;${FLOOR}void main(){vec2 w=O+u*D;vec4 d=texture2D(tD,u-dt*texture2D(tV,u).xy/D);float n=texture2D(uM,w*.33+vec2(0.,-time*.9)).x*.6+texture2D(uM,w*.8+vec2(.3,-time*1.6)).y*.4;
-${smoky ? 'd=max(d*exp(-dt*vec4(vec3(.55),3.2))-dt*vec4(vec3(.10+.75*smoothstep(.45,.75,n)),.12),0.);' : 'd=max(d*exp(-dt*(1.0+.8*d))-dt*vec4(.35+2.6*smoothstep(.40,.68,n)),0.);'}vec2 e=smoothstep(vec2(0.),vec2(.03),min(u,1.-u));d*=e.x*e.y;if(rock(w+vec2(0.,.03))||!(d.r+d.g+d.b<1e3))d=vec4(0.);gl_FragColor=min(d,vec4(2.));}`);
+${airy ? 'd=max(d*exp(-dt*2.1)-dt*(.10+.9*smoothstep(.40,.70,n)),0.);' : smoky ? 'd=max(d*exp(-dt*vec4(vec3(.55),3.2))-dt*vec4(vec3(.10+.75*smoothstep(.45,.75,n)),.12),0.);' : 'd=max(d*exp(-dt*(1.0+.8*d))-dt*vec4(.35+2.6*smoothstep(.40,.68,n)),0.);'}vec2 e=smoothstep(vec2(0.),vec2(.03),min(u,1.-u));d*=e.x*e.y;if(rock(w+vec2(0.,.03))||!(d.r+d.g+d.b<1e3))d=vec4(0.);gl_FragColor=min(d,vec4(2.));}`);
 
   // ---------- what the moves pour in: short pieces of a way, each with its own heat and wind ----------
-  const LIFE = smoky ? 3.6 : 2, quad = new THREE.PlaneGeometry(2, 2), drops = new THREE.InstancedBufferGeometry(); drops.index = quad.index; drops.setAttribute('position', quad.attributes.position); drops.instanceCount = 0;
+  const LIFE = airy ? 1.7 : smoky ? 3.6 : 2, quad = new THREE.PlaneGeometry(2, 2), drops = new THREE.InstancedBufferGeometry(); drops.index = quad.index; drops.setAttribute('position', quad.attributes.position); drops.instanceCount = 0;
   const at = n => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage); drops.setAttribute(n, a); return a; }, A = at('iA'), B = at('iB'), C = at('iC'), S = at('iS'), G = at('iG'); let count = 0;
   const DROP = AREA + `attribute vec4 iA,iB,iC,iS,iG;varying vec2 w;varying vec4 vA,vB,vC,vS;varying float vG;void main(){vG=iG.x;vec2 a=iA.xy,b=iA.zw,d=b-a;float l=length(d);d=l>1e-4?d/l:vec2(1.,0.);w=(a+b)*.5+d*position.x*(l*.5+iB.x*1.3)+vec2(-d.y,d.x)*position.y*iB.x*1.3;vA=iA;vB=iB;vC=iC;vS=iS;gl_Position=vec4((w-O)/D*2.-1.,0.,1.);}`;
   const NEAR = `varying vec2 w;varying vec4 vA,vB,vC,vS;varying float vG;uniform sampler2D uM;uniform float time;vec2 rel(){vec2 d=vA.zw-vA.xy;return w-vA.xy-d*clamp(dot(w-vA.xy,d)/max(dot(d,d),1e-6),0.,1.);}`;
@@ -67,7 +69,18 @@ float g=min(1.6,d.a)*(1.-smoothstep(-.08,.28,n+(n-n1)*.5))*smoothstep(.15,.7,e);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 gl_FragColor=vec4(gl_FragColor.rgb*cov,cov*mix(.70,.97,smoothstep(.08,.6,e)))*uL.w;}`;
-  const LOOK = smoky ? FUME : `varying vec3 vW;uniform sampler2D tD,tV,uM;uniform float time,uFlat;uniform vec4 uL;uniform vec3 uC;${AREA}${BLAZE}
+  // wind: a breath of haze, and in it threads that are drawn out along the way it blows
+  const BREEZE = `varying vec3 vW;uniform sampler2D tD,tV,uM;uniform float time,uFlat;uniform vec4 uL;uniform vec3 uC;${AREA}
+void main(){vec2 p=vec2(vW.x+uL.x,vW.y/uL.y),u=(p-O)/D;if(min(u.x,u.y)<.004||max(u.x,u.y)>.996)discard;vec2 v=texture2D(tV,u).xy;float s=length(v);vec2 go=v/(s+1.2);v/=1.+s*.10;float f=time*2.2,a=fract(f),b=fract(f+.5),m=abs(a*2.-1.);
+float h=dot(texture2D(tD,u+(texture2D(uM,p*.5+vec2(0.,-time*.3)).xy-.5)*.16/D).rgb,uC);if(h<.012)discard;
+vec2 q=vec2(p.x,vW.y),l=go*.34;vec4 A=vec4(0.),B=vec4(0.);for(int i=0;i<4;i++){vec2 r=q+l*(float(i)-1.5);A+=texture2D(uM,r*.85-v*a*.060+floor(f)*.37);B+=texture2D(uM,r*.85-v*b*.060+floor(f+.5)*.61+.4);}vec4 N=mix(A,B,m)*.25;
+float n=(N.x-.5)*2.6,n2=(N.y-.5)*3.0,t1=exp(-n*n*26.),t2=exp(-n2*n2*34.),soft=smoothstep(-.7,.9,(N.z-.5)*2.4+n*.4),e=min(h,1.3),in1=smoothstep(.012,.05+uL.z,h);
+float thread=(t1*.85+t2*.55)*smoothstep(.03,.55,h+soft*.18),al=in1*(.025+.115*e*soft+.47*thread*min(1.,.35+e))*(abs(vW.x)<${RULES.edge.toFixed(1)}?smoothstep(-.02,.22,vW.y):1.);
+vec3 C=mix(vec3(.13,.43,.39),vec3(.66,.97,.90),clamp(thread*1.1+soft*.25,0.,1.));gl_FragColor=vec4(C,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+al=min(al*uL.w*uFlat,.78);if(al<.004)discard;gl_FragColor=vec4(gl_FragColor.rgb*al,al);}`;
+  const LOOK = airy ? BREEZE : smoky ? FUME : `varying vec3 vW;uniform sampler2D tD,tV,uM;uniform float time,uFlat;uniform vec4 uL;uniform vec3 uC;${AREA}${BLAZE}
 void main(){vec2 p=vec2(vW.x+uL.x,vW.y/uL.y),u=(p-O)/D;if(min(u.x,u.y)<.004||max(u.x,u.y)>.996)discard;vec2 v=texture2D(tV,u).xy;v/=1.+length(v)*.13;float f=time*1.7,a=fract(f),b=fract(f+.5),m=abs(a*2.-1.);
 vec2 q=p*vec2(.66,.36);vec4 A=mix(texture2D(uM,q-v*a*.115+floor(f)*.37),texture2D(uM,q-v*b*.115+floor(f+.5)*.61+.4),m),B=mix(texture2D(uM,q*2.6-v*a*.30+floor(f)*.23),texture2D(uM,q*2.6-v*b*.30+floor(f+.5)*.47+.2),m);
 vec4 d=texture2D(tD,u+((A.xy-.5)*vec2(.34,.62)+(B.zw-.5)*vec2(.14,.24))/(1.+length(texture2D(tV,u).xy)*.14)/D);float h=dot(d.rgb,uC),n=(A.z-.5)*.75+(B.x-.5)*.55,e=max(0.,h*(1.+n*.62)+n*.40*smoothstep(.02,.35,h)*(1.-smoothstep(.8,1.5,h)));
@@ -76,8 +89,8 @@ vec3 C=blaze(e*(.38+.40*e)-.02+n*.26*smoothstep(.2,.7,e));gl_FragColor=vec4(C,1.
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 gl_FragColor=vec4(gl_FragColor.rgb*cov+vec3(1.,.36,.07)*halo*(1.-cov),cov*mix(.80,.97,smoothstep(.15,.5,e)))*uL.w;}`;
-  const flat = { value: .10 }, plane = new THREE.PlaneGeometry(1, 1), layer = (z, order, color, shift, tall, edge, a = 1) => { const m = new THREE.Mesh(plane, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { tD, tV, uM, time, uFlat: flat, uL: { value: new THREE.Vector4(shift, tall, edge, a) }, uC: { value: new THREE.Vector3(...color) } }, vertexShader: 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: LOOK })); m.position.z = z; m.renderOrder = order; m.frustumCulled = false; m.visible = false; scene.add(m); return { m, z, shift, tall }; };
-  const layers = smoky ? [layer(-1.45, 1.8, [0, 0, 1], .7, 1.10, .34), layer(-.46, 2.05, [1, 0, 0], 0, 1, .30), layer(.52, 5.1, [0, 1, 0], 0, 1, .42), layer(1.25, 6.5, [0, 0, 1], -.8, .66, .50, .80)] : [layer(-1.35, 1.9, [0, 0, 1], .55, 1.12, .12), layer(-.42, 2.1, [1, 0, 0], 0, 1, .10), layer(.50, 5, [0, 1, 0], 0, 1, .34), layer(1.15, 6.4, [0, 0, 1], -.7, .55, .16)];
+  const flat = { value: airy ? 1 : .10 }, plane = new THREE.PlaneGeometry(1, 1), layer = (z, order, color, shift, tall, edge, a = 1) => { const m = new THREE.Mesh(plane, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { tD, tV, uM, time, uFlat: flat, uL: { value: new THREE.Vector4(shift, tall, edge, a) }, uC: { value: new THREE.Vector3(...color) } }, vertexShader: 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: LOOK })); m.position.z = z; m.renderOrder = order; m.frustumCulled = false; m.visible = false; scene.add(m); return { m, z, shift, tall }; };
+  const layers = airy ? [layer(-1.45, 1.8, [0, 0, 1], .7, 1.08, .20, .8), layer(-.46, 2.05, [1, 0, 0], 0, 1, .20), layer(.52, 5.1, [0, 1, 0], 0, 1, .22), layer(1.25, 6.5, [0, 0, 1], -.8, .70, .24, .7)] : smoky ? [layer(-1.45, 1.8, [0, 0, 1], .7, 1.10, .34), layer(-.46, 2.05, [1, 0, 0], 0, 1, .30), layer(.52, 5.1, [0, 1, 0], 0, 1, .42), layer(1.25, 6.5, [0, 0, 1], -.8, .66, .50, .80)] : [layer(-1.35, 1.9, [0, 0, 1], .55, 1.12, .12), layer(-.42, 2.1, [1, 0, 0], 0, 1, .10), layer(.50, 5, [0, 1, 0], 0, 1, .34), layer(1.15, 6.4, [0, 0, 1], -.7, .55, .16)];
 
   /** One step. people: the two fighters, the fire has to go around them. */
   function step(d, people) {
@@ -94,5 +107,5 @@ gl_FragColor=vec4(gl_FragColor.rgb*cov+vec3(1.,.36,.07)*halo*(1.-cov),cov*mix(.8
     const b = box; layers.forEach(l => { const x0 = Math.max(X0, b[0]) - l.shift, x1 = Math.min(X0 + W, b[2]) - l.shift, y0 = Math.max(Y0, b[1]) * l.tall, y1 = Math.min(Y0 + H, b[3]) * l.tall; l.m.position.set((x0 + x1) / 2, (y0 + y1) / 2, l.z); l.m.scale.set(Math.max(.01, x1 - x0), Math.max(.01, y1 - y0), 1); });
     count = 0; spent += d; if (spent > .25) { spent = 0; turn = (turn + 1) % boxes.length; now = boxes[turn]; now.splice(0, 4, ...NONE); }
   }
-  return { emit, step, able, reset() { alive = 0; count = 0; ready = false; deep = 0; boxes.forEach(b => b.splice(0, 4, ...NONE)); layers.forEach(l => { l.m.visible = false; }); }, set thrift(v) { thrift = v; }, set flat(v) { flat.value = v ? .26 : .10; }, get alive() { return alive > 0; }, get heat() { return heat?.a; } };
+  return { emit, step, able, reset() { alive = 0; count = 0; ready = false; deep = 0; boxes.forEach(b => b.splice(0, 4, ...NONE)); layers.forEach(l => { l.m.visible = false; }); }, set thrift(v) { thrift = v; }, set flat(v) { flat.value = airy ? v ? 1.35 : 1 : v ? .26 : .10; }, get alive() { return alive > 0; }, get heat() { return heat?.a; } };
 }

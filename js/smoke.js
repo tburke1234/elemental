@@ -50,7 +50,7 @@ class Ghost extends Fighter {
 }
 
 export function makeSmoke(scene, flow, circle, renderer, small) {
-  const { add, many, light, shine } = flow, body = makeInferno(scene, renderer, small, true), A = V(), B = V(), C = V(), H = V(); let clock = 0, now = 0, step = 1 / 60;
+  const { add, many, light, shine } = flow, body = makeInferno(scene, renderer, small, 'smoke'), A = V(), B = V(), C = V(), H = V(); let clock = 0, now = 0, step = 1 / 60;
   /** Small loose puffs. */
   const wisp = (x, y, size = .2, o = {}) => add(SMOKE, x, y, o.z ?? rnd(-.35, .1), o.vx ?? rnd(-.25, .25), o.vy ?? rnd(.3, .9), 0, size, o.life ?? rnd(.7, 1.3), { g: -.5, drag: 1.2, grow: 2.6, alpha: o.alpha ?? .42, heat: o.heat ?? 0, hue: 1, spin: rnd(-.6, .6) });
   const sparks = (x, y, n, wide, tall, up = 1.4, o = {}) => { while (n-- > 0) add(EMBER, x + rnd(-1, 1) * wide, y + rnd(-1, 1) * tall, rnd(-.3, .5), rnd(-.8, .8) + (o.vx || 0), up * rnd(.4, 1.5), rnd(-.3, .5), rnd(.012, .026), rnd(.4, 1.1), { g: o.g ?? .4, drag: .9, turb: 9, stretch: .1, floor: 2 }); };

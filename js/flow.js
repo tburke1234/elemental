@@ -46,7 +46,7 @@ else if(k<4.5){float g=1.-r*r;cov=g*g*g*vK.z*(1.-age);al=0.;C=mix(vec3(1.5,.48,.
 else if(k<5.5){float w=mix(.42,1.,smoothstep(-1.,.7,v.x)),s=length(vec2(v.x,v.y/w));cov=al=(1.-smoothstep(.72,1.,s))*vK.z*(1.-age*age*age);float h=smoothstep(.55,.05,length(vec2(v.x-.35,v.y/w-.25)));C=mix(vec3(.02,.30,.78),vec3(.55,.86,1.),smoothstep(.25,.95,s)*.7+h);}
 else if(k<6.5){float g=exp(-r*r*5.);cov=g*vK.z*(1.-age)*(.7+.3*sin(uTime*40.+seed*90.));al=0.;C=heat(1.2-.75*age)*1.3;}
 else if(k<7.5){float s=smoothstep(.62,.88,r)*(1.-smoothstep(.90,1.,r)),h=smoothstep(.34,.0,length(v-vec2(-.35,.38)));cov=al=(s*.75+h+.10)*vK.z*(1.-age*age);C=vec3(.82,.96,1.);}
-else if(k<8.5){float x=v.x,y=v.y-(seed-.5)*1.1*(x*x-.5),w=.42*pow(max(0.,1.-x*x),.9)*(.65+.35*x),d=1.-abs(y)/max(w,.015);cov=smoothstep(0.,.55,d)*vK.z*smoothstep(0.,.14,age)*(1.-age*age);C=mix(vec3(.10,.62,.46),vec3(.95,1.15,1.05),smoothstep(.15,.7,d+vK.y*.25));al=cov*.9;}
+else if(k<8.5){float x=v.x,y=v.y-(seed-.5)*1.1*(x*x-.5),w=.42*pow(max(0.,1.-x*x),.9)*(.65+.35*x),d=1.-abs(y)/max(w,.015);cov=smoothstep(0.,.55,d)*vK.z*smoothstep(0.,.14,age)*(1.-age*age);C=mix(vec3(.38,.64,.60),vec3(.90,1.05,1.0),smoothstep(.15,.7,d+vK.y*.25));al=cov*.8;}
 else if(k<9.5){float d=1.-r;cov=al=smoothstep(0.,.55,d)*vK.z*smoothstep(0.,.10,age)*(1.-age*age);C=mix(vec3(.36,.70,1.),vec3(.96,1.10,1.22),clamp(vK.y*.7+d*.5,0.,1.));}
 else{vec2 q=abs(v);float g=pow(max(0.,1.-q.x),3.)*exp(-q.y*q.y*160.)+pow(max(0.,1.-q.y),3.)*exp(-q.x*q.x*160.)+exp(-r*r*34.)*1.2;cov=g*vK.z*(1.-age)*(.55+.45*sin(uTime*30.+seed*80.));al=0.;C=vec3(1.0,1.5,1.9);}
 if(cov<.002)discard;gl_FragColor=vec4(C,1.);

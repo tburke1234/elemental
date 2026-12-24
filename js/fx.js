@@ -74,7 +74,7 @@ export function makeFx(scene, small, renderer) {
   const red = o => new THREE.MeshBasicMaterial({ color: '#ff2a1a', transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...o });
   const circle = () => { const g = new THREE.Group(), rim = new THREE.Mesh(new THREE.RingGeometry(.93, 1, 56).rotateX(-Math.PI / 2), red()), fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), red()); g.add(rim, fill); g.position.y = .02; g.visible = false; scene.add(g); return { g, rim, fill }; }, circles = [circle(), circle()];
 
-  const flow = makeFlow(scene, small), water = makeWater(scene, flow, circle), fire = makeFire(scene, flow, circle, renderer, small), air = makeAir(scene, flow, circle, EARTH), ice = makeIce(scene, flow), smoke = makeSmoke(scene, flow, circle, renderer, small), snow = makeSnow(scene, small);
+  const flow = makeFlow(scene, small), water = makeWater(scene, flow, circle), fire = makeFire(scene, flow, circle, renderer, small), air = makeAir(scene, flow, circle, EARTH, renderer, small), ice = makeIce(scene, flow), smoke = makeSmoke(scene, flow, circle, renderer, small), snow = makeSnow(scene, small);
   /** One picture of the powers in the world. golems: the two on screen, so that water and fire can leave from their real hands. */
   function drawPowers(w, dt, golems = [], aspect) {
     const hands = (i, out, side) => { const g = golems[i]; if (!g) return out.set(w.f[i].x + w.f[i].face * .7, w.f[i].y + 1.2, 0); if (side) return g.tip(out, 'fist', side); g.tip(out, 'fist', 'N'); g.tip(v1, 'fist', 'F'); return out.lerp(v1, .5); };

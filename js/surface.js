@@ -88,16 +88,15 @@ gl_FragColor=vec4(gl_FragColor.rgb*cov+vec3(1.,.34,.06)*halo*(1.-cov),cov*mix(uK
 /** Wind you can see: long, clean white lines that race along the skin over a thin veil of mint. aF.x: how solid and white, aF.y: alpha, aF.z: how teal.
     scale: how many lines along and across. stripes: ribbons that wind around a tube, spin: how fast they turn, wind: how steep they climb, wide: how wide each one is (0 to 1), veil: how much there is between them.
     solid: 1 makes one bold ribbon out of a thin tube, white in the middle and teal along its edges. */
-export function windSkin({ scale = [1, 1], speed = 1.6, thick = .8, stripes = 0, spin = 1, wind = 1, wide = .5, veil = 1, solid = 0 } = {}) {
+export function windSkin({ scale = [1, 1], speed = 1.6, thick = .8, stripes = 0, spin = 1, wind = 1, wide = .5, veil = 1 } = {}) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime, uS: { value: new THREE.Vector4(scale[0], scale[1], speed, thick) } }, vertexShader: V,
     fragmentShader: `varying vec3 vN,vP,vF;varying vec2 vU;uniform sampler2D uM;uniform float uTime;uniform vec4 uS;
 void main(){vec2 q=vU*uS.xy;float t=uTime*uS.z;float a=texture2D(uM,q*vec2(.5,1.)-vec2(t*.5,0.)).x,b=texture2D(uM,q*vec2(.7,2.)-vec2(t*.9,.31)).y,c=texture2D(uM,q*vec2(.9,5.)-vec2(t*1.4,.67)).z;
 float body=smoothstep(.30,.75,a*.65+b*.35+vF.x*.22),line=smoothstep(.60,.72,a*.22+b*.38+c*.40+vF.x*.20);
 ${stripes ? `float ph=fract(vU.y*${stripes.toFixed(1)}+vU.x*${wind.toFixed(2)}-uTime*${spin.toFixed(2)}+(a-.5)*.22),wd=${wide.toFixed(2)}*(.70+.6*b),e=ph/wd,rb=smoothstep(0.,.10,e)*(1.-smoothstep(.55,1.,e));line=max(line*.35,rb*smoothstep(.0,.35,e+.2)*(.55+.45*smoothstep(.35,.0,abs(e-.22))));body=body*.5+rb*.5;` : ''}
 vec3 nn=normalize(vN);float fc=abs(dot(nn,normalize(-vP))),rim=pow(1.-fc,2.6);
-${solid ? `line=smoothstep(.30,.78,fc+(b-.5)*.55);body=1.;rim*=.0;` : ''}
-vec3 C=mix(vec3(.012,.22,.17),vec3(.12,.66,.49),body);C=mix(C,vec3(.92,1.12,1.03),line);C=mix(C,vec3(.03,.34,.26),vF.z*(1.-line));C+=vec3(.10,.42,.32)*rim;
-float al=clamp((body*${solid ? '.50' : `.26*${veil.toFixed(2)}`}+line*${solid ? '.42' : '.86'}+rim*.20+max(0.,vF.x-.6)*.5)*vF.y*uS.w,0.,1.);if(al<.004)discard;gl_FragColor=vec4(C,al);
+vec3 C=mix(vec3(.12,.36,.33),vec3(.34,.70,.64),body);C=mix(C,vec3(.80,.97,.94),line);C=mix(C,vec3(.14,.30,.285),vF.z*(1.-line));
+float al=clamp((body*.15*${veil.toFixed(2)}+line*.46+rim*.16+max(0.,vF.x-.6)*.25)*vF.y*uS.w,0.,1.);if(al<.004)discard;gl_FragColor=vec4(C,al);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` });
@@ -108,8 +107,8 @@ export function edgeSkin() {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uM: { value: soft() }, uTime: SHARED.uTime }, vertexShader: V,
     fragmentShader: `varying vec3 vF;varying vec2 vU;uniform sampler2D uM;uniform float uTime;
 void main(){float x=vU.x,n=texture2D(uM,vec2(x*.22-uTime*1.3,vU.y*1.6)).x*.5+texture2D(uM,vec2(x*.30-uTime*2.1,vU.y*4.)).y*.5;
-float edge=1.-smoothstep(.05,.17,x),glow=exp(-x*5.5),line=smoothstep(.54,.70,n+.10-x*.16)*(1.-x);vec3 C=mix(vec3(.02,.42,.32),vec3(.20,.92,.70),glow);C=mix(C,vec3(1.,1.25,1.15),max(edge,line*.85));
-float al=clamp(edge+glow*.62+line*.70+.10*(1.-x),0.,1.)*vF.y;if(al<.004)discard;gl_FragColor=vec4(C,al);
+float edge=smoothstep(0.,.05,x)*(1.-smoothstep(.06,.20,x)),glow=exp(-x*5.),line=smoothstep(.54,.72,n+.08-x*.16)*(1.-x);vec3 C=mix(vec3(.30,.55,.52),vec3(.86,1.05,1.0),max(edge,line));
+float al=clamp(edge*.62+glow*.20+line*.38,0.,1.)*vF.y;if(al<.004)discard;gl_FragColor=vec4(C,al);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` });

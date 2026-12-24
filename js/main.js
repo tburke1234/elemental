@@ -53,7 +53,7 @@ function resize() {
   if (Q.post && !composer) { composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .3, .55, .92); composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass()); mend(bloom, composer.passes[2]); }
   if (Q.post) { composer.setPixelRatio(pr); composer.setSize(w, h); bloom.strength = glow(); }
   if (sun.shadow.mapSize.x !== Q.sh) { sun.shadow.mapSize.set(Q.sh, Q.sh); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  if (fx) { fx.snow.flat = fx.inferno.flat = fx.smoke.body.flat = fx.smoke.flat = !Q.post; fx.inferno.thrift = fx.smoke.body.thrift = tier > 1 ? .5 : 1; } if (fx) fx.flow.amount = [1, .85, .7, .5, .35][Math.min(4, tier)] * (opts.small ? .75 : 1); arena?.busy?.(Q.busy); fighters.forEach(b => b.reflect(wetness())); camera.aspect = w / h; camera.updateProjectionMatrix(); realm?.resize(w, h, pr); if (phase === 'menu') UI.draw();
+  if (fx) { fx.snow.flat = fx.inferno.flat = fx.smoke.body.flat = fx.air.wind.flat = fx.smoke.flat = !Q.post; fx.inferno.thrift = fx.smoke.body.thrift = fx.air.wind.thrift = tier > 1 ? .5 : 1; } if (fx) fx.flow.amount = [1, .85, .7, .5, .35][Math.min(4, tier)] * (opts.small ? .75 : 1); arena?.busy?.(Q.busy); fighters.forEach(b => b.reflect(wetness())); camera.aspect = w / h; camera.updateProjectionMatrix(); realm?.resize(w, h, pr); if (phase === 'menu') UI.draw();
 }
 const draw = () => { if (inMenu) realm.draw(); return paint(); }, paint = () => TIERS[tier].post ? composer.render(.016) : renderer.render(scene, camera);
 /** Builds every shader and uploads every picture before the bell, so nothing stalls in the middle of a fight. */
