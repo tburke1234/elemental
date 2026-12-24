@@ -7,6 +7,7 @@ import { makeWater } from './water.js';
 import { makeAir } from './air.js';
 import { makeFire } from './fire.js';
 import { makeIce } from './ice.js';
+import { makeSnow } from './snow.js';
 import { makeFlow } from './flow.js';
 
 const EARTH = { a: 0x8c7a68, b: 0x6f5f52, c1: 0x9a6b3c, c2: 0xd9b27c }, DUST = '#e9d3ae';      // the rock and dust colours of Elemental Arena
@@ -72,14 +73,14 @@ export function makeFx(scene, small) {
   const red = o => new THREE.MeshBasicMaterial({ color: '#ff2a1a', transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...o });
   const circle = () => { const g = new THREE.Group(), rim = new THREE.Mesh(new THREE.RingGeometry(.93, 1, 56).rotateX(-Math.PI / 2), red()), fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), red()); g.add(rim, fill); g.position.y = .02; g.visible = false; scene.add(g); return { g, rim, fill }; }, circles = [circle(), circle()];
 
-  const flow = makeFlow(scene, small), water = makeWater(scene, flow, circle), fire = makeFire(scene, flow, circle), air = makeAir(scene, flow, circle, EARTH), ice = makeIce(scene, flow);
+  const flow = makeFlow(scene, small), water = makeWater(scene, flow, circle), fire = makeFire(scene, flow, circle), air = makeAir(scene, flow, circle, EARTH), ice = makeIce(scene, flow), snow = makeSnow(scene, small);
   /** One picture of the powers in the world. golems: the two on screen, so that water and fire can leave from their real hands. */
-  function drawPowers(w, dt, golems = []) {
+  function drawPowers(w, dt, golems = [], aspect) {
     const hands = (i, out, side) => { const g = golems[i]; if (!g) return out.set(w.f[i].x + w.f[i].face * .7, w.f[i].y + 1.2, 0); if (side) return g.tip(out, 'fist', side); g.tip(out, 'fist', 'N'); g.tip(v1, 'fist', 'F'); return out.lerp(v1, .5); };
     const body = (i, at, up) => { const g = golems[i]; if (!g) { at.set(w.f[i].x, w.f[i].y + 1.25, 0); return up.set(0, 1, 0); } g.world('chest', at); g.world('head', up).sub(g.world('hips', v1)).normalize(); return at; };
-    water.draw(w, dt, hands, body); fire.draw(w, dt, golems, hands); air.draw(w, dt, hands, body, golems); ice.draw(w, dt, golems);
+    water.draw(w, dt, hands, body); fire.draw(w, dt, golems, hands); air.draw(w, dt, hands, body, golems); ice.draw(w, dt, golems); snow.draw(w, dt, aspect);
     rocks.forEach((m, i) => { const r = w.rocks[i]; m.visible = !!r; if (!r) return; m.position.set(r.x, r.y + (r.air || r.held ? 0 : ground(r.x)), 0); const k = r.r / .36; m.scale.setScalar(r.air && r.held ? k * Math.min(1, .3 + r.t / 9) : k); m.visible = r.y > -7; if (r.held) m.rotation.set(0, r.t * .03, Math.sin(r.t * .2) * .06); else { m.rotation.z -= r.vx * 60 * dt / r.r; if (!r.air && r.y > 0) { if (Math.random() < dt * 26) puff(r.x - Math.sign(r.vx) * .5, .15, DUST, rnd(.6, 1), .5, -r.vx * 8, .5); if (Math.random() < dt * 9) rubble(r.x - Math.sign(r.vx) * .4, .1, 1, 2.4, { size: .5 }); } } });
-    const list = w.lines.flatMap(l => l.list); spikes.forEach((m, i) => { const s = list[i]; m.visible = !!s && s.k > .01; if (!m.visible) return; const wide = .95 + s.n * .085, sink = s.t > 57 ? 1 - s.k : 0; m.scale.set(wide, s.h * (s.t > 57 ? 1 : s.k), wide); m.position.set(s.x, ground(s.x) - sink * s.h, (s.n % 2 - .5) * .12); m.rotation.z = -Math.sign(w.lines[0].dir) * .06; if (sink > 0 && Math.random() < dt * 5) dust(s.x, 1, .2, .7, .3); });
+    const list = w.lines.flatMap(l => l.ab === 'spikes' ? l.list : []); spikes.forEach((m, i) => { const s = list[i]; m.visible = !!s && s.k > .01; if (!m.visible) return; const wide = .95 + s.n * .085, sink = s.t > 57 ? 1 - s.k : 0; m.scale.set(wide, s.h * (s.t > 57 ? 1 : s.k), wide); m.position.set(s.x, ground(s.x) - sink * s.h, (s.n % 2 - .5) * .12); m.rotation.z = -Math.sign(w.lines.find(l => l.ab === 'spikes').dir) * .06; if (sink > 0 && Math.random() < dt * 5) dust(s.x, 1, .2, .7, .3); });
     hills.forEach((m, i) => { const h = w.hills[i], c = circles[i], on = h && h.up > 0; m.visible = !!on; c.g.visible = !!h && !on; if (on) { m.position.set(h.x, h.h - A.h - .02 + ground(h.x) * .7, 0); m.rotation.y = h.x * 7; if (h.up > A.up && Math.random() < dt * 22) { dust(h.x, 1, 1.8, 1.2, .4); if (Math.random() < .5) rubble(h.x, .3, 1, 2, { wide: 1.7 }); } } else if (h) { const p = Math.min(1, h.t / (A.at - A.mark)), beat = .5 + .5 * Math.sin(h.t * (.25 + p * .5)); c.g.position.set(h.x, .02, 0); c.g.scale.set(h.r, 1, h.r); c.fill.scale.setScalar(Math.max(.01, p)); c.rim.material.opacity = .65 + .35 * beat; c.fill.material.opacity = .28 + .25 * p; if (Math.random() < dt * (10 + 40 * p)) puff(h.x + rnd(-1, 1) * h.r, .1, DUST, rnd(.4, .9), .6, 0, .7, false, rnd(-.8, 1)); if (Math.random() < dt * 26 * p) rubble(h.x, .1, 1, 1.5 + p * 1.5, { wide: h.r * .8, size: .55 }); } });
   }
   function tick(dt) {
@@ -90,7 +91,7 @@ export function makeFx(scene, small) {
     for (const r of rings) if (r.life > 0) { r.life -= dt; const k = 1 - r.life / r.max; r.m.scale.setScalar(r.size * (1 - (1 - k) ** 3) + .01); r.m.material.opacity = .55 * (1 - k) ** 2; if (r.life <= 0) r.m.visible = false; }
     glowK *= Math.exp(-14 * dt); glow.visible = glowK > .4; glow.scale.setScalar(1.6 + Math.min(9, glowK * .16)); glow.material.opacity = Math.min(.5, glowK * .03);
   }
-  return { burst, puff, dust, ring, flash, rubble, drawPowers, tick, splash: flow.splash, blaze: flow.blaze, nova: fire.nova, fan: fire.fan, sunfall: fire.sunfall, sunburst: fire.sunburst, steam: fire.steam, air, ice, flow, reset() { water.reset(); fire.reset(); air.reset(); ice.reset(); flow.reset(); } };
+  return { burst, puff, dust, ring, flash, rubble, drawPowers, tick, splash: flow.splash, blaze: flow.blaze, nova: fire.nova, fan: fire.fan, sunfall: fire.sunfall, sunburst: fire.sunburst, steam: fire.steam, air, ice, snow, flow, reset() { for (const L of [SP, chips, puffs, rings]) for (const q of L) q.life = Math.min(q.life, 0); rings.forEach(r => { r.m.visible = false; }); glowK = 0; tick(0); snow.reset(); water.reset(); fire.reset(); air.reset(); ice.reset(); flow.reset(); } };
 }
 
 /** A ribbon that follows a fist or foot while it swings. */

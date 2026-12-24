@@ -28,9 +28,9 @@ export const ELEMENTS = {
     colors: { c1: 0x2f9c7c, c2: 0xaef5da, spark: '#8df2cf', trail: '#d2fff0', dust: '#e2f5ed' },
     about: 'The same stone, with the wind inside it. He is the quickest on his feet, he is never where you left him, and he loves to blow people off the edge.' },
   // mix: the two elements that make this one in the Mixing Lab. Until then it is locked.
-  ice: { name: 'Ice', role: 'Freeze and shatter', hp: 1950, speed: 1.02, punch: 30, abilities: ['shards', 'prison', 'skates', 'barrier'], ult: 'blizzard', mix: ['water', 'air'],
+  ice: { name: 'Ice', role: 'Freeze and shatter', hp: 1950, speed: 1.02, punch: 30, abilities: ['shards', 'prison', 'glacier', 'icequake'], ult: 'blizzard', mix: ['water', 'air'],
     colors: { c1: 0x62addf, c2: 0xe4f8ff, spark: '#c4f1ff', trail: '#eefbff', dust: '#eef8ff' },
-    about: 'The same stone, frozen to the core. He slows you down, locks you in a block of ice, and then he shatters it.' },
+    about: 'The same stone, frozen to the core. He slows you down, locks you in ice, and buries the whole map in snow.' },
 };
 // The five stones he can be made of, the same ones ELEMENT FUSION picks from.
 export const STONES = { slate: 'Slate', grey: 'Grey', sand: 'Sand', clay: 'Clay', brown: 'Brown' };
@@ -41,7 +41,7 @@ export const STONES = { slate: 'Slate', grey: 'Grey', sand: 'Sand', clay: 'Clay'
 export const ABILITIES = {
   boulder: { name: 'Boulder', low: true, text: 'Rolls at them. In the air, lift it and throw it', cd: sec(4), total: 48, rise: 11, at: 30, dmg: 100, v: .164, r: .63, chip: .25, guard: 61, range: [1.7, 9],
     air: { total: 42, rise: 3, at: 24, dmg: 110, splash: 66, near: 1.67, v: .228, float: 25 } },
-  spikes: { name: 'Spikes', low: true, text: 'Grow taller along a line', cd: sec(6.5), total: 43, at: 16, dmg: 120, n: 9, every: 4, first: 1.09, gap: .95, chip: .25, guard: 65, range: [1.2, 7.5] },
+  spikes: { name: 'Spikes', low: true, text: 'Grow taller along a line', cd: sec(6.5), total: 43, at: 16, dmg: 120, n: 9, every: 4, first: 1.09, gap: .95, h: .837, grow: .237, stay: 57, chip: .25, guard: 65, range: [1.2, 7.5] },
   grab: { name: 'Grab', low: true, text: 'Dash in and slam them. Ignores a block', cd: sec(8), total: 42, dash: [5, 25, .287], reach: 1.3, dmg: 150, slam: 31, slamTotal: 57, range: [1.6, 5] },
   mountain: { name: 'Mountain', low: true, text: 'Erupts inside the red circle. Hits don\'t stop him, and a block doesn\'t stop it', cd: sec(20), ready: sec(6), total: 96, mark: 3, at: 66, dmg: 240, r: 1.75, up: 114, stay: 150, h: 5.4, armored: true, range: [0, 8] },
   // Water. every: steps between hits while the beam is held. trap: how long they float. lash: when it leaves his hand. pull, lift: how long and how high it brings them in
@@ -70,10 +70,10 @@ export const ABILITIES = {
   // mark: the cold closes in. lock: from here on it stays where it is. at: the block shoots up, r wide and up to `high` off the floor. hold: how long they are frozen, mash: how much of that every button they press takes off.
   // burst: when the ice breaks. shatter: a hard hit breaks it early, and does this many times its damage on top.
   prison: { name: 'Ice Prison', low: true, text: 'Cold closes in around them and freezes them in a block of ice. Punch them while they can\'t move: the uppercut shatters it and hurts far more', cd: sec(9), total: 42, mark: 4, lock: 15, at: 22, far: 7.4, v: .05, r: .95, high: 1, dmg: 40, hits: '40 damage, and 90 more when the ice breaks', hold: 100, mash: 3, burst: 90, shatter: 1.6, chill: 110, chip: .5, guard: 55, range: [1.2, 6.6] },
-  // time: how long he skates. fast: how much faster. gap, life: how close together the frost is, and how long it lies there. nip, every: what it does to whoever stands on it. dmg: when he dashes into them.
-  skates: { name: 'Ice Skates', text: 'He glides nearly twice as fast and leaves frost that slows them down and hurts. Dash while you skate and you cut right through them', cd: sec(10), total: 20, at: 9, time: 210, fast: 1.7, dash: 1.2, again: .55, gap: .52, r: .46, life: 200, nip: 7, every: 20, chill: 40, dmg: 60, hits: '60 damage for a dash, and more from the frost', stun: 28, chip: .2, guard: 35, range: [2.2, 9] },
-  // ahead: where the wall comes up. hp: how many punches it takes. again: when he can blow it up. n, shard: the pieces that fly out of it. blow: right behind it.
-  barrier: { name: 'Ice Wall', low: true, text: 'A wall of ice shoots up and stops shots and people. Press it again, or punch it, and the wall blows up in their face', cd: sec(11), total: 34, at: 12, ahead: 1.45, r: .42, h: 2.5, life: 300, hp: 3, dmg: 70, up: .15, again: 30, snap: 26, snapAt: 9, n: 6, shard: 30, blow: 110, near: 1.9, hits: '70 damage if it comes up under them, 110 when it blows up', chill: 100, chip: .25, guard: 45, range: [.5, 3.4] },
+  // h, grow: how tall the first spike is, and how much taller each one gets. lean, tilt: the same for how far they lean over (radians). wider: how much further apart they stand each time. stay: then they break.
+  glacier: { name: 'Ice Spikes', low: true, text: 'A line of ice spikes races across the floor. Each one is bigger than the last and leans further over', cd: sec(7), total: 44, at: 16, dmg: 125, n: 8, every: 4, first: 1.2, gap: .90, wider: .07, h: 1.0, grow: .55, lean: .08, tilt: .105, stay: 54, chill: 120, chip: .25, guard: 65, range: [1.2, 8] },
+  // near, clear: how close they must be for the fists to hit, and how high up is safe. spikes: how far from him each ring stands, how tall it is, and when it comes up after the slam. stay: then they break.
+  icequake: { name: 'Ice Quake', low: true, text: 'He slams both fists into the ground, and giant ice spikes burst up all around him. Hits don\'t stop him', cd: sec(16), ready: sec(5), total: 62, at: 25, dmg: 80, near: 1.6, clear: .6, spikes: [[1.3, 2.1, 3], [2.2, 3.3, 7], [3.2, 4.5, 11], [4.25, 5.7, 15]], spikeDmg: 130, hits: '80 damage from the fists, and 130 more from the spikes', stay: 58, chill: 150, chip: .3, guard: 80, armored: true, range: [0, 4.6] },
 };
 /** Ice slows people down: how fast they still walk and dash. */
 export const CHILL = { walk: .6, dash: .75 };
@@ -97,9 +97,9 @@ export const ULTS = {
   // go, pass: the first rush, all along the floor. Only if it hits come the cuts (dmg is the rush and the cuts together), the hang in the sky and the drop. miss: when he can act again if it didn't.
   skybreaker: { name: 'Skybreaker', low: true, text: 'He turns into wind and vanishes. If his first rush hits, he cuts through them from every side, lifts them into the sky and breaks it with them. Jump twice to clear the rush', need: 1200, taken: .7, idle: .05,
     go: 32, pass: 43, cuts: [50, 57, 63, 69, 74, 79], hang: 90, fall: 106, land: 112, total: 146, miss: 80, high: 3.0, span: 1.5, rush: 100, cut: 40, dmg: 340, spikeDmg: 160, then: 'when they land', blocked: .5, drift: 0 },
-  // open: the storm breaks out. r: how far it reaches to each side, time: how long it lasts. nip, every: what it does to whoever is in it. At the end it freezes them (hold). dmg is everything the storm does, spikeDmg the freeze.
-  blizzard: { name: 'Blizzard', low: true, text: 'A blizzard breaks out around them. It slows them down and cuts them, and whoever is still in it at the end is frozen solid. Get out of the circle', need: 1200, taken: .7, idle: .05,
-    open: 30, land: 30, total: 64, r: 3.3, time: 176, every: 11, nip: 17, chill: 26, hold: 140, dmg: 270, spikeDmg: 130, then: 'when it freezes them', blocked: .5, drift: 0 },
+  // open: the storm breaks out, and it covers the whole map. time: how long it rages. nip, every: what it does to them, wherever they are. dmg: all of that together.
+  blizzard: { name: 'Blizzard', low: true, text: 'A blizzard buries the whole map in snow and ice. It slows them down, it keeps on hurting them wherever they go, and the snow on their screen makes it hard to see. A block takes half', need: 1200, taken: .7, idle: .05,
+    open: 30, land: 30, total: 58, time: 480, every: 15, nip: 14, chill: 26, dmg: 430, hits: 'About 430 damage in 8 seconds', blocked: .5, drift: 0 },
 };
 
 // The punches, with the numbers from Elemental Arena: 1, 2, 3, uppercut. The uppercut sends them up: jump after them for 1, 2, 3 and a slam back down. That is all: eight at most.

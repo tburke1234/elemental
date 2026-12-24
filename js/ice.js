@@ -1,9 +1,8 @@
-// The Ice powers: icicles, the prison, the skates, the wall and the Blizzard. Rules in sim.js, numbers in data.js.
+// The Ice powers: icicles, the prison, the line of spikes and the Ice Quake. The Blizzard is in snow.js. Rules in sim.js, numbers in data.js.
 // All the ice is cut like crystal: flat sides, bright edges, and frost and cracks inside.
 import * as THREE from 'three';
-import { ABILITIES, RULES, STAGE, ULTS } from './data.js';
+import { ABILITIES, RULES, STAGE } from './data.js';
 import { MIST, SNOW, GLINT, noise, soft } from './flow.js';
-import { Skin, tube, windSkin } from './surface.js';
 import { SHARED } from './golem.js';
 import { floorAt, ground } from './stage.js';
 
@@ -27,15 +26,23 @@ function lathe(rings, top, bottom) {
 }
 /** A crystal that stands on the floor: six sides, one of its shoulders higher than the others. 1 m tall, about .5 wide. */
 function crystal(seed) { const R = dice(seed), n = 6, ring = (y, r, tilt = 0) => many2(n, i => { const a = (i + R() * .35) / n * TAU; return new THREE.Vector3(Math.cos(a) * r, y + Math.cos(a - seed) * tilt, -Math.sin(a) * r); }), base = ring(0, .25), wide = base.map(p => new THREE.Vector3(p.x * 1.08, .22 + R() * .1, p.z * 1.08)), up = base.map(p => new THREE.Vector3(p.x * .80, .70 + (p.x + p.z) * .45 + R() * .05, p.z * .80)); return cut(lathe([base, wide, up], new THREE.Vector3(.03, 1, -.02), null)); }
+/** A spike: wide at the foot, sharp at the top, and a little crooked. 1 m tall, .25 to each side at the foot. Only the long ridges shine: with every edge lit it looks like tiles. */
+export function thorn(seed) {
+  const R = dice(seed), n = 6, a0 = many2(n, i => (i + (R() - .5) * .55) / n * TAU), side = a0.map(() => .84 + R() * .30), ring = (y, r, t = 0) => a0.map((a, i) => { const k = r * side[i] * (.94 + R() * .12); return new THREE.Vector3(Math.cos(a) * k + .06 * y * y, y + (R() - .5) * t, -Math.sin(a) * k); });
+  const rows = [ring(0, .25), ring(.22, .222, .16), ring(.58, .128, .22)], top = new THREE.Vector3(.08, 1, .01), P = [], N = [], E = [], a = V(), b = V(), m = V();
+  const tri = (...q) => { a.copy(q[1][0]).sub(q[0][0]); b.copy(q[2][0]).sub(q[0][0]); a.cross(b).normalize(); for (const [v, e] of q) { P.push(v.x, v.y, v.z); N.push(a.x, a.y, a.z); E.push(e); } };
+  for (let i = 0; i < n; i++) { const k = (i + 1) % n, mid = r => r[i].clone().lerp(r[k], .5), wide = r => r[i].distanceTo(r[k]) / 2; for (let j = 0; j < rows.length; j++) { const lo = rows[j], hi = rows[j + 1], M = [mid(lo), wide(lo)]; if (!hi) { tri([lo[i], 0], M, [top, 0]); tri(M, [lo[k], 0], [top, 0]); continue; } const H = [mid(hi), wide(hi)]; tri([lo[i], 0], M, H); tri([lo[i], 0], H, [hi[i], 0]); tri(M, [lo[k], 0], [hi[k], 0]); tri(M, [hi[k], 0], H); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aE', new THREE.Float32BufferAttribute(E, 1)); return g;
+}
 /** An icicle: it points along +x, 1 m long. */
-function icicle(seed) { const R = dice(seed), n = 5, ring = (x, r) => many2(n, i => { const a = i / n * TAU + R() * .3; return new THREE.Vector3(x, Math.cos(a) * r * (.85 + R() * .3), Math.sin(a) * r * (.85 + R() * .3)); }); return cut(lathe([ring(-.34, .06), ring(-.16, .105), ring(.10, .078)], new THREE.Vector3(.66, 0, 0), new THREE.Vector3(-.5, 0, 0))); }
+export function icicle(seed) { const R = dice(seed), n = 5, ring = (x, r) => many2(n, i => { const a = i / n * TAU + R() * .3; return new THREE.Vector3(x, Math.cos(a) * r * (.85 + R() * .3), Math.sin(a) * r * (.85 + R() * .3)); }); return cut(lathe([ring(-.34, .06), ring(-.16, .105), ring(.10, .078)], new THREE.Vector3(.66, 0, 0), new THREE.Vector3(-.5, 0, 0))); }
 /** The block around someone who is frozen: rough, eight-sided, a little wider at the bottom. */
 function slab() { const R = dice(77), n = 8, a0 = many2(n, i => (i + (R() - .5) * .5) / n * TAU), ring = (y, r, j, lift = 0) => a0.map((a, i) => new THREE.Vector3(Math.cos(a) * r * (1 + (R() - .5) * j), y + (R() - .5) * lift, -Math.sin(a) * r * .78 * (1 + (R() - .5) * j))); return cut(lathe([ring(-.04, .92, .1), ring(.50, .98, .14, .3), ring(1.40, 1.00, .14, .3), ring(2.02, .80, .16, .3)], new THREE.Vector3(.14, 2.50, .05), null)); }
 function chipGeo() { const R = dice(31), v = [[1, 0, 0], [-.8, .1, .3], [0, .9, .1], [.1, -.8, -.2], [.1, .1, .8], [-.1, 0, -.9]].map(p => new THREE.Vector3(...p).multiplyScalar(.5 * (.7 + R() * .6))), T = [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]]; return cut(T.map(t => t.map(i => v[i]))); }
 
 // ---------- what it looks like ----------
 /** clear: how much you see through the middle of a side. side: which sides to draw. */
-function iceMat({ clear = .12, side = THREE.FrontSide, solid = true, glow = 0 } = {}) {
+export function iceMat({ clear = .12, side = THREE.FrontSide, solid = true, glow = 0 } = {}) {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: solid, side, uniforms: { uN: { value: noise() }, uM: { value: soft() }, uTime: SHARED.uTime, uK: { value: new THREE.Vector4(0, 1, 0, glow) }, uClear: { value: clear } },
     vertexShader: `attribute float aE;varying vec3 vN,vP,vO,vI;varying float vE;void main(){vec3 p=position,n=normal;vO=position;vI=vec3(0.,0.,0.);float s=1.;
 #ifdef USE_INSTANCING
@@ -60,7 +67,7 @@ float al=clamp(1.-uClear*(1.-max(max(edge,f*.9),max(web,vein+frost*.3)))+s,0.,1.
 }` });
 }
 /** Frost that has crept over the floor: feathery at the rim, with bright needles in it. k: x how far it has grown (0 to 1), y alpha, z seed, w how white */
-const FROST = `float grow(vec2 v,float seed){float a=atan(v.y,v.x)/6.28319;return 1.-length(v)+(texture2D(uM,vec2(a*2.+seed,seed*1.7)).x-.5)*.34+(texture2D(uN,vec2(a*3.,seed+.3)).y-.5)*.26;}
+const FROST = `float grow(vec2 v,float seed){float a=atan(v.y,abs(v.x)+abs(v.y)<1e-4?1.:v.x)/6.28319;return 1.-length(v)+(texture2D(uM,vec2(a*2.+seed,seed*1.7)).x-.5)*.34+(texture2D(uN,vec2(a*3.,seed+.3)).y-.5)*.26;}
 vec4 frost(vec2 v,vec2 w,vec4 k){float d=grow(v/max(k.x,.01),k.z);vec4 n=texture2D(uN,w*.21+k.z),m=texture2D(uN,w*.52-k.z);float g=abs(n.x-.5),h=abs(m.y-.5),needle=pow(max(0.,1.-g*4.6),6.)+pow(max(0.,1.-h*4.6),7.)*.7,in1=smoothstep(.0,.16,d),rim=smoothstep(.0,.05,d)*(1.-smoothstep(.06,.24,d));
 vec3 C=mix(vec3(.05,.27,.56),vec3(.36,.70,.92),clamp(n.z*.8+needle*.4,0.,1.));C=mix(C,vec3(.80,1.0,1.10),clamp(needle*.7+rim*.8+k.w,0.,1.));return vec4(C,clamp(in1*(.30+.26*n.w+.5*needle)+rim*.5+k.w*in1*.5,0.,.94)*k.y);}`;
 const EDGES = `if(abs(vW.x)>${RULES.edge.toFixed(2)}||vW.z>${STAGE.front.toFixed(2)}||vW.z<-${STAGE.back.toFixed(2)})discard;`;
@@ -83,8 +90,11 @@ export function makeIce(scene, flow) {
   const each = (g, mat, n, order) => { const m = new THREE.InstancedMesh(g, mat, n); m.frustumCulled = false; m.renderOrder = order; m.setColorAt(0, C.setRGB(0, 0, 0)); m.count = 0; m.visible = false; scene.add(m); return { m, n: 0, max: n }; };
   /** Draws one more of something, this frame. a, b, c: what the shader should know about it. */
   const put = (L, a = 0, b = 0, c = 0) => { if (L.n >= L.max) return; O.updateMatrix(); L.m.setMatrixAt(L.n, O.matrix); L.m.setColorAt(L.n++, C.setRGB(a, b, c)); }, send = L => { L.m.count = L.n; L.m.visible = L.n > 0; if (L.n) { L.m.instanceMatrix.needsUpdate = L.m.instanceColor.needsUpdate = true; } L.n = 0; };
-  const solid = iceMat({ clear: .10 }), cry = many2(3, i => each(crystal([5, 23, 71][i]), solid, 44, 2)), ici = each(icicle(9), iceMat({ clear: .04, glow: .10 }), 72, 2), chips = each(chipGeo(), solid, 150, 2), floor = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), track = each(floor, frostMat(true), 44, 1);
+  const solid = iceMat({ clear: .10 }), cry = many2(3, i => each(crystal([5, 23, 71][i]), solid, 44, 2)), ici = each(icicle(9), iceMat({ clear: .04, glow: .10 }), 72, 2), chips = each(chipGeo(), solid, 150, 2), floor = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), track = each(floor, frostMat(true), 36, 1), spikes = many2(2, i => each(thorn([13, 41][i]), solid, 110, 2)), LEAN = new THREE.Euler();
   const spike = (i, x, y, z, r, h, tilt = 0, lean = 0, turn = 0, crack = 0, glow = 0) => { if (h < .02) return; O.position.set(x, y, z); O.rotation.set(lean, turn, tilt); O.scale.set(r / .25, h, r / .25); put(cry[i % 3], crack, 0, glow); };
+
+  /** A big spike. tilt: how far it leans to the left (+) or right (-), lean: toward the camera, turn: around itself, before it leans. */
+  const stab = (i, x, y, z, r, h, tilt = 0, lean = 0, turn = 0, crack = 0, glow = 0) => { if (h < .03) return; O.position.set(x, y, z); O.quaternion.setFromEuler(LEAN.set(lean, turn, tilt, 'ZXY')); O.scale.set(r / .25, h, r / .25); put(spikes[i % 2], crack, 0, glow); };
 
   // ---------- small stuff ----------
   const snow = (x, y, z, vx, vy, vz, size, life, o = {}) => add(SNOW, x, y, z, vx, vy, vz, size, life, { drag: 1.2, g: 1.2, turb: 3, heat: rnd(.2, 1), ...o });
@@ -109,10 +119,10 @@ export function makeIce(scene, flow) {
   }
 
   // ---------- icicles ----------
-  const SN = 90, tails = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(-.5, 0, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide, vertexShader: 'varying vec2 v;varying float k;void main(){v=uv;k=instanceColor.r;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;varying float k;void main(){float y=abs(v.y-.5)*2.,w=mix(.10,1.,v.x*v.x),a=smoothstep(w,w*.25,y)*pow(v.x,1.5)*k,c=smoothstep(w*.45,0.,y);gl_FragColor=vec4(mix(vec3(.20,.62,1.),vec3(1.05,1.2,1.3),c)*a,a*.55);}' }), SN), TL = { m: tails, n: 0, max: SN }; tails.frustumCulled = false; tails.renderOrder = 5; tails.setColorAt(0, C.setRGB(0, 0, 0)); tails.count = 0; scene.add(tails);
+  const SN = 90, tails = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(-.5, 0, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide, vertexShader: 'varying vec2 v;varying float k;void main(){v=uv;k=instanceColor.r;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;varying float k;void main(){float y=abs(v.y-.5)*2.,w=mix(.10,1.,v.x*v.x),a=(1.-smoothstep(w*.25,w,y))*pow(max(v.x,0.),1.5)*k,c=1.-smoothstep(0.,w*.45,y);gl_FragColor=vec4(mix(vec3(.20,.62,1.),vec3(1.05,1.2,1.3),c)*a,a*.55);}' }), SN), TL = { m: tails, n: 0, max: SN }; tails.frustumCulled = false; tails.renderOrder = 5; tails.setColorAt(0, C.setRGB(0, 0, 0)); tails.count = 0; scene.add(tails);
   function flying(x, y, z, a, size, spin, tail = 0, glow = .1) { O.position.set(x, y, z); O.quaternion.setFromAxisAngle(D.set(0, 0, 1), a).multiply(Q.setFromAxisAngle(X, spin)); O.scale.set(size, size * 1.15, size * 1.15); put(ici, 0, 0, glow); if (tail > .05) { O.position.set(x - Math.cos(a) * size * .1, y - Math.sin(a) * size * .1, z); O.rotation.set(0, 0, a); O.scale.set(tail, size * .34, 1); put(TL, Math.min(1, tail)); } }
   function drawShards(w, dt) {
-    w.shards.forEach((b, i) => { const a = Math.atan2(b.vy, b.vx), z = b.big ? ((b.n * 5) % 7 - 3) * .16 : (b.n % 2 ? .12 : -.08) * b.n; flying(b.x, b.y, z, a, b.big ? .92 : b.air ? .74 : .82, clock * 9 + i * 2, Math.min(1.5, b.t * .16)); for (let n = many(.45, dt); n--;) snow(b.x - Math.cos(a) * .3, b.y - Math.sin(a) * .3, z, b.vx * 14 + rnd(-.4, .4), b.vy * 14 + rnd(-.4, .4), 0, rnd(.012, .03), rnd(.25, .5), { g: 2 }); if (many(.10, dt)) glint(b.x, b.y, z + .1, .13, .3); });
+    w.shards.forEach((b, i) => { const a = Math.atan2(b.vy, b.vx), z = (b.n % 2 ? .12 : -.08) * b.n; flying(b.x, b.y, z, a, b.air ? .74 : .82, clock * 9 + i * 2, Math.min(1.5, b.t * .16)); for (let n = many(.45, dt); n--;) snow(b.x - Math.cos(a) * .3, b.y - Math.sin(a) * .3, z, b.vx * 14 + rnd(-.4, .4), b.vy * 14 + rnd(-.4, .4), 0, rnd(.012, .03), rnd(.25, .5), { g: 2 }); if (many(.10, dt)) glint(b.x, b.y, z + .1, .13, .3); });
     if (w.shards[0]) { const b = w.shards[w.shards.length >> 1]; light(b.x, b.y, .8, COLD, .5); shine(b.x, 1.5, COLD, .08); }
     w.f.forEach(f => {                              // they grow in the air in front of him, and then they are off
       if (f.state !== 'ability' || f.ab !== 'shards') return; const S = ABILITIES.shards, A = f.air ? S.air : S; if (f.t > A.at) return; const g = back((f.t - 2) / (A.at - 3));
@@ -140,52 +150,56 @@ export function makeIce(scene, flow) {
     });
   }
 
-  // ---------- skates ----------
-  function drawSkates(w, dt, golems) {
-    for (const q of w.frost) { const u = Math.min(1, q.t / 8), end = clamp((ABILITIES.skates.life - q.t) / 26, 0, 1), s = q.n / 97; O.position.set(q.x, .012 + s * .003, (s - .5) * .24); O.rotation.set(0, s * 6, 0); O.scale.set(.66, 1, .62); put(track, .35 + .65 * u, .95 * end, s); const h = (.16 + .30 * ((s * 7.7) % 1)) * back(q.t / 9) * end; spike(q.n, q.x + (s - .5) * .3, 0, .55 * (((s * 5.3) % 1) - .5) * 2, .06, h, (s - .5) * .9, .3 * (((s * 3.1) % 1) - .5), q.n); if (q.n % 2) spike(q.n + 1, q.x - .15, 0, -.4 * (((s * 9.1) % 1) - .5) * 2, .045, h * .7, (.5 - s) * 1.1, 0, q.n); if (many(.012, dt)) glint(q.x + rnd(-.3, .3), .15, rnd(-.3, .6), .16, .5); }
+  // ---------- the line of spikes, and the ones all around him ----------
+  /** A bunch of small ones at the foot of a big one. They grow a moment later. */
+  function bunch(n, x, z, r, h, u, tilt, seed, glow) { for (let k = 0; k < 4; k++) { const a = seed * 1.7 + k * 1.9, q = ((seed * 13 + k * 29) % 17) / 17, side = Math.cos(a), deep = Math.sin(a); stab(n + k, x + side * r * 1.15, -.04, z + deep * r * .95, r * (.34 + .18 * q), h * (.20 + .24 * q) * u, tilt * .8 - side * .30, deep * .34, a, 0, glow); } }
+  const drawLines = (w, dt) => w.lines.forEach(l => {
+    if (l.ab !== 'glacier') return; const S = ABILITIES.glacier.stay;
+    for (const s of l.list) {
+      if (s.k <= 0) continue; const u = back(s.t / 7), fresh = Math.exp(-s.t / 7), end = clamp((s.t - S + 16) / 16, 0, 1), r = .15 + .105 * s.h, z = s.n % 2 ? .16 : -.24, tilt = -l.dir * s.lean * (.55 + .45 * u), shiver = end * .03 * Math.sin(s.t * 2.1 + s.n), glow = fresh * .9;
+      stab(s.n, s.x + shiver, -.06, z, r, s.h * u, tilt, z * .12, s.n * 1.9, end * .9, glow); bunch(s.n, s.x + shiver, z, r * 1.25, s.h, back((s.t - 2) / 8), tilt, s.n + 3, glow);
+      O.position.set(s.x + l.dir * r, .016 + s.n * .0008, 0); O.rotation.set(0, s.n * 2.3, 0); const R = (.75 + .16 * s.n) * Math.min(1, .35 + s.t / 9); O.scale.set(R, 1, Math.min(2.2, R * 1.05)); put(track, 1, .95 * (1 - end * .5), (s.n * .137) % 1);
+      if (s.t < 14) for (let n = many(1.1, dt); n--;) mist(s.x + rnd(-.5, .5) + l.dir * s.tip * rnd(0, .4), rnd(.1, s.top * .6), rnd(-.3, .6), l.dir * rnd(.5, 2.5), rnd(0, 1), rnd(.3, .6), rnd(.5, .9), .4); if (many(.05, dt)) glint(s.x + l.dir * s.tip * rnd(.1, .9), s.top * rnd(.2, .95), .5, .24, .5);
+    }
+    const s = l.list.at(-1); if (s) { const k = Math.exp(-s.t / 14); light(s.x + l.dir * .6, 1.2, 1.1, COLD, .35 + 1.0 * k); shine(s.x, 1.4 + s.h * .4, COLD, .10 + .35 * k); }
+  });
+  /** Where the spikes of an Ice Quake stand. Each pair in the rules is part of a whole ring: tall at the sides and behind, short in front, so that nobody is hidden. */
+  const plan = new WeakMap(), ringOf = c => {
+    if (plan.has(c)) return plan.get(c); const R = dice(97), list = ABILITIES.icequake.spikes.flatMap(([d, h], n) => { const m = 8 + n * 2; return many2(m, i => { const a = i / m * TAU, side = Math.abs(Math.cos(a)), sharp = side > .97, front = Math.sin(a) > .2; return { n, i, side: Math.cos(a) >= 0 ? 1 : 0, x: Math.cos(a) * d * (sharp ? 1 : .92 + R() * .16), z: sharp ? 0 : Math.sin(a) * Math.min(2.25, d * .74), h: h * (sharp ? 1 : front ? .13 + .16 * side : .52 + .34 * R()), a, spin: R() * 6, late: sharp ? 0 : R() * 5, big: sharp }; }); }); plan.set(c, list); return list;
+  };
+  const drawCrowns = (w, dt) => w.crowns.forEach(c => {
+    const Q = ABILITIES.icequake, open = out3(c.t / 16); let gone = true;
+    for (const q of ringOf(c)) {
+      const s = c.list[q.n * 2 + q.side], t = s.t - q.late, x = c.x + q.x; if (s.t > Q.stay || Math.abs(x) > RULES.edge - .1) continue; gone = false; if (t <= 0) continue; const u = back(t / 7), end = clamp((s.t - Q.stay + 18) / 18, 0, 1), fresh = Math.exp(-t / 8), lean = .14 + .085 * q.n, r = .14 + .092 * q.h, shiver = end * .03 * Math.sin(s.t * 2.3 + q.i);
+      const tilt = -Math.cos(q.a) * lean; stab(q.i, x + shiver, -.06, q.z, r, q.h * u, tilt, Math.sin(q.a) * lean, q.spin, end * .9, fresh * .9); if (q.big) bunch(q.i, x + shiver, q.z, r * 1.2, q.h * .8, back((t - 2) / 8), tilt, q.n * 5 + q.side, fresh * .9); if (many(.012, dt)) glint(x + rnd(-.3, .3), q.h * rnd(.2, .9), q.z + .4, .24, .5);
+    }
+    if (gone) return; const left = clamp((Q.stay + 15 - c.t) / 18, 0, 1), k = Math.exp(-c.t / 16); sheet(c.x, 5.4 * open, 2.7 * Math.min(1, open * 1.4), 1, .95 * left, .5 * k); light(c.x, 1.3, 1.6, COLD, .5 + 1.8 * k); shine(c.x, 5 * open + .5, COLD, (.16 + .7 * k) * left);
+    if (c.t < 22) for (let n = many(3, dt); n--;) { const D = Math.random() < .5 ? -1 : 1, d = rnd(.3, .6) + 4.4 * open; if (Math.abs(c.x + D * d) < RULES.edge) mist(c.x + D * d, rnd(.05, .5), rnd(-1.2, 1.4), D * rnd(2, 5), rnd(0, .7), rnd(.5, .9), rnd(.5, .9), .5); }
+  });
+  /** Before the slam the cold gathers around both of his fists. The same when he calls the blizzard. */
+  function drawFists(w, dt, golems) {
     w.f.forEach((f, i) => {
-      if (!(f.skate > 0)) return; const g = golems?.[i], k = Math.min(1, f.skate / 20); if (g) for (const j of ['ftR', 'ftL']) { g.world(j, P); O.position.set(P.x, P.y - .10, P.z); O.quaternion.setFromAxisAngle(D.set(0, 0, 1), f.face > 0 ? 0 : Math.PI); O.scale.set(.62 * k, .34 * k, .16 * k); put(ici, 0, 0, .35); }
-      const v = Math.abs(f.vx); if (f.y === 0 && v > .02) for (let n = many(1.6 + v * 14, dt); n--;) snow(f.x - Math.sign(f.vx) * rnd(.1, .5), rnd(.02, .12), rnd(-.3, .4), -f.vx * 60 * rnd(-.1, .5), rnd(.6, 2.6), rnd(-.8, .8), rnd(.014, .04), rnd(.25, .6), { g: 6, stretch: .08 });
-      if (f.state === 'dash') { for (let n = many(4, dt); n--;) snow(f.x + rnd(-.3, .3), f.y + rnd(.1, 1.9), rnd(-.4, .4), -f.vx * 20, rnd(-.3, .6), 0, rnd(.02, .05), rnd(.2, .4), { stretch: .3, g: 0 }); light(f.x, f.y + 1, 1, COLD, .7); }
+      const slam = f.state === 'ability' && f.ab === 'icequake' && f.t < ABILITIES.icequake.at, call = f.state === 'ult' && f.r.ult === 'blizzard'; if (!slam && !call) return; const g = golems?.[i], u = Math.min(1, f.t / (slam ? 20 : 30));
+      if (g) for (const j of ['fistR', 'fistL']) { g.world(j, P); for (let n = many(1.6 * u, dt); n--;) { const a = rnd(0, TAU), d = rnd(.5, 1.0); snow(P.x + Math.cos(a) * d, P.y + Math.sin(a) * d, P.z + rnd(-.3, .3), -Math.cos(a) * 4.4 - Math.sin(a) * 2, -Math.sin(a) * 4.4 + Math.cos(a) * 2, 0, rnd(.015, .04), .2, { drag: 0, g: 0, stretch: .1 }); } if (many(.35 * u, dt)) glint(P.x + rnd(-.3, .3), P.y + rnd(-.3, .3), P.z + .3, .26, .25); for (let n = many(.5 * u, dt); n--;) mist(P.x, P.y, P.z, rnd(-.4, .4), rnd(-.3, .5), .3, .5, .4); }
+      if (call) for (let n = many(7 * u, dt); n--;) { const a = rnd(0, TAU), d = rnd(.7, 1.9), v = 5.5; snow(f.x + Math.cos(a) * d, f.y + rnd(0, 2.8), Math.sin(a) * d * .7, Math.sin(a) * v, rnd(1.5, 4.5), -Math.cos(a) * v * .7, rnd(.016, .045), rnd(.3, .6), { stretch: .15, drag: .4, g: 0 }); }
+      light(f.x, f.y + 2, 1.2, COLD, .3 + 1.1 * u); shine(f.x, 1.6 + u, COLD, .3 * u);
     });
   }
   /** Whoever is slowed down has rime on him, and it falls off as he moves. */
   const drawChill = (w, dt) => w.f.forEach(f => { if (!(f.chill > 0) || f.state === 'frozen') return; for (let n = many(.55, dt); n--;) snow(f.x + rnd(-.5, .5), f.y + rnd(.3, 2), rnd(-.2, .5), rnd(-.2, .2), rnd(-.4, .1), 0, rnd(.012, .03), rnd(.4, .8), { g: 1.6 }); if (many(.05, dt)) glint(f.x + rnd(-.5, .5), f.y + rnd(.3, 2), .5, .14, .4); });
 
-  // ---------- the wall ----------
-  const WALL = [[-.02, -1.35, .30, .92, .06], [.10, -.95, .32, 1.02, -.05], [-.14, -.62, .27, .90, .10], [.06, -.28, .33, .98, .03], [-.10, .06, .28, .80, .07], [.13, .22, .24, .66, -.10], [-.04, .52, .25, .56, .05], [.16, .74, .17, .34, -.24], [-.20, .72, .16, .30, .28], [-.30, .16, .15, .38, .34], [.32, -.08, .14, .34, -.36]];
-  const drawWalls = (w, dt) => w.walls.forEach(q => {
-    const sink = q.t > ABILITIES.barrier.life ? 1 - q.k : 0, crack = q.hp < 3 ? (3 - q.hp) * .5 : 0; q.jolt = 0; WALL.forEach(([x, z, r, h, tilt], n) => { const u = back((q.t - n % 4 * 1.2) / 7); spike(n, q.x + x * q.dir, -.04 - sink * q.h, z, r * (.8 + .2 * u), q.h * h * Math.max(0, u), tilt * q.dir, (z > .4 ? .12 : 0) - z * .03, n * 1.9, crack); }); sheet(q.x, 1.25, 1.75, Math.min(1, q.t / 12), .85 * (1 - sink));
-    if (many(.14, dt)) glint(q.x + rnd(-.4, .4), rnd(.2, 2.3), .7, .2, .5); for (let n = many(.3, dt); n--;) mist(q.x + rnd(-.8, .8), rnd(0, .3), rnd(-.2, .9), rnd(-.4, .4), .05, rnd(.2, .4), 1.1, .28); light(q.x, 1.3, 1, COLD, .3);
-  });
-
-  // ---------- the blizzard ----------
-  const HN = 60, gale = many2(4, i => ({ pts: many2(HN, V), s: new Skin(scene, HN, 9, windSkin({ scale: [1.2, 1], speed: 2.4, thick: .8, solid: 1, cold: true }), { round: true, order: 6 }) })); let blow = 0;
-  function drawStorm(w, dt) {
-    const s = w.storm, U = ULTS.blizzard, on = s && s.t < U.time; blow += ((on ? 1 : 0) - blow) * Math.min(1, dt * (on ? 3 : 7)); if (!s) { gale.forEach(q => q.s.hide()); return; }
-    const R = U.r, u = ease(s.t / 26), late = clamp((s.t - U.time + 50) / 50, 0, 1), after = clamp((s.t - U.time) / 40, 0, 1), k = blow;
-    sheet(s.x, R * 1.08, 2.7, .2 + .8 * u, .95 * (1 - ease((after - .5) * 2)), on ? late * late * .35 : s.quiet ? 0 : .5 * (1 - after));
-    for (let n = 0; n < 18; n++) { const a = (n + .5) / 18 * TAU, r1 = R * (.97 + .06 * ((n * 7) % 5) / 5), h = (.45 + .6 * ((n * 13) % 7) / 7) * back((s.t - n % 5 * 2) / 12) * (1 - ease(after * 1.6 - .3)), z = Math.sin(a) * 1.9 - .1; spike(n, s.x + Math.cos(a) * r1, -.02, z, .15, h * (z > .9 ? .6 : 1), -Math.cos(a) * .32, Math.sin(a) * .25, n, 0, .1 + .5 * late * (.6 + .4 * Math.sin(clock * 14 + n))); }
-    if (!on && !s.quiet) for (let n = 0; n < 20; n++) { const a = n * 2.4, d = Math.sqrt((n + .5) / 20) * R * .92, h = (.9 + 1.5 * ((n * 11) % 7) / 7) * back((s.t - U.time - d * 1.3) / 5) * (1 - ease((after - .45) / .5)), z = Math.sin(a) * d * .55 - .35; if (Math.abs(Math.cos(a) * d + s.x) < RULES.edge) spike(n, s.x + Math.cos(a) * d, -.02, z, .17 + .05 * (n % 3), h * (z > .5 ? .45 : 1), Math.sin(n) * .25, Math.cos(n) * .2, n, 0, .3 * (1 - after)); }
-    gale.forEach((q, c) => { if (k < .02) return q.s.hide(); const y0 = .35 + c * .95, r1 = R * (.74 + .10 * c), turn = -clock * (4.6 - c * .4) + c * 1.7; q.pts.forEach((p, n) => { const t = n / (HN - 1), a = turn + t * 4.4; p.set(s.x + Math.cos(a) * r1 * (.9 + .1 * Math.sin(t * 9 + clock * 3)), y0 + t * .8 + .12 * Math.sin(a * 2 + clock * 4), Math.sin(a) * 1.5); }); tube(q.s, q.pts, t => (.05 + .10 * t) * Math.sin(Math.min(1, t * .98 + .01) * 3.1416) ** .6 * u + .001, () => .5, t => k * .85 * Math.min(1, t * 5) * Math.min(1, (1 - t) * 6), 3, 0); });
-    if (on) {
-      for (let n = many(15 * u + 5 * late, dt); n--;) { const a = rnd(0, TAU), d = Math.sqrt(Math.random()) * R, v = 5 + d * 2.2, z = Math.sin(a) * d * .55; snow(s.x + Math.cos(a) * d, rnd(.05, 4.4), z, Math.sin(a) * v, rnd(-1.8, .5), -Math.cos(a) * v * .55, rnd(.016, .046), rnd(.25, .5), { stretch: .20, drag: .3, g: 0, turb: 9 }); }
-      for (let n = many(.9 * u, dt); n--;) { const a = rnd(0, TAU), d = rnd(.3, 1) * R; mist(s.x + Math.cos(a) * d, rnd(.1, 2.6), Math.sin(a) * d * .4 - .4, Math.sin(a) * 3, rnd(-.1, .4), rnd(.6, 1.1), rnd(.6, 1), .34); } if (many(.5, dt)) glint(s.x + rnd(-R, R), rnd(.2, 3.4), rnd(-.4, .8), .22, .35);
-      light(s.x, 2.2, 1.4, '#9fdcff', .9 + .5 * late); shine(s.x, R * 1.1, '#8fd8ff', .16 + .16 * late);
-    } else if (!s.quiet) { light(s.x, 1.4, 1.4, '#d2f3ff', 2 * (1 - after)); shine(s.x, R * 1.4, '#c4efff', .5 * (1 - after)); }
-  }
-
   // ---------- moments ----------
   /** The ice around someone breaks. */
   function shatter(x, y, k = 1) { debris(x, y + 1.15, 46 * k, 7.5, { wide: .6, tall: .95, size: 1.35, long: .35 }); puff(x, y + 1.2, 34 * k, 6.5, { wide: .6, tall: .9, size: 1.5 }); for (let i = 6; i--;) mist(x + rnd(-.7, .7), y + rnd(.2, 2), rnd(-.2, .5), rnd(-2, 2), rnd(-.2, 1), rnd(.5, .9), rnd(.6, 1.1), .5); }
   function erupt(x, k = 1) { puff(x, .3, 26 * k, 6, { dir: 1.57, spread: .9, wide: .7, size: 1.3 }); debris(x, .2, 14 * k, 6, { wide: .7, size: .9 }); }
-  function deepfreeze(x, r) { for (let i = 9; i--;) { const d = rnd(-1, 1) * r; if (floorAt(x + d, 0)) { puff(x + d, .4, 14, 7, { dir: 1.57, spread: .7, wide: .5, size: 1.5 }); debris(x + d, .2, 5, 6, { wide: .4 }); } } for (let i = Math.round(46 * flow.amount); i--;) { const a = rnd(0, TAU), v = rnd(6, 15); snow(x + Math.cos(a) * .6, rnd(.3, 2.4), Math.sin(a) * .5, Math.cos(a) * v, rnd(-.5, 1.5), Math.sin(a) * v * .4, rnd(.03, .07), rnd(.3, .7), { stretch: .16, drag: 2.4, g: 0 }); } }
+  /** A big spike breaks: from the foot to the tip, all at once. dir: which way it leans. */
+  function fell(x, h, big) { debris(x, h * .32, 7 + h * 2.6, 3.4 + h * .5, { wide: .35, tall: h * .3, deep: big ? 1.5 : .5, size: 1.0 + h * .12, long: .4 }); puff(x, h * .3, 7 + h * 2, 3 + h * .4, { wide: .4, tall: h * .3, size: 1.3 }); }
 
   /** One picture of the ice in the world. */
   function draw(w, dt, golems) {
     clock += dt; for (const m of disc) m.visible = false; dn = 0;
-    drawStorm(w, dt); drawCages(w, dt); drawWalls(w, dt); drawShards(w, dt); drawSkates(w, dt, golems); drawChill(w, dt); drawChips(dt); for (const L of [...cry, ici, chips, track, TL]) send(L);
+    drawCages(w, dt); drawLines(w, dt); drawCrowns(w, dt); drawShards(w, dt); drawFists(w, dt, golems); drawChill(w, dt); drawChips(dt); for (const L of [...cry, ...spikes, ici, chips, track, TL]) send(L);
   }
-  function reset() { for (const c of CH) c.life = 0; for (const c of cages) { c.k = 0; c.g.visible = false; } blow = 0; gale.forEach(q => q.s.hide()); }
-  return { draw, reset, puff, debris, shatter, erupt, deepfreeze, glint, mist };
+  function reset() { for (const c of CH) c.life = 0; for (const c of cages) { c.k = 0; c.g.visible = false; } }
+  return { draw, reset, puff, debris, shatter, erupt, fell, glint, mist };
 }

@@ -107,8 +107,8 @@ export function play(name, o = {}) {
     case 'freeze': tone(t, .4, .7, 'sine', 120, 46); hiss(t, .16, .7, 'highpass', 2400, 5200, .7); for (let i = 0; i < 9; i++) tone(t + i * .018, .34, .09, 'triangle', (1300 + 330 * i) * r, 1200 + 300 * i); snaps(t + .04, 12, .3, .3); break;
     case 'crackice': snaps(t, 7, .5, .12); tone(t, .1, .22, 'triangle', 1700 * r, 700); hiss(t, .08, .4, 'highpass', 3000, 4600, .8); break;
     case 'shatter': pow(t, 1.5, 1, .8); hiss(t, .5, .8, 'highpass', 3200, 6500, .6); for (let i = 0; i < 20; i++) { const f = 1800 + Math.random() * 4200; tone(t + Math.random() * .42, .08 + Math.random() * .16, .10, 'triangle', f, f * .93); } snaps(t + .02, 22, .4, .5); break;
-    case 'skate': hiss(t, .26, .34, 'bandpass', 2600 * r, 4600, 1.6); tone(t, .3, .06, 'triangle', 1500, 2700); break;
-    case 'glide': hiss(t, .2, .10 * (o.k || 1), 'bandpass', 3600 * r, 2700, 2); break;
+    case 'thorn': { const k = o.k || .5; stone(t, .7 + k, .35 + .45 * k); hiss(t, .16 + .2 * k, .4, 'highpass', 2600 - 900 * k, 5400, .7); for (let i = 0; i < 4; i++) tone(t + i * .012, .16 + .2 * k, .07, 'triangle', (1900 - 900 * k + 330 * i) * r, (1700 - 800 * k + 300 * i) * r); if (k > .8) rumble(t, .5, .5); break; }
+    case 'icequake': tone(t, 1.1, 1, 'sine', 104, 24); pow(t, 1.8, .7, 1); stone(t, 2, 1); hiss(t, .8, .8, 'highpass', 1900, 5800, .6); rumble(t, 1.2, .9); for (let i = 0; i < 10; i++) tone(t + .03 + i * .022, .5, .08, 'triangle', 820 + 240 * i, 800 + 236 * i); snaps(t + .05, 20, .35, .5); break;
     case 'icewall': stone(t, 1.7, .8); rumble(t, .5, .5); hiss(t, .3, .5, 'highpass', 2600, 5200, .7); for (let i = 0; i < 8; i++) tone(t + i * .028, .26, .08, 'triangle', (900 + 300 * i) * r, 880 + 290 * i); break;
     case 'blizzard': hiss(t, 2, .9, 'bandpass', 300, 1500, .7); hiss(t, 1.8, .4, 'highpass', 2200, 4800, .6); tone(t, 1.4, .5, 'sine', 64, 120); rumble(t, 1.4, .5); break;
     case 'deepfreeze': tone(t, 1.3, .9, 'sine', 110, 28); hiss(t, .9, .8, 'highpass', 2000, 6200, .6); for (let i = 0; i < 16; i++) tone(t + i * .02, .6, .09, 'triangle', 900 + 270 * i, 890 + 265 * i); snaps(t + .05, 24, .4, .6); rumble(t, 1.1, .5); break;

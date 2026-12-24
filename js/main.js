@@ -41,13 +41,19 @@ let composer, bloom, tier = 0, fixed = false, arena, fighters = [], realm, inMen
 try { const q = localStorage.getItem('bb-quality'); if (q === 'high') fixed = true; else if (q === 'low') { fixed = true; tier = 3; } else tier = Math.min(3, +localStorage.getItem('bb-tier') || 0); } catch { /* fine */ }
 const wetness = () => !inMenu && TIERS[tier].wet && arena?.wet || 0;
 const glow = () => inMenu || !arena ? .32 : arena.bloom;
+/** One broken pixel (not a number) must never reach the glow: it would smear it over the whole picture, and that turns black. */
+function mend(bloom, out) {
+  const a = bloom.materialHighPassFilter, b = out.material, put = (m, was, now) => { if (!m.fragmentShader.includes(was)) console.warn('the glow has changed'); m.fragmentShader = m.fragmentShader.replace(was, now); };
+  put(a, 'vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv ); if (any(greaterThanEqual(floatBitsToUint(texel) & 0x7fffffffu, uvec4(0x7f800000u)))) texel = vec4(0.); texel = clamp(texel, 0., 60.);');
+  put(b, 'gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = clamp(texture2D( tDiffuse, vUv ), 0., 60.);');
+}
 function resize() {
   const w = innerWidth, h = innerHeight, Q = TIERS[tier], pr = Math.min(Math.max(1, devicePixelRatio || 1) * (Q.pr < 1 ? Q.pr : 1), Q.pr);
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
-  if (Q.post && !composer) { composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .3, .55, .92); composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass()); }
+  if (Q.post && !composer) { composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .3, .55, .92); composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass()); mend(bloom, composer.passes[2]); }
   if (Q.post) { composer.setPixelRatio(pr); composer.setSize(w, h); bloom.strength = glow(); }
   if (sun.shadow.mapSize.x !== Q.sh) { sun.shadow.mapSize.set(Q.sh, Q.sh); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  if (fx) fx.flow.amount = [1, .85, .7, .5, .35][Math.min(4, tier)] * (opts.small ? .75 : 1); arena?.busy?.(Q.busy); fighters.forEach(b => b.reflect(wetness())); camera.aspect = w / h; camera.updateProjectionMatrix(); realm?.resize(w, h, pr); if (phase === 'menu') UI.draw();
+  if (fx) fx.snow.flat = !Q.post; if (fx) fx.flow.amount = [1, .85, .7, .5, .35][Math.min(4, tier)] * (opts.small ? .75 : 1); arena?.busy?.(Q.busy); fighters.forEach(b => b.reflect(wetness())); camera.aspect = w / h; camera.updateProjectionMatrix(); realm?.resize(w, h, pr); if (phase === 'menu') UI.draw();
 }
 const draw = () => { if (inMenu) realm.draw(); return paint(); }, paint = () => TIERS[tier].post ? composer.render(.016) : renderer.render(scene, camera);
 /** Builds every shader and uploads every picture before the bell, so nothing stalls in the middle of a fight. */
@@ -55,14 +61,21 @@ function warm() {
   const off = [], cull = []; scene.traverse(o => { if (!o.visible) { o.visible = true; off.push(o); } if (o.frustumCulled) { o.frustumCulled = false; cull.push(o); } });
   try { renderer.compile(scene, camera); draw(); } catch { /* it will build them later */ } off.forEach(o => { o.visible = false; }); cull.forEach(o => { o.frustumCulled = true; });
 }
-let slowN = 0, slowT = 0, restT = 0;
+let slowN = 0, slowT = 0, restT = 0, easing = false;
+/** One step down in quality, without anyone noticing: the shaders for it are built on the side first, and the picture is drawn again at once, because a new size wipes it. */
+async function lower(n) {
+  if (easing) return; easing = true; const from = tier; if (TIERS[from].post && !TIERS[n].post) await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise(r => setTimeout(r, 6000))]); easing = false; if (fixed || tier !== from) return;
+  tier = n; resize(); draw(); restT = .6; slowN = slowT = 0; try { localStorage.setItem('bb-tier', tier); } catch { /* fine */ }
+}
 function pace(raw) {
-  if (fixed || document.hidden || raw > .5) { slowN = slowT = 0; return; } if (restT > 0) { restT -= raw; return; } slowN++; slowT += raw; if (slowN < 12 && slowT < .7) return;
-  const avg = slowT / slowN; if (slowN >= 40 || slowT >= .7) { if (avg > 1 / 46 && tier < TIERS.length - 1) { tier = Math.min(TIERS.length - 1, tier + (avg > 1 / 20 ? 2 : 1)); resize(); restT = .6; try { localStorage.setItem('bb-tier', tier); } catch { /* fine */ } } slowN = slowT = 0; }
+  if (fixed || easing || document.hidden || raw > .5) { slowN = slowT = 0; return; } if (restT > 0) { restT -= raw; return; } slowN++; slowT += raw; if (slowN < 12 && slowT < .7) return;
+  const avg = slowT / slowN; if (slowN >= 40 || slowT >= .7) { if (avg > 1 / 46 && tier < TIERS.length - 1) { lower(Math.min(TIERS.length - 1, tier + (avg > 1 / 20 ? 2 : 1))); } slowN = slowT = 0; }
 }
 function setQuality(q) { try { localStorage.setItem('bb-quality', q); localStorage.removeItem('bb-tier'); } catch { /* fine */ } fixed = q !== 'auto'; tier = q === 'low' ? 3 : 0; resize(); }
 const quality = () => { try { return localStorage.getItem('bb-quality') || 'auto'; } catch { return 'auto'; } };
 addEventListener('resize', resize);
+// The graphics chip gave up (too hot, or another program needed it). Start the page again, one step lighter, and go on with the fight.
+$('view').addEventListener('webglcontextlost', e => { e.preventDefault(); $('busy').textContent = 'The graphics stopped. Starting again…'; $('busy').hidden = false; try { if (!fixed) localStorage.setItem('bb-tier', Math.min(TIERS.length - 1, tier + 1)); if (M && !M.net && (phase === 'fight' || phase === 'intro')) sessionStorage.setItem('bb-back', JSON.stringify({ m: M, wins, round, run })); } catch { /* fine */ } setTimeout(() => location.reload(), 900); });
 
 // ---------- arena ----------
 let arenaWant, layout = {}; const built = {}, WHITE = new THREE.Color('#fff'), SHINE = { boxing: 1.05, shrine: .92, club: 1.12, roof: 1.25, temple: .95 };
@@ -178,7 +191,7 @@ function endRound() {
   $('prize').innerHTML = UI.prize(yes); $('prize').className = yes && !toward() ? 'new' : ''; if (yes && !toward()) snd.play('bell', { n: 2 }); $('tolab').hidden = !!M.net || !UI.canMix();
   save(); $('over').dataset.el = M.players[won].id; $('overpic').src = UI.face(M.players[won].stone, M.players[won].id); $('again').textContent = M.kind === 'run' ? run.n ? 'Next rival' : 'Start over' : M.net ? net.theyWantAgain() ? 'Rematch? They want one' : 'Rematch' : 'Fight again'; $('again').disabled = false; $('relobby').hidden = !M.net; $('tomenu').textContent = M.net ? 'Leave' : 'Back to menu'; $('over').hidden = false; snd.play('bell', { n: 3 }); $('again').focus();
 }
-function toMenu() { touch.clear(); phase = 'menu'; inMenu = true; M = D = old = null; veil = false; document.body.className = 'menu'; $('pause').hidden = true; $('over').hidden = true; paused = false; snd.pauseMusic(true); for (const k of ['rocks', 'lines', 'hills', 'beams', 'bubbles', 'whips', 'sharks', 'balls', 'jets', 'suns', 'fires', 'dragons', 'blades', 'twisters', 'shards', 'prisons', 'frost', 'walls']) W[k] = []; W.crater = W.pool = W.storm = null; W.f.forEach(f => { f.state = 'idle'; f.burn = f.chill = f.skate = 0; }); crater.reset(); fx.reset(); dress(); UI.draw(true); }
+function toMenu() { touch.clear(); phase = 'menu'; inMenu = true; M = D = old = null; veil = false; document.body.className = 'menu'; $('pause').hidden = true; $('over').hidden = true; paused = false; snd.pauseMusic(true); for (const k of ['rocks', 'lines', 'hills', 'beams', 'bubbles', 'whips', 'sharks', 'balls', 'jets', 'suns', 'fires', 'dragons', 'blades', 'twisters', 'shards', 'prisons', 'crowns']) W[k] = []; W.crater = W.pool = W.storm = null; W.f.forEach(f => { f.state = 'idle'; f.burn = f.chill = 0; }); crater.reset(); fx.reset(); dress(); UI.draw(true); }
 function setPaused(p) { if (p && phase !== 'fight' && phase !== 'intro') return; const far = !!M?.net; paused = p && !far; veil = p && far; if (veil) { keys.clear(); touch.clear(); } $('pausehead').textContent = far ? 'Menu' : 'Paused'; $('pausetext').hidden = far; $('quit').textContent = far ? 'Leave the fight' : 'Quit to menu'; $('pause').hidden = !p; snd.pauseMusic(paused); if (p) $('resume').focus(); else $('view').focus(); }
 const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); };
 
@@ -226,7 +239,7 @@ function onEvent(e) {
     case 'throw': snd.play('throw'); push(.15); fx.dust(e.x, e.air ? 0 : 5, .4, .8); break;
     case 'smash': snd.play('smash'); jolt(e.small ? .07 : .12); fx.rubble(e.x, e.y, e.small ? 9 : 24, e.small ? 4.5 : 6, { wide: .35, size: 1.25 }); for (let i = 0; i < 5; i++) fx.puff(e.x + (Math.random() - .5) * .8, e.y + (Math.random() - .3) * .6, '#e9d3ae', 1.4, .6, Math.sign(e.vx) * .8, .5); break;
     case 'crash': snd.play('land'); jolt(.16); fx.dust(e.x, 9, .9, 1.2); fx.ring(e.x, .06, WARM, 1.9, .4, true); break;
-    case 'pound': snd.play('pound'); jolt(.16); push(.3); fx.dust(e.x, 8, .5); fx.rubble(e.x, .1, 10, 4, { wide: .3 }); fx.ring(e.x, .06, WARM, 1.4, .35, true); break;
+    case 'pound': if (e.ice) { snd.play('pound'); jolt(.16); push(.3); fx.ice.erupt(e.x, .7); fx.ring(e.x, .06, tint(e.i).spark, 1.4, .35, true); break; } snd.play('pound'); jolt(.16); push(.3); fx.dust(e.x, 8, .5); fx.rubble(e.x, .1, 10, 4, { wide: .3 }); fx.ring(e.x, .06, WARM, 1.4, .35, true); break;
     case 'spike': snd.play('spike', e); jolt(e.big ? .2 : .05); if (e.big) { snd.play('smash'); fx.rubble(e.x, .2, 12, 5 + e.h, { wide: .5, size: 1.5, z: 0, deep: 1 }); fx.dust(e.x, 5, .7, 1.5, 1.4); } fx.dust(e.x, 2, .3, .8); fx.rubble(e.x, .1, 4, 3.4 + e.h * .8, { wide: .3, size: .75 }); break;
     case 'caught': snd.play('block'); fx.ring(e.x, e.y, WARM, .9, .25); note(e.i, 'Got them'); break;
     case 'slam': snd.play('quake'); jolt(.36); push(1); fx.dust(e.x, 14, 1.1, 1.3); fx.rubble(e.x, .1, 26, 6, { wide: .6, size: 1.15 }); fx.ring(e.x, .06, WARM, 2.6, .5, true); break;
@@ -287,13 +300,11 @@ function onEvent(e) {
     case 'crack': snd.play('crackice'); jolt(.05); fx.ice.debris(e.x, e.y, 6, 4); fx.ice.puff(e.x, e.y, 8, 4); break;
     case 'shatter': snd.play('shatter'); if (!e.melted) { note(e.by, 'Shattered'); slow = .3; } jolt(e.melted ? .16 : .4); push(e.melted ? .2 : .8); hype = 1; fx.ice.shatter(e.x, e.y, e.melted ? .8 : 1.2); fx.flash(e.x, e.y + 1.2, '#d6f5ff', e.melted ? 14 : 30); fx.ring(e.x, e.y + 1.2, '#d6f5ff', e.melted ? 1.7 : 2.8, .4); break;
     case 'thud': snd.play('land', { hard: true }); jolt(.2); fx.dust(e.x, 8, .8, 1.1, .6, '#eef8ff'); fx.ice.debris(e.x, .2, 8, 4); break;
-    case 'nip': if (Math.random() < .5) snd.play('glide'); fx.ice.puff(e.x, e.y, 4, 3, { tall: .6, wide: .3 }); fighters[e.i].flash = Math.max(fighters[e.i].flash, .4); break;
-    case 'skate': snd.play('skate'); fx.ice.puff(e.x, .15, 18, 5, { dir: 1.57, spread: 1.4, wide: .5 }); fx.ring(e.x, .06, tint(e.i).spark, 1.8, .4, true); break;
-    case 'wall': snd.play('icewall'); jolt(.2); push(.2); fx.ice.erupt(e.x, 1.2); fx.dust(e.x, 7, .8, 1.1, .7, '#eef8ff'); break;
-    case 'wallbreak': snd.play('shatter'); jolt(.16); fx.ice.debris(e.x, 1.1, 40, 5, { wide: .4, tall: 1, deep: 1.3, size: 1.2 }); fx.ice.puff(e.x, 1.1, 24, 5, { wide: .5, tall: 1 }); break;
-    case 'wallburst': snd.play('shatter'); snd.play('icicles'); jolt(.4); push(.5); hype = 1; fx.ice.debris(e.x, 1.2, 56, 11, { dir: e.dir > 0 ? .1 : 3.04, spread: .9, wide: .3, tall: 1.1, deep: 1.2, size: 1.3, long: .4 }); fx.ice.puff(e.x, 1.2, 34, 9, { dir: e.dir > 0 ? .1 : 3.04, spread: .9, tall: 1, size: 1.4 }); fx.flash(e.x + e.dir * .5, 1.3, '#d6f5ff', 26); fx.ring(e.x, 1.2, '#d6f5ff', 2.6, .35); break;
-    case 'blizzard': snd.play('blizzard'); jolt(.3); push(.4); hype = 1; fx.ice.erupt(e.x, 1.4); fx.ring(e.x, .06, tint(e.i).spark, 5.4, .6, true); fx.flash(e.x, 1.6, tint(e.i).spark, 26); break;
-    case 'deepfreeze': snd.play('deepfreeze'); jolt(.7); push(.6); hype = 1; slow = Math.min(slow, .4); fx.ice.deepfreeze(e.x, ULTS.blizzard.r); fx.flash(e.x, 1.6, '#e2f8ff', 44); for (const [r, t] of [[4, .4], [7, .65]]) fx.ring(e.x, .06, '#d6f5ff', r, t, true); break;
+    case 'nip': fx.ice.puff(e.x, e.y, 6, 4, { tall: .8, wide: .4 }); if (Math.random() < .5) snd.play('chip'); fighters[e.i].flash = Math.max(fighters[e.i].flash, .4); break;
+    case 'thorn': { const k = Math.min(1, e.h / 5); snd.play('thorn', { k }); jolt(e.last ? .3 : .05 + .10 * k); if (e.last) { push(.35); hype = Math.min(1, hype + .5); fx.flash(e.x + e.dir, 1.6, '#d6f5ff', 24); } fx.ice.erupt(e.x, .35 + k); if (e.big) fx.dust(e.x, 3, .6, 1.2, 1, '#eef8ff'); break; }
+    case 'thornbreak': snd.play('crackice'); if (e.h > 3.4) snd.play('shatter'); jolt(.03 + e.h * .012); fx.ice.fell(e.x, e.h, !e.dir); break;
+    case 'icequake': snd.play('icequake'); jolt(.75); push(.6); hype = 1; slow = Math.min(slow, .45); fx.ice.erupt(e.x, 2); fx.ice.debris(e.x, .3, 26, 9, { wide: 1, size: 1.2, deep: 1.2 }); fx.flash(e.x, .8, '#d6f5ff', 44); fx.burst(e.x, .3, 40, tint(e.i).spark, 10, { long: .8, dir: 1.57, spread: 3 }); for (const [r, t] of [[2.6, .3], [5.4, .55]]) fx.ring(e.x, .06, '#d6f5ff', r, t, true); break;
+    case 'blizzard': snd.play('blizzard'); jolt(.45); push(.6); hype = 1; fx.ice.erupt(e.x, 2); fx.ice.puff(e.x, 2.2, 60, 12, { size: 1.5 }); for (const [r, t] of [[4, .4], [8, .8]]) fx.ring(e.x, .06, tint(e.i).spark, r, t, true); fx.flash(e.x, 2.2, '#e2f8ff', 44); if (e.i !== mine() || M.players[1].ctl === 'p2') note(1 - e.i, 'Snowed in'); break;
     case 'ko': snd.play('ko'); if (e.fell) snd.play('fall'); slow = .22; hype = 1; say('K.O.', '', 1700); fx.rubble(e.x, 1.2, 20, 6, { stone: fighters[e.i].look.stone, wide: .4 }); break;
     case 'time': snd.play('bell', { n: 3 }); say('Time', '', 1500); break;
   }
@@ -392,22 +403,22 @@ function unseen() { const t = performance.now(), dt = Math.min(.1, (t - last) / 
 setInterval(() => { if (document.hidden) unseen(); }, 250);
 
 // ---------- camera ----------
-const cam = { x: 0, y: 1.6, z: 9, ty: 1.15, sx: 0, sy: 0 };
+const SNOWY = new THREE.Color('#a9c8ee'), cam = { x: 0, y: 1.6, z: 9, ty: 1.15, sx: 0, sy: 0 };
 function tickCamera(dt) {
   const menu = phase === 'menu', tan = Math.tan(camera.fov * Math.PI / 360), wide = camera.aspect > 1; let x, y, z, ty, sx = 0, sy = 0;
   if (menu) {
     frameMenu(); z = menuCam.z; x = calm ? 0 : Math.sin(T * .22) * .12; y = 1.02 + z * .045; ty = 1.02; sy = menuCam.sy;
   } else {
     // wide enough for both of them, tall enough for whoever is in the air (or the mountain) to stay clear of the health bars, low enough to see the edge of the stage
-    const F = W.f.filter(f => f.state !== 'ko' || !W.live && f.y > -1), big = W.crater && W.crater.t < 110 || W.f.some(f => f.state === 'ult' && f.r.ult === 'quake' && f.t > 30), xs = F.length ? F.map(f => clampN(f.x, -10, 10)) : [0]; if (big) xs.push(-RULES.edge + .4, RULES.edge - .4); if (W.storm && W.storm.t < ULTS.blizzard.time + 20) xs.push(Math.max(-RULES.edge, W.storm.x - ULTS.blizzard.r + .3), Math.min(RULES.edge, W.storm.x + ULTS.blizzard.r - .3)); if (F.length) for (const q of W.sharks) if (q.phase === 'under') xs.push(q.x); else if (q.phase === 'leap' && q.k < 66) xs.push(q.x, clampN(maw(q)[0] + q.dir * .8, -10, 10)); if (F.length) for (const q of W.dragons) if (q.go) xs.push(clampN(q.x, -9, 9));
+    const F = W.f.filter(f => f.state !== 'ko' || !W.live && f.y > -1), big = W.crater && W.crater.t < 110 || W.f.some(f => f.state === 'ult' && f.r.ult === 'quake' && f.t > 30), xs = F.length ? F.map(f => clampN(f.x, -10, 10)) : [0]; if (big) xs.push(-RULES.edge + .4, RULES.edge - .4); if (F.length) for (const c of W.crowns) if (c.t < 34) xs.push(Math.max(-RULES.edge, c.x - 3.6), Math.min(RULES.edge, c.x + 3.6)); if (F.length) for (const q of W.sharks) if (q.phase === 'under') xs.push(q.x); else if (q.phase === 'leap' && q.k < 66) xs.push(q.x, clampN(maw(q)[0] + q.dir * .8, -10, 10)); if (F.length) for (const q of W.dragons) if (q.go) xs.push(clampN(q.x, -9, 9));
     const L = Math.min(...xs) - .5, R = Math.max(...xs) + .5, low = Math.max(-5, Math.min(-1.05, ...F.map(f => f.y - .7)));
-    const tall = Math.max(2.3, ...F.map(f => 2.3 + (f.state === 'ult' ? f.y * 1.12 : f.state === 'bubble' ? f.y + .35 : f.state === 'launch' ? f.y * .9 : Math.max(0, f.y - .5) * .8) + (f.state === 'ability' && f.air ? 1.5 : 0)), ...W.hills.map(h => h.h * .95), ...W.sharks.map(q => q.phase === 'leap' && q.k < 64 ? 4.3 : 0), ...W.dragons.map(q => Math.max(...q.path.map(p => p[1])) + 1.1).map(h => Math.min(4.8, h)), ...W.suns.map(s => s.y + s.R * 1.08), ...W.f.map(f => f.state === 'ult' && f.r.ult === 'sun' && f.t < ULTS.sun.at ? 3.4 + Math.min(4.3, f.t * .06) : 0), W.pool?.up ? 4.7 : 0, W.twisters.some(q => q.up) ? 4.6 : 0, W.storm ? 4.2 : 0, ...W.f.map(f => f.state === 'ult' && f.r.ult === 'skybreaker' && f.swept === 'hit' ? 5.2 : 0)), high = (tall - low) / (W.f.some(f => f.state === 'ult' && f.r.ult === 'quake') ? .74 : W.f.some(f => f.state === 'bubble') ? .76 : .8), narrow = camera.aspect < 1;
+    const tall = Math.max(2.3, ...F.map(f => 2.3 + (f.state === 'ult' ? f.y * 1.12 : f.state === 'bubble' ? f.y + .35 : f.state === 'launch' ? f.y * .9 : Math.max(0, f.y - .5) * .8) + (f.state === 'ability' && f.air ? 1.5 : 0)), ...W.hills.map(h => h.h * .95), ...W.sharks.map(q => q.phase === 'leap' && q.k < 64 ? 4.3 : 0), ...W.dragons.map(q => Math.max(...q.path.map(p => p[1])) + 1.1).map(h => Math.min(4.8, h)), ...W.suns.map(s => s.y + s.R * 1.08), ...W.f.map(f => f.state === 'ult' && f.r.ult === 'sun' && f.t < ULTS.sun.at ? 3.4 + Math.min(4.3, f.t * .06) : 0), W.pool?.up ? 4.7 : 0, W.twisters.some(q => q.up) ? 4.6 : 0, ...W.crowns.map(c => c.t > 4 && c.t < 60 ? 5.2 : 0), ...W.lines.map(l => l.ab === 'glacier' && l.list.length ? Math.min(4.2, l.list.at(-1).top + .3) : 0), W.f.some(f => f.state === 'ult' && f.r.ult === 'blizzard') ? 3.2 : 0, ...W.f.map(f => f.state === 'ult' && f.r.ult === 'skybreaker' && f.swept === 'hit' ? 5.2 : 0)), high = (tall - low) / (W.f.some(f => f.state === 'ult' && f.r.ult === 'quake') ? .74 : W.f.some(f => f.state === 'bubble') ? .76 : .8), narrow = camera.aspect < 1;
     z = Math.max(7.4, (R - L + (narrow ? 1.3 : 2.9)) / 2 / tan / camera.aspect, high / 2 / tan); x = (L + R) / 2;
     if (z > (narrow ? 36 : 30)) { z = narrow ? 36 : 30; const half = z * tan * camera.aspect - 1; const own = W.f[mine()]; x = clampN(x, own.x - half, own.x + half); }        // too far apart for a tall phone screen: stay with whoever plays here
     ty = low + high / 2; y = ty + .55 + (z - 7) * .06; z *= 1 - punchIn * .13;
   }
   const k = menu && layout.screen !== menuCam.was ? 1 : damp(menu ? 7 : 8, dt); menuCam.was = menu ? layout.screen : ''; for (const [n, v] of Object.entries({ x, y, z, ty, sx, sy })) cam[n] = lerp(cam[n], v, k);
-  const s = calm ? 0 : shake, j = () => (Math.random() - .5) * s; camera.position.set(cam.x + j(), cam.y + j(), cam.z); camera.lookAt(cam.x * (menu ? .4 : 1) + j() * .5, cam.ty, 0); if (arena && !inMenu) { const [n, m] = arena.fog.slice(1), d = Math.max(0, cam.z - 9); scene.fog.near = n + d; scene.fog.far = m + d; arena.group.position.set(j() * .3, j() * .25, arena.home); }
+  const s = calm ? 0 : shake, j = () => (Math.random() - .5) * s; camera.position.set(cam.x + j(), cam.y + j(), cam.z); camera.lookAt(cam.x * (menu ? .4 : 1) + j() * .5, cam.ty, 0); if (arena && !inMenu) { const [n, m] = arena.fog.slice(1), d = Math.max(0, cam.z - 9); const K = fx.snow.air; scene.fog.near = lerp(n + d, cam.z + 1.2, K * .9); scene.fog.far = lerp(m + d, cam.z + 24, K * .9); scene.fog.color.set(arena.fog[0]).lerp(SNOWY, K * .85); arena.group.position.set(j() * .3, j() * .25, arena.home); }
   const w = innerWidth, h = innerHeight; camera.setViewOffset(w, h, cam.sx * w, cam.sy * h, w, h); if (menu) realm.shift(cam.sy);
 }
 
@@ -420,7 +431,7 @@ function padMenu() {
 
 // ---------- main loop ----------
 let last = 0, acc = 0, rollAt = 0, sprayAt = 0, crackAt = 0, galeAt = 0, flapAt = 0; const root = new THREE.Vector3(), tip = new THREE.Vector3();
-const swinging = f => f.state === 'ult' && f.t >= ULTS[f.r.ult].drop - 2 && f.t < ULTS[f.r.ult].land + 3 || f.state === 'attack' && f.t >= f.move.startup * .75 && f.t < f.move.startup + 7 || f.state === 'ability' && (f.ab === 'spikes' && f.t > 8 && f.t < 22 || f.caught && f.t > 24 && f.t < 36);
+const swinging = f => f.state === 'ult' && f.t >= ULTS[f.r.ult].drop - 2 && f.t < ULTS[f.r.ult].land + 3 || f.state === 'attack' && f.t >= f.move.startup * .75 && f.t < f.move.startup + 7 || f.state === 'ability' && ((f.ab === 'spikes' || f.ab === 'glacier') && f.t > 8 && f.t < 22 || f.ab === 'icequake' && f.t > 19 && f.t < 30 || f.caught && f.t > 24 && f.t < 36);
 /** Practice: no clock, fast recharge, and the target patches itself up. */
 function practice() { const [f, o] = W.f; W.clock = 99 * 60; f.cds = f.cds.map(c => Math.max(0, c - 5)); f.ult = Math.min(ULTS[f.r.ult].need, f.ult + 4); f.hp = f.max; if (o.hp < o.max * .2 || o.hp < o.max && W.frame - (o.lastHit || 0) > 100) o.hp = o.max; }
 /** After the slam the ground keeps shaking for a while. In the air his fists burn. */
@@ -465,8 +476,8 @@ function advance(dt) {
   });
   if (W.rocks.some(r => !r.held && !r.air) && T > rollAt) { rollAt = T + .09; snd.play('roll'); }
   if (W.beams.some(b => b.t > 6) && T > sprayAt) { sprayAt = T + .12; snd.play('spray'); shake = Math.max(shake, .035); } if (W.twisters.some(q => q.up)) { shake = Math.max(shake, .07); if (T > galeAt) { galeAt = T + .42; snd.play('howl', { k: Math.max(...W.twisters.map(q => q.k)) }); } } if (W.jets.length) shake = Math.max(shake, .045); if ((W.fires.length || W.f.some(f => f.burn > 0)) && T > crackAt) { crackAt = T + .16; snd.play('crackle', { k: W.fires.length ? 1 : .6 }); } if (W.suns.some(s => s.go)) shake = Math.max(shake, .09); if (W.dragons.some(q => q.go)) { shake = Math.max(shake, .05); if (T > flapAt) { flapAt = T + .30; snd.play('flames'); } } if (W.sharks.some(q => q.phase === 'swim') && T > flapAt) { flapAt = T + .22; snd.play('wet'); } if (W.pool) shake = Math.max(shake, W.pool.up ? .16 : .05);
-  if (W.storm && W.storm.t < ULTS.blizzard.time) { shake = Math.max(shake, .06); if (T > galeAt) { galeAt = T + .42; snd.play('howl', { k: 1.2 }); } } if (W.f.some(f => f.skate > 0 && f.y === 0 && Math.abs(f.vx) > .04) && T > flapAt) { flapAt = T + .19; snd.play('glide'); }
-  fx.drawPowers(W, sdt, fighters); crater.show(W, sdt, ULTS.quake); tremble(sdt); arena?.update?.(T, dt, hype); fx.tick(sdt); decay(sdt); tickCamera(dt); tickHud(dt);
+  if (W.storm && W.storm.t < ULTS.blizzard.time) { shake = Math.max(shake, .045); if (T > galeAt) { galeAt = T + .42; snd.play('howl', { k: 1.3 }); } if (W.storm.by !== mine() && M.players[1].ctl !== 'p2') fx.snow.eyes = calm ? .7 : 1; else fx.snow.eyes = M.players[1].ctl === 'p2' ? .6 : .22; }
+  fx.drawPowers(W, sdt, fighters, camera.aspect); crater.show(W, sdt, ULTS.quake); tremble(sdt); arena?.update?.(T, dt, hype); fx.tick(sdt); decay(sdt); tickCamera(dt); tickHud(dt);
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -481,7 +492,8 @@ try {
   fx = makeFx(scene, opts.small); crater = new Crater(scene); trails = [0, 1].map(() => new Trail(scene, ELEMENTS.earth.colors.trail)); realm = new Realm(renderer, scene, camera, opts.small); { const r = new RoomEnvironment(); menuEnv = pmrem.fromScene(r, .04).texture; r.dispose?.(); } resize(); bar(.8); dress(); phase = 'menu'; document.body.className = 'menu'; UI.show('home', false); bar(1); document.fonts.ready.then(() => { realm.places = null; if (phase === 'menu' && UI.now() === 'home') UI.draw(); });
   const code = /^#([a-z]{5})$/i.exec(location.hash)?.[1]; if (code) { history.replaceState(null, '', location.pathname + location.search); if (net.here) { UI.show('multi'); UI.joinRoom(code); } }       // a friend's link
   // a new version of the page reloads it: carry on with the fight that was going on
+  try { const d = JSON.parse(sessionStorage.getItem('bb-back')); sessionStorage.removeItem('bb-back'); if (d?.m?.players && MAPS[d.m.map]) { Object.assign(run, d.run); startMatch(d.m, d); } } catch { /* fine */ }
   const hot = window.claude?.hot; hot?.snapshot?.(() => M && !M.net && phase !== 'over' ? { m: M, wins, round, run } : {}); hot?.ready?.(d => { if (d?.m?.players) { Object.assign(run, d.run); startMatch(d.m, d); } });
-  if (TEST) window.game = { advance, draw, scene, camera, renderer, S, UI, plan, startMatch, toMenu, onEvent, fx, ELEMENTS, get crater() { return crater; }, get arena() { return arena; }, realm, proud, faceOff, get layout() { return layout; }, dress, set inMenu(v) { inMenu = v; dress(); }, get W() { return W; }, get D() { return D; }, net, get M() { return M; }, get phase() { return phase; }, get fighters() { return fighters; }, brain: (i, l) => { brains[i] = l && makeBot(l); }, set tier(t) { tier = t; fixed = true; resize(); } };
+  if (TEST) window.game = { advance, draw, scene, camera, renderer, S, UI, plan, startMatch, toMenu, onEvent, fx, ELEMENTS, lower, get composer() { return composer; }, get crater() { return crater; }, get arena() { return arena; }, realm, proud, faceOff, get layout() { return layout; }, dress, set inMenu(v) { inMenu = v; dress(); }, get W() { return W; }, get D() { return D; }, net, get M() { return M; }, get phase() { return phase; }, get fighters() { return fighters; }, brain: (i, l) => { brains[i] = l && makeBot(l); }, get tier() { return tier; }, set tier(t) { tier = t; fixed = true; resize(); }, set auto(v) { fixed = !v; } };
   else requestAnimationFrame(t => { last = t; frame(t); });
 } catch (e) { console.error(e); $('loadmsg').textContent = 'The game could not start. It needs a browser with 3D graphics (WebGL) and a working connection. Reload to try again.'; }

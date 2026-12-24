@@ -8,11 +8,12 @@ export const LEVELS = {
   hard: { label: 'Hard', think: 10, link: .97, evade: .66, escape: .7, ability: .8, attack: .9, block: .24, save: .97 },
 };
 // what to throw in after the third punch, at someone in the air, and at someone who is lying there or getting up
-const AFTER = ['spikes', 'blink', 'grab', 'gust', 'bubble', 'blaze', 'prison'], CATCH = ['fireball', 'blade', 'blink', 'bubble', 'prison', 'shards'], FLOOR = ['whip', 'spikes', 'boulder', 'blink', 'grab', 'blaze', 'prison'];
+const AFTER = ['spikes', 'blink', 'grab', 'gust', 'bubble', 'blaze', 'prison', 'glacier'], CATCH = ['fireball', 'blade', 'blink', 'bubble', 'prison', 'shards'], FLOOR = ['whip', 'spikes', 'boulder', 'blink', 'grab', 'blaze', 'prison', 'glacier'];
 export function makeBot(level, random = Math.random) {
-  const L = LEVELS[level], roll = p => random() < p;
+  const sharp = LEVELS[level], snowed = { ...sharp, think: sharp.think * 1.7, link: sharp.link * .85, evade: sharp.evade * .35, escape: sharp.escape * .6, ability: sharp.ability * .7, attack: sharp.attack * .75 }, roll = p => random() < p;
   let wait = 20, plan = 'near', seen = new WeakSet(), seenGrab = -1, seenHit = -1, seenLink = -1, seenDown = -1, lastPress = 0, hold = 0, run = null, seenUlt = -1, saved = null, stop = 60, second = null;
   return (w, i) => {
+    const L = w.storm && w.storm.by !== i && w.storm.t < ULTS.blizzard.time ? snowed : sharp;       // in the other one's blizzard it can't see much either
     const f = w.f[i], foe = other(w, f), d = gap(f, foe), out = {}, toward = foe.x > f.x ? 'right' : 'left', away = toward === 'right' ? 'left' : 'right';
     if (lastPress) { lastPress = 0; return out; }    // let go between presses
     const press = b => { out[b] = true; lastPress = 1; return out; }, ready = id => { const n = f.r.abilities.indexOf(id); return n >= 0 && f.cds[n] <= 0 && 'a' + (n + 1); };
@@ -47,15 +48,10 @@ export function makeBot(level, random = Math.random) {
         return out;
       }
     }
-    // Ice: someone frozen can't do a thing, so go and get them. A wall: blow up your own when they are behind it, knock theirs down or jump over it
-    const wall = w.walls.find(q => (q.x - f.x) * (q.x - foe.x) < 0 && q.k > .9), own = w.walls.some(q => q.by === i), blow = own && w.walls.find(q => q.by === i).k > .9 && ready('barrier');
-    if (wall && wall.by === i && blow && Math.abs(foe.x - wall.x) < 4.5 && foe.state !== 'down' && roll(foe.state === 'frozen' ? .2 : Math.abs(foe.x - wall.x) < 1.9 ? .10 * L.attack : .02)) return press(blow);
-    if (wall && wall.by !== i && !aloft(w, f) && Math.abs(wall.x - f.x) < 1.6 && roll(.04 + .06 * L.attack)) return press(roll(.6) ? 'punch' : 'jump');
-    if (foe.state === 'frozen' && !wall && !aloft(w, f)) { if (d > 1.62) return go(toward === 'right' ? 1 : -1); if ((wait -= 2) <= 0) { wait = L.think * .5; return press('punch'); } return out; }
-    if (f.skate > 0 && f.dashCd <= 0 && d < 3.1 && d > 1.1 && !['launch', 'down', 'getup', 'ko', 'frozen'].includes(foe.state) && floor(foe.x + (toward === 'right' ? 1.6 : -1.6)) && roll(.05 + L.attack * .07)) { out[toward] = true; return press('dash'); }
+    // Ice: someone frozen can't do a thing, so go and get them. Both fists in the air: block, the spikes reach far and high
+    if (foe.state === 'frozen' && !aloft(w, f)) { if (d > 1.62) return go(toward === 'right' ? 1 : -1); if ((wait -= 2) <= 0) { wait = L.think * .5; return press('punch'); } return out; }
+    if (foe.state === 'ability' && foe.ab === 'icequake' && foe.t > 8 && foe.t < 20 && d < 5.2 && !aloft(w, f) && seenGrab !== foe.hitN + w.frame - foe.t) { seenGrab = foe.hitN + w.frame - foe.t; if (roll(L.evade)) { hold = 44; out.block = true; return out; } }
     const cell = w.prisons.find(q => q.by !== i && !q.up); if (cell && !aloft(w, f) && Math.abs(f.x - cell.x) < 1.2 && cell.t > 6 && !seen.has(cell)) { seen.add(cell); if (roll(L.evade)) { const s = f.x >= cell.x ? 1 : -1, o = dashTo(floor(f.x + s * 3) ? s : -s); if (o) return o; return press('jump'); } }
-    const snow = w.storm; if (snow && snow.by !== i && snow.t < ULTS.blizzard.time) { if (!seen.has(snow)) { seen.add(snow); second = roll(.3 + L.evade) ? snow : null; } if (second === snow && Math.abs(f.x - snow.x) < ULTS.blizzard.r + .3) { let s = f.x >= snow.x ? 1 : -1; if (!floor(snow.x + s * (ULTS.blizzard.r + .4))) s = -s; const o = dashTo(s); if (o) return o; if (floor(f.x + s * .5)) return go(s); } }
-    const cover = !own && ready('barrier'); if (cover && !aloft(w, f) && [...w.balls, ...w.blades, ...w.rocks, ...w.shards].some(o => o.by !== i && !o.held && Math.abs(o.x - f.x) < 5 && Math.abs(o.x - f.x) > 2.8 && !seen.has(o) && (seen.add(o), roll(L.evade * .5)))) return press(cover);
     // a shark: when the fin goes under, dash. A dragon: jump over the head, or block it
     const fin = w.sharks.find(q => q.by !== i && q.phase === 'under'); if (fin && !seen.has(fin) && fin.k > 5) { seen.add(fin); second = roll(.2 + L.evade * .9) ? fin : null; }
     if (fin && second === fin && Math.abs(f.x - fin.x) < 2.2) { let s = -fin.dir; if (!floor(fin.x + s * 2.4)) s = -s; const o = fin.k > 8 && dashTo(s); if (o) return o; if (floor(f.x + s * .5)) return go(s); }
@@ -94,8 +90,8 @@ export function makeBot(level, random = Math.random) {
       wait = L.think * (.6 + random() * .8);
       const float = foe.state === 'bubble', down = ['launch', 'down', 'getup', 'ko'].includes(foe.state), shut = w.hills.some(h => h.up && (h.x - f.x) * (h.x - foe.x) < 0);
       if (!down && !shut) {
-        const list = f.r.abilities.map((id, n) => [id, n]).filter(([id, n]) => { const a = ABILITIES[id]; return f.cds[n] <= 0 && !(float && (id === 'bubble' || id === 'grab' || id === 'prison')) && !(id === 'barrier' && own) && !(id === 'skates' && f.skate > 0) && d >= a.range[0] && d <= a.range[1] && !(id === 'grab' && foe.y > .8) && !(id === 'gust' && over(w, foe.x + (toward === 'right' ? 4 : -4), 0) && !roll(.3)); });
-        if (list.length && roll(L.ability * .5)) { const pick = list.length > 1 && roll(.5) ? list.filter(([id]) => id !== 'mountain' && id !== 'shark' && id !== 'dragon' && id !== 'tornado') : list, [id, n] = pick[Math.floor(random() * pick.length)]; if ((id === 'boulder' || id === 'fireball' || id === 'blade' || id === 'shards') && roll(.3)) { plan = 'drop'; return out; } return press('a' + (n + 1)); }
+        const list = f.r.abilities.map((id, n) => [id, n]).filter(([id, n]) => { const a = ABILITIES[id]; return f.cds[n] <= 0 && !(float && (id === 'bubble' || id === 'grab' || id === 'prison')) && d >= a.range[0] && d <= a.range[1] && !(id === 'grab' && foe.y > .8) && !(id === 'gust' && over(w, foe.x + (toward === 'right' ? 4 : -4), 0) && !roll(.3)); });
+        if (list.length && roll(L.ability * .5)) { const pick = list.length > 1 && roll(.5) ? list.filter(([id]) => id !== 'mountain' && id !== 'shark' && id !== 'dragon' && id !== 'tornado' && id !== 'icequake') : list, [id, n] = pick[Math.floor(random() * pick.length)]; if ((id === 'boulder' || id === 'fireball' || id === 'blade' || id === 'shards') && roll(.3)) { plan = 'drop'; return out; } return press('a' + (n + 1)); }
       }
       if (!down && d < 2.1 && f.guard > 70 && roll(L.block)) { hold = 16 + random() * 28; out.block = true; return out; }
       if (!down && d < 1.74 && roll(L.attack)) return press('punch');

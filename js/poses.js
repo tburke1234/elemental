@@ -114,8 +114,7 @@ const SEIZE_W = K({ hx: -.04, hy: .82, ht: .70, nx: .10, ny: .92, nz: .66, np: -
 const SEIZE_R = K({ hx: .16, hy: .76, hp: .20, ht: .10, st: -.1, ct: -.18, nx: 1.20, ny: 1.08, nz: .16, np: -1.0, fx: .10, fy: 1.10, fz: -.52, nfx: -.42, ffx: .50 });                                          // reaching for them, palm up
 const SEIZE_H = K({ hx: .06, hy: .90, hp: -.02, ht: .16, st: -.06, ct: -.06, nx: .82, ny: 1.98, nz: .20, np: -.4, fx: .06, fy: 1.02, fz: -.56, nfx: -.38, ffx: .42 });                                         // the fist closes and goes up
 const STUCK = K({ hx: -.08, hy: .80, hp: .04, sp: -.06, cp: -.08, ht: .62, dp: -.22, dt: .2, look: .6, nx: .34, ny: 1.40, nz: .36, fx: .46, fy: 1.58, fz: -.16, nfx: -.30, ffx: .24 });
-const GLIDE_A = K({ hx: .10, hy: .70, hp: .44, sp: .16, ht: .30, nx: -.34, ny: 1.00, nz: .56, fx: .70, fy: 1.06, fz: -.40, nfx: .26, nfz: .22, nft: 0, ffx: -.62, ffy: .16, ffz: .30, fft: -.7, dp: -.3 });
-const GLIDE_B = K({ hx: .10, hy: .70, hp: .44, sp: .16, ht: .46, nx: .74, ny: 1.04, nz: .42, fx: -.30, fy: 1.02, fz: -.58, nfx: -.66, nfy: .16, nfz: .40, nft: -.7, ffx: .30, ffz: .14, fft: 0, dp: -.3 });
+const HEAVE = K({ hx: -.10, hy: .96, hp: -.16, sp: -.30, cp: -.24, ht: .06, nx: -.16, ny: 2.28, nz: .28, fx: -.16, fy: 2.28, fz: -.28, nfx: -.34, nfz: .30, ffx: .30, ffz: .28, nft: -.35, fft: -.2, dp: -.1 });          // both fists over his head, up on his toes
 const HELD = { ...blank(), rp: -1.5, look: 0, dp: -.4, hp: -.1, sp: -.15, nx: -.35, ny: 1.3, nz: .8, fx: -.35, fy: 1.35, fz: -.7, nfx: -.30, nfy: .06, ffx: -.18, ffy: .12, nft: -.5, fft: -.5 };
 
 const E = { l: (u) => u, o: (u) => 1 - (1 - u) ** 3, i: (u) => u * u, x: (u) => u * u * (3 - 2 * u), b: (u) => 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2 };
@@ -158,11 +157,9 @@ export const ANIM = {
   shards: [[0, STANCE], [8, SHARD_W, "o"], [12, SHARD_H, "i"], [20, SHARD_H, "l"], [33, STANCE, "x"]],
   shardsAir: [[0, JUMP_TUCK], [7, ICE_TUCK, "o"], [11, ICE_OPEN, "i"], [23, ICE_OPEN, "l"], [38, JUMP_DN, "x"]],
   prison: [[0, STANCE], [6, SEIZE_W, "o"], [16, SEIZE_R, "x"], [22, SEIZE_H, "i"], [31, SEIZE_H, "l"], [42, STANCE, "x"]],
-  skates: [[0, STANCE], [5, CROUCH, "o"], [9, GLIDE_A, "o"], [20, GLIDE_B, "x"]],
-  barrier: [[0, STANCE], [6, RISE_W, "o"], [10, RISE_S, "i"], [15, RISE_U, "o"], [22, RISE_U, "l"], [34, STANCE, "x"]],
-  snap: [[0, STANCE], [5, CROSS_W, "o"], [9, CROSS_H, "i"], [16, CROSS_H, "l"], [26, STANCE, "x"]],
+  icequake: [[0, STANCE], [7, CALL_3, "o"], [17, HEAVE, "o"], [20, HEAVE, "l"], [25, ULT_HIT, "i"], [44, ULT_HIT, "l"], [62, STANCE, "x"]],
   frozen: [[0, HITM], [5, STUCK, "o"], [600, STUCK, "l"]],
-  blizzard: [[0, STANCE], [10, CALL_1, "o"], [23, CALL_3, "x"], [30, CALL_UP, "o"], [48, CALL_UP, "l"], [64, STANCE, "x"]],
+  blizzard: [[0, STANCE], [10, CALL_1, "o"], [23, CALL_3, "x"], [30, CALL_UP, "o"], [44, CALL_UP, "l"], [58, STANCE, "x"]],
   tornado: [[0, STANCE], [12, STIR_A, "o"], [24, STIR_B, "x"], [35, STIR_A, "x"], [45, STIR_B, "x"], [54, STIR_A, "x"], [62, GUST_W, "x"], [66, GUST_H, "i"], [78, GUST_H, "l"], [93, STANCE, "x"]],
   sky: [[0, STANCE], [14, ULT_C, "o"], [26, SKY_G, "x"], [32, SKY_G, "l"], [43, SKY_E, "o"], [58, SKY_E, "l"], [80, STANCE, "x"], [88, SKY_UP, "o"], [102, SKY_UP, "l"], [107, SKY_DN, "i"], [112, ULT_HIT, "i"], [126, ULT_HIT, "l"], [146, STANCE, "x"]],
   fireball: [[0, STANCE], [7, CAST_W, "o"], [11, CAST_H, "o"], [18, CAST_H, "l"], [30, STANCE, "x"]],
@@ -189,7 +186,6 @@ export function evalPose(o, a, t, s) {
     case "walkF": case "walkB": { Object.assign(o, STANCE); const st = .40, ph = s.walk / (4 * st) * (a === "walkF" ? 1 : -1);   // st: half a stride, so the planted foot never slides
       const f = (q) => { const u = ((q % 1) + 1) % 1; return u < .5 ? [st - u * 4 * st, 0] : [-st + (u - .5) * 4 * st, Math.sin((u - .5) * TAU) * .16]; }, [nx, ny] = f(ph), [fx, fy] = f(ph + .5);
       o.nfx = -.04 + nx; o.nfy = ny; o.ffx = .04 + fx; o.ffy = fy; o.nft = ny * 1.6 - Math.max(0, -nx) * .5; o.fft = fy * 1.6 - Math.max(0, -fx) * .5; o.hy = .82 + .035 * Math.cos(ph * TAU * 2); o.hr = .07 * Math.sin(ph * TAU); o.ct += .14 * Math.sin(ph * TAU); o.hp += a === "walkF" ? .08 : -.08; o.ny += .03 * Math.cos(ph * TAU * 2 + 1); o.fy += .03 * Math.cos(ph * TAU * 2 + 1); o.nx -= .1 * Math.sin(ph * TAU); o.fx += .06 * Math.sin(ph * TAU); return o; }
-    case "skate": case "skateB": { const u = .5 - .5 * Math.cos(t * .115), v = Math.min(1, Math.abs(Math.sin(t * .0575)) * 1.3); lerpInto(o, GLIDE_A, GLIDE_B, u * v + u * (1 - v)); if (a === "skateB") { o.hp -= .34; o.rp = .10; o.dp += .1; } return o; }       // long, low strides from one leg to the other
     case "dash": { Object.assign(o, STANCE); const u = Math.min(1, t / 6); return lerpInto(o, STANCE, K({ hx: .22, hy: .74, hp: .5, nfx: -.62, nfy: .06, nft: -.7, ffx: .74, ffy: .05, nx: .1, ny: 1.05, fx: .7 }), Math.sin(Math.min(1, t / 14) * Math.PI) * .9 + .1 * u); }
     case "bdash": return lerpInto(o, STANCE, K({ hx: -.2, hy: .76, hp: -.12, nfx: -.66, ffx: .1, ffy: .08 }), Math.sin(Math.min(1, t / 14) * Math.PI));
     case "block": return lerpInto(o, STANCE, BLOCK, E.o(Math.min(1, t / 4)));

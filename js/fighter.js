@@ -16,7 +16,7 @@ function show(f, o) {
       const [a, hit] = BLOWS[m.step], end = m.active + m.recovery;
       return [a, f.t < m.startup ? f.t / m.startup * hit : hit + (f.t - m.startup) / end * (last(a) - hit), 4];
     }
-    case 'ability': return [f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.air && f.ab === 'shards' ? 'shardsAir' : f.ab === 'barrier' && f.again ? 'snap' : f.ab === 'grab' && f.caught ? 'slam' : f.ab, f.t, 4];
+    case 'ability': return [f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.air && f.ab === 'shards' ? 'shardsAir' : f.ab === 'grab' && f.caught ? 'slam' : f.ab === 'glacier' ? 'spikes' : f.ab, f.t, 4];
     case 'guard': return o.blocked < 14 ? ['blockHit', o.blocked, 3] : ['block', f.t, 4];
     case 'hit': if (f.tow) return ['tow', f.t, 4]; return f.stun > 40 ? ['stagger', f.t, 3] : [f.hitStep === 2 ? 'hitM' : 'hitH', f.t / f.stun * 26, 3];
     case 'held': return ['held', f.t, 4];
@@ -31,7 +31,6 @@ function show(f, o) {
     case 'win': return ['win', f.t, 10];
   }
   if (f.y !== 0 || Math.abs(f.x) > RULES.edge + .1) return ['jump', f.t, 5];
-  if (f.skate > 0) return [f.vx * f.face < -.004 ? 'skateB' : 'skate', o.time * 60, 7];
   if (Math.abs(f.vx) > .004) return [f.vx * f.face > 0 ? 'walkF' : 'walkB', f.t, 7];
   return ['idle', o.time * 60, 9];
 }

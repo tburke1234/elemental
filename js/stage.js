@@ -12,9 +12,9 @@ const rimX = z => .07 * Math.sin(z * 4.1) + .05 * Math.sin(z * 9.7), rimZ = x =>
 const CUT = `varying vec3 vW; uniform vec4 uDent;
 bool split(vec3 p){if(uDent.y<.02)return false;vec2 q=vec2(p.x-uDent.x,p.z/${RZ});float a=atan(q.y,q.x);return length(q)<uDent.y*(1.+.05*sin(a*5.+1.)+.035*sin(a*11.+2.));}
 bool onTop(vec3 p,float r){return abs(p.x)<${E.toFixed(3)}+r*(.07*sin(p.z*4.1)+.05*sin(p.z*9.7))&&p.z<${F.toFixed(3)}+r*(.06*sin(p.x*3.3)+.05*sin(p.x*8.1))&&p.z>-${B.toFixed(3)};}`;
-/** Cuts a material to the stage. how: 'floor' = the stage's top and the ground beyond the gap, 'top' = the stage only, 'far' = only what stands beyond the gap. */
+/** Cuts a material to the stage. how: 'land' = ground in one piece, only the crater is missing from it. For the two arenas with a gap behind the stage: 'floor' = the stage's top and the ground beyond the gap, 'top' = the stage only, 'far' = only what stands beyond the gap. */
 export function cut(m, how, rough = 0) {
-  const test = { floor: `if(vW.z>-${BANK.toFixed(2)}&&(!onTop(vW,${rough.toFixed(1)})||split(vW)))discard;`, top: `if(!onTop(vW,${rough.toFixed(1)})||split(vW))discard;`, far: `if(vW.z>-${BANK.toFixed(2)}&&vW.y<3.)discard;` }[how], before = m.onBeforeCompile;
+  const test = { land: 'if(vW.y>-.3&&split(vW))discard;', floor: `if(vW.z>-${BANK.toFixed(2)}&&(!onTop(vW,${rough.toFixed(1)})||split(vW)))discard;`, top: `if(!onTop(vW,${rough.toFixed(1)})||split(vW))discard;`, far: `if(vW.z>-${BANK.toFixed(2)}&&vW.y<3.)discard;` }[how], before = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     before?.call(m, s, r); s.uniforms.uDent = dent;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -22,8 +22,9 @@ export function cut(m, how, rough = 0) {
   };
   m.customProgramCacheKey = () => 'cut' + how + rough; return m;
 }
-/** Is there something for a pebble to land on here? */
-export const floorAt = (x, z) => z < -BANK || z >= -B && z <= F && Math.abs(x) <= E;
+let gap = false;                                    // is there a gap behind the stage of this arena?
+/** Is there something for a pebble to land on here? Without a gap the ground runs on behind the fight and gets wider there. */
+export const floorAt = (x, z) => gap ? z < -BANK || z >= -B && z <= F && Math.abs(x) <= E : z <= F && Math.abs(x) <= E + Math.max(0, -z - B) * .3;
 /** How high the floor is here: 0, or less inside the crater. The rules don't know about it, it only moves the pictures. */
 export function ground(x, z = 0) { const d = dent.value; if (d.y < .02) return 0; const r = Math.hypot(x - d.x, z / RZ) / d.y; return r >= 1 ? 0 : -d.z * bowl(r); }
 const bowl = r => (1 - r * r) ** .8;
@@ -66,27 +67,16 @@ function ringBody(g) {
   const far = painted(1024, 512, (c, w, h) => { c.fillStyle = '#0d1424'; c.fillRect(0, 0, w, h); c.fillStyle = '#7d1c25'; c.fillRect(0, 0, w, 20); for (let x = 0; x < w; x += 26) { c.fillStyle = `rgba(90,120,200,${.05 + .06 * Math.sin(x)})`; c.fillRect(x, 20, 12, h); } shade(c, w, h, 40, h * .75, '#05060a'); }), wall = new THREE.Mesh(new THREE.PlaneGeometry(19.6, 5), new THREE.MeshBasicMaterial({ map: far })); wall.position.set(0, -2.5, -BANK); g.add(wall);
   const dark = new THREE.Mesh(new THREE.PlaneGeometry(70, 20), new THREE.MeshBasicMaterial({ color: '#05060a' })); dark.position.set(0, -11.3, -BANK - .05); g.add(dark);
 }
-function towerBody(g) {
-  let s = 3; const R = () => (s = s * 16807 % 2147483647) / 2147483647;
-  const front = (wide, dim) => painted(1024, 1024, (c, w, h) => { const u = w / wide; c.fillStyle = '#1b1c30'; c.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 13) { c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(0, y, w, 2); } c.fillStyle = '#3a3a58'; c.fillRect(0, 0, w, 34); c.fillStyle = '#55557c'; c.fillRect(0, 0, w, 7); c.fillStyle = '#0f101d'; c.fillRect(0, 34, w, 10);
-    for (let y = 80; y < h; y += 118) for (let x = u * .35; x < w - u * .7; x += u * 1.12) { const on = R() < .42, t = R(); c.fillStyle = '#0c0d18'; c.fillRect(x - 4, y - 4, u * .7 + 8, 78); c.fillStyle = on ? (t < .6 ? '#ffce86' : t < .85 ? '#8fd0ff' : '#ff8fc0') : '#20233c'; c.globalAlpha = on ? .5 + R() * .4 : 1; c.fillRect(x, y, u * .7, 70); c.globalAlpha = 1; c.fillStyle = '#0c0d18'; c.fillRect(x + u * .33, y, 4, 70); }
-    if (dim) { c.fillStyle = 'rgba(12,10,28,.5)'; c.fillRect(0, 0, w, h); } shade(c, w, h, h * .3, h, '#2a1838'); });
-  const b = block(2 * E, 10, F + B, front(2 * E), front(F + B)); b.position.set(0, -5, (F - B) / 2); g.add(b);
-  const t = front(12, true); t.wrapS = THREE.RepeatWrapping; t.repeat.x = 35 / 12; const wall = new THREE.Mesh(new THREE.PlaneGeometry(35, 12), new THREE.MeshBasicMaterial({ map: t })); wall.position.set(0, -6, -BANK); g.add(wall);
-}
-// what each arena stands on. sink: how far down it fades into `deep`. rough: how uneven the edge is
+// what each arena stands on. Shrine, roof and temple are one piece of ground from Blender (see maps.js) and need nothing here. sink: how far down it fades into `deep`. rough: how uneven the edge is
 const BASE = {
   boxing: { make: ringBody, rough: 0, rock: ['#4a5268', '#39415a', '#5a6278'] },
-  shrine: { rough: 1, rock: ['#8a8378', '#746d64', '#9a9285', '#665f58', '#7f7a6c'], cap: ['#5c8a3a', '#6d9a44', '#4c7830', '#7aa64e'], deep: '#cfe2ee', sink: 7.5, wide: 60 },
   club: { rough: 1, rock: ['#4a3a36', '#5a4740', '#3a2d2b', '#66524a'], cap: ['#7a4a30', '#5f4238'], deep: '#160604', sink: 5.5, wide: 60 },
-  roof: { make: towerBody, rough: 0, rock: ['#3a3a58', '#2a2b45', '#4a4a6c'] },
-  temple: { rough: 1, rock: ['#737a80', '#5f666d', '#858c92', '#535a62'], cap: ['#eef4f8', '#dfe9f0', '#ffffff'], deep: '#d5e3ee', sink: 7.5, wide: 64 },
 };
-export const roughOf = id => BASE[id].rough;
+export const roughOf = id => BASE[id]?.rough || 0;
 
 export class Stage {
   constructor(id) {
-    const T = this.T = BASE[id]; this.root = new THREE.Group();
+    const T = this.T = BASE[id]; this.root = new THREE.Group(); gap = !!T; if (!T) return;
     if (T.make) T.make(this.root); else this.root.add(rockBody(T), farWall(T, T.wide, 0));
   }
 }
