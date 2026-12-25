@@ -34,6 +34,9 @@ export const ELEMENTS = {
   smoke: { name: 'Smoke', role: 'Hide and choke', hp: 1740, speed: 1.08, punch: 30, abilities: ['rings', 'bomb', 'vapor', 'phantom'], ult: 'titan', mix: ['fire', 'water'],
     colors: { c1: 0x55506a, c2: 0xcfc8ea, spark: '#cdc4ec', trail: '#e4def6', dust: '#c4bfd2' },
     about: 'The same stone, full of smoke. You lose sight of him, the air chokes you, and then he hits you from the side you were not looking at.' },
+  nature: { name: 'Nature', role: 'Plants that fight', hp: 1850, speed: .98, punch: 30, abilities: ['chomper', 'swing', 'vine', 'flower'], ult: 'orchard', mix: ['earth', 'water'],
+    colors: { c1: 0x2c7a1c, c2: 0xa8ee52, spark: '#9be24a', trail: '#d6f7a0', dust: '#d9dfae' },
+    about: 'The same stone, with roots in every crack. His plants do half of the fighting: they bite, they grab, and they drink the life right out of you.' },
 };
 // The five stones he can be made of, the same ones ELEMENT FUSION picks from.
 export const STONES = { slate: 'Slate', grey: 'Grey', sand: 'Sand', clay: 'Clay', brown: 'Brown' };
@@ -86,6 +89,17 @@ export const ABILITIES = {
   // vanish: he is gone. blows: when each one lands, the last one is himself. lock: this many steps before the first one it is settled where it comes from. miss: when he can act again if that one didn't land.
   phantom: { name: 'Phantom Strike', low: true, text: 'He melts away. If the first blow lands, four more come out of the smoke, from every side. Jump, dash or block the first one', cd: sec(18), ready: sec(6), total: 108, at: 30, vanish: 9, lock: 13, blows: [30, 40, 49, 59, 76], back: 9, far: 8, reach: 1.45, dmg: 30, last: 70, hits: '190 damage if the first blow lands', stun: 40, choke: 130, chip: .5, guard: 60, miss: 62, range: [1.2, 7] },
 };
+// Nature, the four plants from Elemental Arena (Chomper, Vine Swing and Grabby Vine, with the timing they have there), and a giant flower.
+Object.assign(ABILITIES, {
+  // share, near, far: where he plants it, on the way to them. see: how close they must come. wind: it opens wide, then it bites, that far. rest: until the next bite. tough: how many hits it takes.
+  chomper: { name: 'Chomper', low: true, text: 'He plants a flytrap. It bites whoever comes too close, up to three times. Two punches are enough to break it, and fire burns it', cd: sec(8), total: 38, at: 18, share: .65, near: 1.5, far: 3.4, life: sec(7.6), grow: 16, see: 2.7, high: 2.3, wind: 13, reach: 2.75, rest: 78, bites: 3, dmg: 40, stun: 38, push: .03, tough: 2, chip: .25, guard: 34, hits: '40 damage for each bite, up to 3', range: [1.3, 6] },
+  // go: from when on he hangs on the vine, swing: how long that takes. R: the least the vine is long. a1, a2: from how far back it starts and how far forward it ends (radians). hop, fling: how he lets go.
+  swing: { name: 'Vine Swing', low: true, text: 'A vine drops out of the sky. He swings across the map on it and kicks them on the way. It works in the air too', cd: sec(7), total: 90, at: 6, go: 6, swing: 36, R: 5.2, a1: .62, a2: .88, most: 8.4, least: 2.4, hop: .10, dmg: 105, knock: .9, up: .165, chip: .25, guard: 60, range: [1.8, 8], air: { at: 6, float: 90 } },
+  // v: how fast it runs, wave: how long one arch of it is, high: how far it comes out. grip: how close it must come. pull: how fast it drags them back. bump: each time they go through the floor. near: where it lets go of them.
+  vine: { name: 'Grabby Vine', low: true, text: 'A vine dives in and out of the ground, grabs them, and drags them back to you through the dirt. A block doesn\'t stop it. Jump over it', cd: sec(9), total: 74, at: 18, v: .205, wave: 1.6, high: 1.45, grip: .66, top: 1.0, most: 10.6, pull: [.035, .0028, .165], dmg: 36, bump: 26, last: 36, stun: 44, near: 1.28, hits: '36 damage for the grab, 26 each time they go through the floor, and 36 at the end', range: [1.8, 9] },
+  // at: the seed goes into the floor. open: that long after it the flower is wide open. time: how long it drinks. r: how close is too close, near: this close it drinks more. every, sip, gulp: how much, and how often. heal: the share of it that he gets. pull: how hard it draws them in. fade: how long it takes to wither.
+  flower: { name: 'Life Bloom', low: true, text: 'A giant pink flower grows where they stand and opens. Its sweet scent draws in whoever comes near, and it drinks their life and gives it to you. Stay out of the pink ring', cd: sec(18), ready: sec(6), total: 50, at: 20, open: 44, time: sec(5), r: 2.9, near: 1.4, high: 3.3, every: 12, sip: 7, gulp: 10, heal: .6, pull: .016, fade: 50, dmg: 220, hits: '35 to 50 damage a second to anyone near it, and you get more than half of it as health', armored: true, range: [0, 7] },
+});
 /** Smoke in their lungs: their powers come back at half the speed, and so does their block. */
 export const CHOKE = { cds: 2, dmg: 5, every: 15, behind: 2.2 };            // dmg, every: what standing in his smoke costs. behind: how far the smoke behind a ring reaches
 /** These fly straight through him while he hides in his cloud. */
@@ -119,6 +133,11 @@ export const ULTS = {
   // rise: the smoke starts to build up behind him. blows: when each one lands, how far from the middle of it hurts, and how much. mark: this many steps before that the red circle shows where. reach: how far in front of the giant its fists come down. fade: how long it takes to blow away.
   titan: { name: 'Smoke Giant', low: true, text: 'All the smoke in him rises up behind him and turns into a giant. Whatever he does, the giant does: a left, a right, and then both fists. Get out of the red circles', need: 1200, taken: .7, idle: .05,
     rise: 14, blows: [[80, 1, 100], [118, 1, 110], [162, 1.6, 250]], mark: 28, reach: 2.3, high: 2.8, fade: 60, land: 162, total: 194, dmg: 460, stun: 26, hits: '100, 110 and 250 damage', cloud: 2.9, choke: 160, blocked: .5, drift: 0 },
+  // mark, grow: the red circle, and when the tree bursts out of it. hop, grab: he jumps up and gets hold of the branch, high up, out to one side. beat: one swing. n: how many of them. last: the biggest swing of all, and the giant apple. off, land: he lets go and lands.
+  // drop: how many apples each swing shakes loose. wiggle: how long one hangs by a thread first. r: how big it is. rest: how long nobody can be hit again. big: the same for the giant one.
+  orchard: { name: 'Apple Tree', low: true, text: 'A giant apple tree shoots up next to them. He jumps up, hangs from a branch with both hands and swings until the whole tree shakes. It rains apples, and the last one is huge. Watch the red circles', need: 1200, taken: .7, idle: .05,
+    mark: 10, grow: 34, hop: 52, grab: 70, beat: 24, n: 6, off: 238, land: 260, total: 276, burst: 1.15, dmg: 60, branch: 4.3, side: 1.7, arms: 2.3,
+    apple: 45, drop: 2, wiggle: 20, r: .36, reach: .66, stun: 22, rest: 20, big: { dmg: 150, r: .95, reach: 1.45, wiggle: 34 }, hits: '60 damage when it grows, 45 for each apple, and 150 for the giant one', blocked: .5, drift: 0, fade: 60 },
 };
 
 // The punches, with the numbers from Elemental Arena: 1, 2, 3, uppercut. The uppercut sends them up: jump after them for 1, 2, 3 and a slam back down. That is all: eight at most.

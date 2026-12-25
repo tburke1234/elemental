@@ -128,6 +128,11 @@ const TALL = K({ hy: .92, hp: .04, sp: .05, ht: -.10, nx: .46, ny: 1.02, nz: .74
 const HAM_W = K({ hy: .95, hp: -.12, sp: -.14, cp: -.10, ht: .30, ct: .22, nx: -.10, ny: 2.26, nz: .56, np: .4, fx: .70, fy: 1.24, fz: -.42 }), HAM_H = K({ hx: .16, hy: .80, hp: .56, sp: .34, cp: .12, ht: -.40, ct: -.20, nx: 1.00, ny: .42, nz: .10, np: .2, fx: -.02, fy: 1.20, fz: -.80, dp: -.55 });
 const HAM_WF = K({ hy: .95, hp: -.12, sp: -.14, cp: -.10, ht: -.40, ct: -.16, fx: -.06, fy: 2.26, fz: -.56, fp: .4, nx: .66, ny: 1.24, nz: .54 }), HAM_HF = K({ hx: .16, hy: .80, hp: .56, sp: .34, cp: .12, ht: .22, ct: .20, fx: 1.00, fy: .42, fz: -.10, fp: .2, nx: -.02, ny: 1.20, nz: .84, dp: -.55 });
 const BOTH_W = K({ hy: .98, hp: -.20, sp: -.28, cp: -.20, ht: -.10, nx: -.04, ny: 2.34, nz: .34, fx: -.04, fy: 2.34, fz: -.34, dp: -.1 }), BOTH_H = K({ hx: .18, hy: .76, hp: .60, sp: .38, cp: .14, ht: -.10, nx: 1.02, ny: .40, nz: .30, np: .2, fx: 1.02, fy: .40, fz: -.26, fp: .2, dp: -.6 });
+// ---- nature: hanging from a vine or a branch by both hands. The feet trail behind on the way down, and kick out in front on the way up
+const HANG = K({ hy: .99, hp: .02, sp: .02, cp: .02, ht: .10, st: 0, ct: 0, nx: .05, ny: 2.33, nz: .17, np: -.3, fx: .02, fy: 2.33, fz: -.17, fp: -.3, nfx: -.02, nfy: .06, nfz: .16, nft: -.8, nfw: .1, ffx: .06, ffy: .10, ffz: .14, fft: -.8, ffw: -.1, dp: .10 });
+const HANG_B = K({ hp: .26, sp: .12, nfx: -.52, nfy: .26, nft: -1.1, ffx: -.40, ffy: .20, fft: -1.1, dp: -.25 }, HANG), HANG_F = K({ hy: 1.02, hp: -.34, sp: -.20, cp: -.10, nfx: .78, nfy: .62, nft: .1, ffx: .92, ffy: .74, fft: .1, dp: .30 }, HANG);
+const SEED_W = K({ hx: -.06, hy: .84, hp: .02, ht: .80, st: .15, ct: .2, nx: -.10, ny: 1.52, nz: .60, np: .4, fx: .56, fy: 1.36, ffx: .34, ffy: .06 }), SEED_H = K({ hx: .26, hy: .46, hp: .84, sp: .34, cp: .10, ht: .02, nx: .92, ny: .22, nz: .16, np: -.5, fx: .52, fy: .70, fz: -.40, ffx: .64, nfx: -.42, nft: -.7, dp: -.40 });      // kneeling, one hand in the earth
+const HAUL_A = K({ hx: -.16, hy: .72, hp: -.06, sp: -.10, ht: .72, st: .15, ct: .22, nx: .10, ny: 1.02, nz: .56, np: .3, fx: .86, fy: 1.24, fz: -.08, nfx: -.52, ffx: .40 }), HAUL_B = K({ ht: .10, st: -.15, ct: -.22, nx: .92, ny: 1.18, nz: .22, fx: .14, fy: 1.04, fz: -.52, fp: .3 }, HAUL_A);
 const HELD = { ...blank(), rp: -1.5, look: 0, dp: -.4, hp: -.1, sp: -.15, nx: -.35, ny: 1.3, nz: .8, fx: -.35, fy: 1.35, fz: -.7, nfx: -.30, nfy: .06, ffx: -.18, ffy: .12, nft: -.5, fft: -.5 };
 
 const E = { l: (u) => u, o: (u) => 1 - (1 - u) ** 3, i: (u) => u * u, x: (u) => u * u * (3 - 2 * u), b: (u) => 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2 };
@@ -193,6 +198,12 @@ export const ANIM = {
   phantomEnd: [[0, HIDE], [66, CAST_W, "l"], [71, CAST_W, "l"], [76, BLOW_L, "i"], [92, BLOW_L, "l"], [108, STANCE, "x"]],
   titan: [[0, STANCE], [14, CALL_3, "o"], [28, CALL_1, "x"], [46, CALL_UP, "o"], [58, CALL_UP, "l"], [70, POUND_W, "x"], [73, POUND_W, "l"], [80, POUND_H, "i"], [92, POUND_H, "l"], [108, POUND_WF, "x"], [111, POUND_WF, "l"], [118, POUND_HF, "i"], [131, POUND_HF, "l"], [150, HEAVE, "x"], [155, HEAVE, "l"], [162, ULT_HIT, "i"], [178, ULT_HIT, "l"], [194, STANCE, "x"]],
   colossus: [[0, TALL], [34, TALL, "l"], [56, GROW, "o"], [66, GROW, "l"], [74, HAM_W, "x"], [76, HAM_W, "l"], [80, HAM_H, "i"], [92, HAM_H, "l"], [110, HAM_WF, "x"], [114, HAM_WF, "l"], [118, HAM_HF, "i"], [131, HAM_HF, "l"], [150, BOTH_W, "x"], [157, BOTH_W, "l"], [162, BOTH_H, "i"], [180, BOTH_H, "l"], [200, TALL, "x"]],
+  chomper: [[0, STANCE], [9, SEED_W, "o"], [17, SEED_H, "i"], [25, SEED_H, "l"], [38, STANCE, "x"]],
+  vine: [[0, STANCE], [9, POUND_W, "o"], [17, POUND_H, "i"], [400, POUND_H, "l"]],
+  vineEnd: [[0, HAUL_A], [65, K({ hx: -.24, hp: -.16 }, HAUL_A), "l"], [74, STANCE, "x"]],
+  flower: [[0, STANCE], [9, SEED_W, "o"], [19, SEED_H, "i"], [25, SEED_H, "l"], [34, CALL_UP, "o"], [41, CALL_UP, "l"], [50, STANCE, "x"]],
+  treeCall: [[0, STANCE], [9, CALL_1, "o"], [28, CALL_3, "x"], [36, CALL_UP, "o"], [44, CALL_UP, "l"], [51, ULT_C, "o"], [57, ULT_UP, "o"], [66, ULT_UP, "l"], [70, HANG, "x"]],
+  treeOff: [[238, HANG_F], [246, JUMP_TUCK, "x"], [257, JUMP_DN, "x"], [262, CROUCH, "o"], [276, STANCE, "x"]],
   win: [[0, STANCE], [16, WIN0, "x"], [30, WIN1, "b"], [600, WIN1, "l"]],
 };
 const lerpInto = (o, a, b, u) => { for (const k of KEYS) o[k] = a[k] + (b[k] - a[k]) * u; return o; };
@@ -209,6 +220,10 @@ export function evalPose(o, a, t, s) {
     case "walkF": case "walkB": { Object.assign(o, STANCE); const st = .40, ph = s.walk / (4 * st) * (a === "walkF" ? 1 : -1);   // st: half a stride, so the planted foot never slides
       const f = (q) => { const u = ((q % 1) + 1) % 1; return u < .5 ? [st - u * 4 * st, 0] : [-st + (u - .5) * 4 * st, Math.sin((u - .5) * TAU) * .16]; }, [nx, ny] = f(ph), [fx, fy] = f(ph + .5);
       o.nfx = -.04 + nx; o.nfy = ny; o.ffx = .04 + fx; o.ffy = fy; o.nft = ny * 1.6 - Math.max(0, -nx) * .5; o.fft = fy * 1.6 - Math.max(0, -fx) * .5; o.hy = .82 + .035 * Math.cos(ph * TAU * 2); o.hr = .07 * Math.sin(ph * TAU); o.ct += .14 * Math.sin(ph * TAU); o.hp += a === "walkF" ? .08 : -.08; o.ny += .03 * Math.cos(ph * TAU * 2 + 1); o.fy += .03 * Math.cos(ph * TAU * 2 + 1); o.nx -= .1 * Math.sin(ph * TAU); o.fx += .06 * Math.sin(ph * TAU); return o; }
+    case "haul": return lerpInto(o, HAUL_A, HAUL_B, .5 + .5 * Math.sin(t * .42));      // hand over hand
+    // on a vine: the whole body leans with it. In the rules his feet are on the circle; here it is his middle
+    case "swing": { const u = Math.min(1, t / 6); if (t < 6) return lerpInto(o, STANCE, K({ hy: .60, hp: .30, nx: .16, ny: 2.05, nz: .20, fx: .14, fy: 2.05, fz: -.18, dp: .2 }), E.o(u)); const a = s.hang, k = E.o(Math.min(1, (t - 5) / 7)); lerpInto(o, HANG, a > 0 ? HANG_F : HANG_B, Math.min(1, Math.abs(a) * 1.9)); o.rp = -a * k; o.rx -= .95 * Math.sin(a) * k; o.ry -= .95 * (1 - Math.cos(a)) * k; return o; }
+    case "orchard": { if (t < 70) return sample(o, "treeCall", t); if (t >= 238) { sample(o, "treeOff", t); return o; } const a = s.hang, v = Math.max(-1, Math.min(1, s.sway * 14)); lerpInto(o, HANG, v + a * .9 > 0 ? HANG_F : HANG_B, Math.min(1, Math.abs(v * .75 + a * .8))); o.rp = -a; return o; }
     case "dash": { Object.assign(o, STANCE); const u = Math.min(1, t / 6); return lerpInto(o, STANCE, K({ hx: .22, hy: .74, hp: .5, nfx: -.62, nfy: .06, nft: -.7, ffx: .74, ffy: .05, nx: .1, ny: 1.05, fx: .7 }), Math.sin(Math.min(1, t / 14) * Math.PI) * .9 + .1 * u); }
     case "bdash": return lerpInto(o, STANCE, K({ hx: -.2, hy: .76, hp: -.12, nfx: -.66, ffx: .1, ffy: .08 }), Math.sin(Math.min(1, t / 14) * Math.PI));
     case "block": return lerpInto(o, STANCE, BLOCK, E.o(Math.min(1, t / 4)));

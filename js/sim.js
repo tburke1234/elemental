@@ -17,7 +17,7 @@ export function makeFighter(spec, i, x) {
     dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, hot: 0, gone: false, chill: 0, cold: 0, hold: 0, thaw: 0, cracks: 0, choke: 0, fume: 0, murk: 0, veil: false };
 }
 export function makeWorld(specs) {
-  return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], pods: [], pool: null, balls: [], jets: [], suns: [], fires: [], dragons: [], blades: [], twisters: [], shards: [], prisons: [], crowns: [], storm: null, rings: [], bombs: [], clouds: [], phantoms: [], titan: null, events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
+  return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], pods: [], pool: null, balls: [], jets: [], suns: [], fires: [], dragons: [], blades: [], twisters: [], shards: [], prisons: [], crowns: [], storm: null, rings: [], bombs: [], clouds: [], phantoms: [], titan: null, plants: [], swings: [], vines: [], flowers: [], tree: null, apples: [], events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
 }
 /** Is there floor under this spot? m: how far a foot may hang over the edge. */
 export const over = (w, x, m = .1) => Math.abs(x) <= EDGE + m;
@@ -270,6 +270,10 @@ function runAbility(w, f, inp) {
     const q = w.prisons.find(q => q.by === f.i && !q.up); if (q && t > a.mark && t < a.lock) q.x = footing(w, q.x + clamp(foe.x - q.x, -a.v, a.v), .4);
     if (q && t === a.at) encase(w, f, foe, q, a);
   } else if (id === 'icequake' && t === a.at) quake(w, f, foe, a);
+  else if (id === 'chomper') { if (t === a.at) plant(w, f, foe, a); }
+  else if (id === 'swing') { runSwing(w, f, foe, a); if (f.state !== 'ability') return; }
+  else if (id === 'vine') { runVine(w, f, foe, a); if (w.vines.some(v => v.by === f.i && v.ph < 3)) total = 999; }
+  else if (id === 'flower' && t === a.at) { for (const q of w.flowers) if (q.by === f.i) q.t = Math.max(q.t, a.open + a.time); w.flowers.push({ by: f.i, x: footing(w, foe.x + clamp(foe.vx * 10, -.6, .6), 1), t: 0, lit: 0 }); emit(w, 'sprout', { i: f.i, x: w.flowers.at(-1).x, from: f.x + f.face * .5 }); }
   if (f.t >= total && f.state === 'ability') { set(f, 'idle'); f.ab = null; }
 }
 function erupt(w, f, foe, h, a) {
@@ -627,6 +631,116 @@ function runSmoke(w) {
   const g = w.titan; if (g) { g.t++; if (g.out ? ++g.out > ULTS.titan.fade : w.f[g.by].state !== 'ult') { if (g.out) w.titan = null; else g.out = 1; } }
   for (const f of w.f) { if (f.choke > 0) f.choke--; if (f.fume > 0) f.fume--; if (f.murk > 0) f.murk--; f.veil = w.clouds.some(c => c.by === f.i && !c.trail && c.t > 10 && c.t < c.time && Math.abs(f.x - c.x) < c.r * .9 && f.y < 2.2 && f.y > -.3); }
 }
+// ---------- Nature ----------
+/** A hit that takes health and nothing else: they stay the way they are. Returns true if that was the last of it. */
+function nick(w, by, d, n, ability) {
+  if (!d.chain) by.combo = 0; d.chain += CHAIN.small; d.m1 = 0; by.combo++; d.hitN++; d.lastHit = w.frame; emit(w, 'hit', { x: d.x, y: d.y + 1.2, dmg: n, i: d.i, by: by.i, kind: 'ability', ability, step: -1, small: true, combo: by.combo }); return hurt(w, d, by, n);
+}
+/** The flytrap. One at a time: the old one withers when he plants a new one. */
+function plant(w, f, foe, a) {
+  for (const p of w.plants) if (p.by === f.i) p.t = Math.max(p.t, a.life - 20);
+  const p = { by: f.i, x: footing(w, f.x + f.face * clamp(gap(f, foe) * a.share, a.near, a.far), .6), face: f.face, t: 0, n: 0, wait: 0, lunge: 0, hp: a.tough, hurt: -1 }; w.plants.push(p); emit(w, 'planted', { i: f.i, x: p.x });
+}
+function growPlant(w, p) {
+  const A = ABILITIES.chomper, by = w.f[p.by], foe = other(w, by), dx = foe.x - p.x, fresh = p.t < A.grow, old = p.t > A.life - 20; p.t++; if (!w.live) p.t = Math.max(p.t, A.life - 20); if (p.wait > 0) p.wait--;
+  if (!p.lunge) { if (Math.abs(dx) > .2) p.face = dx > 0 ? 1 : -1; if (!fresh && !old && !p.wait && p.n < A.bites && Math.abs(dx) < A.see && foe.y < A.high && foe.y > -.4 && !['ko', 'held', 'ult', 'bubble', 'frozen'].includes(foe.state) && !foe.gone) { p.lunge = 1; emit(w, 'gape', { x: p.x, i: p.by }); } }
+  else if (++p.lunge === A.wind) {
+    p.n++; p.wait = A.rest; const q = dx * p.face, near = q > -.7 && q < A.reach && foe.y < A.high && foe.y > -.4; p.far = near ? clamp(q, .5, A.reach) : 1.7; p.high = near ? clamp(foe.y + 1.1, .7, 2.6) : 1.1;
+    emit(w, 'snap', { x: p.x + p.face * p.far, y: p.high, i: p.by }); if (near) strike(w, by, foe, { dmg: A.dmg, kind: 'ability', ability: 'chomper', step: -1, stun: A.stun, push: A.push, chip: A.chip, guard: A.guard, away: p.face });
+  } else if (p.lunge > A.wind + 20) { p.lunge = 0; if (p.n >= A.bites) p.t = Math.max(p.t, A.life - 20); }
+  // what breaks it: two punches, a shot, or anything that burns
+  if (!fresh && !old) {
+    let ouch = 0; const m = foe.move, key = w.frame - foe.t; if (foe.state === 'attack' && m && foe.t >= m.startup && foe.t < m.startup + m.active && foe.y < 1.9 && (p.x - foe.x) * foe.face > -.3 && Math.abs(dx) < m.reach + .2 && p.hurt !== key) { p.hurt = key; ouch = 1; }
+    for (const o of [...w.balls, ...w.blades, ...w.shards, ...w.rocks]) if (o.by !== p.by && !o.held && !o.gone && Math.abs(o.x - p.x) < .7 && o.y < 2.2 && o.y > -.2) { o.gone = true; ouch = o.dmg ? 1 : 2; }
+    if (w.jets.some(j => { const q = (p.x - w.f[j.by].x) * w.f[j.by].face; return j.by !== p.by && q > 0 && q < j.len; }) || w.fires.some(q => q.by !== p.by && Math.abs(q.x - p.x) < q.r)) { if (p.t % 12 === 0) ouch = 1; }
+    if (ouch) { p.hp -= ouch; emit(w, p.hp > 0 ? 'plantHurt' : 'plantDead', { x: p.x, y: 1.1, i: p.by }); if (p.hp <= 0) return false; }
+  }
+  return p.t < A.life;
+}
+/** He hangs on a vine and swings: a real pendulum. The lowest point of it is where they are. */
+function runSwing(w, f, foe, a) {
+  const t = f.t; if (t === 1) { f.path = null; f.swept = false; } f.vx = 0;
+  if (t === a.go) {
+    const dir = foe.x >= f.x ? 1 : -1, room = EDGE - .7 - f.x * dir, D = Math.max(a.least, Math.min(clamp(gap(f, foe) / .6, 4.4, a.most), room)), full = Exact.sin(a.a1) + Exact.sin(a.a2), R = Math.max(a.R, D / full); let k = D / (R * full); k *= D / (R * (Exact.sin(a.a1 * k) + Exact.sin(a.a2 * k)));
+    const low = clamp(foe.y, .05, 2.6), x = f.x + dir * R * Exact.sin(a.a1 * k); f.path = { x, y: low + R, from: f.y, dir, R, k }; f.face = dir; w.swings = w.swings.filter(s => s.by !== f.i); w.swings.push({ by: f.i, x, y: low + R, dir, a: -a.a1 * k, v: 0, R, t: 0, free: 0 }); emit(w, 'vinedrop', { i: f.i, x: f.x, y: f.y + 2.2 });
+  }
+  const p = f.path; if (!p) return; const n = t - a.go, u = clamp(n / a.swing, 0, 1), th = p.a = p.k * (-a.a1 + (a.a1 + a.a2) * (.32 * u + .68 * u * u * (3 - 2 * u))), h = Math.min(1, n / 7), s = w.swings.find(s => s.by === f.i && !s.free);
+  f.x = p.x + p.dir * p.R * Exact.sin(th); f.y = Math.max(.05, p.from + (p.y - p.R * Exact.cos(th) - p.from) * h * h * (3 - 2 * h)); f.vy = 0; f.float = 3; f.face = p.dir; if (s) { s.v = th - s.a; s.a = th; }
+  if (!f.swept && n > 5 && (foe.x - f.x) * p.dir > -.5 && (foe.x - f.x) * p.dir < 1.25 && Math.abs(foe.y - f.y) < 1.5) f.swept = strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'swing', step: -1, knock: a.knock, up: a.up, juggle: true, chip: a.chip, guard: a.guard, away: p.dir }) !== 'miss';
+  if (n < a.swing) return;                         // he lets go, and flies on for as far as there is floor
+  const T = (a.hop + Math.sqrt(a.hop * a.hop + 2 * G * f.y)) / G, to = p.dir * Math.min(EDGE - .6, f.x * p.dir + 2.2); set(f, 'idle'); f.ab = null; f.air = false; f.float = 0; f.vy = a.hop; f.vx = clamp((to - f.x) / T, -.09, .09); f.jumps = 1; f.airDash = false; if (s) s.free = 1; emit(w, 'letgo', { i: f.i, x: f.x, y: f.y });
+}
+/** How high the vine is, s metres along: out of the floor, in an arch, and back in. */
+export const arch = s => ABILITIES.vine.high * Exact.sin(s / ABILITIES.vine.wave * Math.PI);
+/** The vine that dives through the floor. If it gets them, it drags them all the way back. */
+function runVine(w, f, foe, a) {
+  if (f.t === 1) f.swept = false; if (f.t === a.at) { w.vines = w.vines.filter(v => v.by !== f.i); w.vines.push({ by: f.i, x: f.x + f.face * .75, dir: f.face, s: 0, ph: 0, t: 0, g: 0, far: 0, y: 0, sink: 0 }); emit(w, 'vineout', { i: f.i, x: f.x + f.face * .75 }); }
+  const v = w.vines.find(v => v.by === f.i && v.ph < 3); if (!v) return; const was = Math.floor(v.s / a.wave), here = () => v.x + v.dir * v.s, dive = up => { const n = Math.floor(v.s / a.wave); if (n === was) return false; emit(w, 'burrow', { x: v.x + v.dir * a.wave * Math.max(n, was), i: f.i }); return (n % 2 !== 0) === up; };
+  if (v.ph === 0) {
+    v.s += a.v; v.far = v.s; dive(); const x = here(); if (Math.abs(x) > EDGE - .1 || v.s > a.most || w.hills.some(h => h.by !== f.i && h.up && h.h > 1.2 && Math.abs(h.x - x) < .9)) { v.ph = 2; return; }
+    if (Math.abs(foe.x - x) < a.grip && foe.y < a.top && foe.y > -.4 && can(foe, 'vine') && !armored(foe) && foe.state !== 'bubble') {
+      v.ph = 1; v.g = 0; v.y = foe.y; f.caught = true; const thawed = foe.state === 'frozen'; if (nick(w, f, foe, a.dmg, 'vine')) { v.ph = 2; f.caught = false; return; } set(foe, 'held'); Object.assign(foe, { vx: 0, vy: 0, face: -f.face, link: -1, move: null, ab: null, inv: 0, tow: true, spin: false }); if (thawed) emit(w, 'shatter', { i: foe.i, x: foe.x, y: foe.y, by: f.i, melted: true }); emit(w, 'grabbed', { x: foe.x, y: foe.y + 1, i: f.i }); w.stop = 5;
+    }
+  } else if (v.ph === 1) {
+    f.inv = Math.max(f.inv, 2); if (foe.state !== 'held') { v.ph = 2; f.caught = false; return; }
+    v.g++; v.s = Math.max(a.near - .75, v.s - Math.min(a.pull[2], a.pull[0] + a.pull[1] * v.g)); const k = Math.min(1, v.g / 9), y = clamp(arch(v.s) - .3, -1.3, 1.4); foe.x = clamp(here(), .1 - EDGE, EDGE - .1); foe.y = v.y + (y - v.y) * k; foe.vx = foe.vy = 0;
+    if (dive(true) && v.s > a.near && nick(w, f, foe, a.bump, 'vine')) { foe.y = Math.max(.05, foe.y); v.ph = 2; f.caught = false; return; }
+    if (v.s <= a.near - .74) {                     // there they are, right in front of him
+      v.ph = 3; f.caught = false; f.swept = 'home'; f.t = a.total - 9; foe.y = 0; foe.x = footing(w, f.x + f.face * a.near, .1); if (nick(w, f, foe, a.last, 'vine')) return; set(foe, 'hit'); foe.stun = a.stun; foe.hitStep = -1; foe.inv = 0; f.link = -1; emit(w, 'delivered', { x: foe.x, i: f.i });
+    }
+  } else { v.s -= .34; dive(); if (v.s <= 0) { v.ph = 3; v.s = 0; f.t = Math.max(f.t, a.total - 14); } }
+}
+/** The flower drinks: from them to him. */
+function drink(w, q, by, d, n) {
+  const A = ABILITIES.flower; if (d.state === 'guard') n = Math.round(n / 2); d.lastHit = w.frame; const got = Math.min(n, d.hp); emit(w, 'drink', { i: d.i, by: by.i, x: d.x, y: d.y + 1.2, to: q.x }); hurt(w, d, by, n, { knock: .5 }); if (by.hp > 0) by.hp = Math.min(by.max, by.hp + got * A.heal);
+}
+/** He grows a tree, jumps up to a branch and swings on it with both hands. Every swing shakes apples loose. */
+function runOrchard(w, f) {
+  const u = ULTS.orchard, t = f.t, foe = other(w, f); f.vx = f.vy = 0; if (t === 1) f.path = { a: 0, v: 0 };
+  if (t === u.mark) { const x = clamp(foe.x + foe.vx * 14, -2.3, 2.3), side = f.x <= x ? -1 : 1; w.tree = { by: f.i, x, side, t: 0, up: 0, a: 0, v: 0, n: 0, out: 0, hit: -99, s: w.frame % 9973 + 17 }; emit(w, 'treemark', { x, i: f.i }); }
+  const q = w.tree; if (!q || q.by !== f.i) { if (t >= u.total) set(f, 'idle'); return; }
+  if (t < u.hop) { f.y = Math.max(0, f.y - .12); f.x = footing(w, f.x, .3); f.face = q.x >= f.x ? 1 : -1; f.from = [f.x, f.y]; }
+  if (t === u.grow) { q.up = 1; emit(w, 'treeup', { i: f.i, x: q.x }); w.stop = Math.max(w.stop, 6); if (Math.abs(foe.x - q.x) < u.burst && foe.y < 2.6 && foe.y > -.4) strike(w, f, foe, { dmg: u.dmg, kind: 'ability', ability: 'orchard', ult: true, step: -1, knock: .7, up: .17, spin: true, breaks: true, hard: true, away: q.x > 0 ? -1 : 1 }); }
+  const px = q.x + q.side * u.side, L = u.arms - .95, hang = a => [px + L * Exact.sin(a), u.branch - .95 - L * Exact.cos(a)];
+  if (t === u.hop) emit(w, 'leap', { i: f.i, x: f.x });
+  if (t >= u.hop && t < u.grab) { const k = (t - u.hop + 1) / (u.grab - u.hop), [x, y] = hang(0); f.x = f.from[0] + (x - f.from[0]) * k; f.y = f.from[1] + (y - f.from[1]) * k + 1.1 * Exact.sin(k * Math.PI); }
+  if (t === u.grab) { f.face = foe.x >= px ? 1 : -1; emit(w, 'branch', { i: f.i, x: px, y: u.branch }); }
+  if (t >= u.grab && t < u.off) {                  // back and forth, each time a little further
+    const n = t - u.grab, was = q.a, wide = .22 + .60 * Math.min(1, n / (u.beat * u.n)); q.a = f.face * wide * Exact.sin(n / u.beat * Math.PI); q.v = q.a - was; f.path.a = q.a * f.face; f.path.v = q.v * f.face; [f.x, f.y] = hang(q.a);
+    if (n % u.beat === u.beat >> 1 && w.live) { q.n++; const last = q.n > u.n; emit(w, 'shake', { i: f.i, x: q.x, n: q.n, last }); if (q.n <= u.n) loosen(w, q, foe, u); else if (last && q.n === u.n + 1) { const x = clamp(foe.x + foe.vx * 16, .6 - EDGE, EDGE - .6); w.apples.push({ by: f.i, x: clamp(x, q.x - 3.6, q.x + 3.6), to: x, y: 5.0, t: -u.big.wiggle, vy: 0, big: true, done: 0, n: 0 }); emit(w, 'bigapple', { x }); } }
+  }
+  if (t === u.off) { f.from = [f.x, f.y, clamp(f.x + q.v * 26, .8 - EDGE, EDGE - .8)]; emit(w, 'letgo', { i: f.i, x: f.x, y: f.y }); }
+  if (t >= u.off && t < u.land) { const k = (t - u.off + 1) / (u.land - u.off); f.x = f.from[0] + (f.from[2] - f.from[0]) * k; f.y = Math.max(0, f.from[1] * (1 - k * k) + .9 * Exact.sin(k * Math.PI) * (1 - k)); }
+  if (t === u.land) { f.y = 0; f.jumps = 1; f.airDash = false; f.face = foe.x >= f.x ? 1 : -1; emit(w, 'touch', { x: f.x }); f.inv = 0; }
+  if (t >= u.total) set(f, 'idle');
+}
+/** One swing shakes a few apples loose. One of them hangs over their head, the others beside it, with room between them to get out. */
+function loosen(w, q, foe, u) {
+  const dice = () => (q.s = q.s * 16807 % 2147483647) / 2147483647, at = [clamp(foe.x + foe.vx * (10 + 14 * dice()) + (dice() - .5) * .5, .3 - EDGE, EDGE - .3)]; let tries = 0;
+  while (at.length < u.drop + (q.n > 3 ? 1 : 0) && tries++ < 20) { const x = clamp(at[0] + (dice() < .5 ? -1 : 1) * (2.1 + 3.4 * dice()), .3 - EDGE, EDGE - .3); if (at.every(o => Math.abs(o - x) > 2)) at.push(x); }
+  at.forEach((x, n) => w.apples.push({ by: q.by, x: clamp(x + (dice() - .5) * .8, q.x - 4.3, q.x + 4.3), to: x, y: 4.35 + .75 * dice(), t: -u.wiggle - n * 5, vy: 0, big: false, done: 0, n: Math.floor(dice() * 8) }));
+}
+function runNature(w) {
+  const V = ABILITIES.vine, F = ABILITIES.flower, U = ULTS.orchard, busy = (i, id) => w.f[i].state === 'ability' && w.f[i].ab === id;
+  w.plants = w.plants.filter(p => growPlant(w, p));
+  w.swings = w.swings.filter(s => { s.t++; if (!s.free && !busy(s.by, 'swing')) s.free = 1; if (s.free) { s.free++; s.v = (s.v - s.a * .0035) * .975; s.a += s.v; } return s.free < 46; });
+  w.vines = w.vines.filter(v => { v.t++; if (v.ph < 3 && !busy(v.by, 'vine')) v.ph = 3; return v.ph < 3 || ++v.sink < 26; });
+  w.flowers = w.flowers.filter(q => {
+    const by = w.f[q.by], foe = other(w, by), end = F.open + F.time; q.t++; if (!w.live && q.t < end) q.t = end; const on = q.t >= F.open && q.t < end, d = q.x - foe.x, k = Math.abs(d), near = on && k < F.r && foe.y < F.high && foe.y > -.5 && !['ko', 'held', 'ult', 'bubble'].includes(foe.state) && !foe.gone && !(foe.inv > 0 && !FLOORED.has(foe.state)); if (q.t === F.open) emit(w, 'opened', { x: q.x, i: q.by });
+    q.lit = clamp(q.lit + (near ? .08 : -.05), 0, 1); if (near) { if (k > .3 && foe.state !== 'frozen') foe.x += Math.sign(d) * Math.min(k, F.pull * (foe.state === 'guard' ? .5 : 1)); if ((q.t - F.open) % F.every === 0) drink(w, q, by, foe, k < F.near ? F.gulp : F.sip); }
+    return q.t < end + F.fade;
+  });
+  w.apples = w.apples.filter(p => {
+    const by = w.f[p.by], foe = other(w, by), B = p.big ? U.big : U; p.t++; if (p.done) return ++p.done < 60; if (p.t < 0) return true; if (!p.t) emit(w, 'dropped', { x: p.x, y: p.y, big: p.big });
+    if (!p.vx) p.vx = (p.to - p.x) / Math.max(1, Math.sqrt(2 * (p.y - B.r) / G)); p.vy -= G; p.x += p.vx; p.y += p.vy; const q = w.tree;
+    if (w.live && Math.abs(foe.x - p.x) < B.reach && foe.y + 2.1 > p.y - B.r && foe.y - .2 < p.y + B.r && (p.big || !q || w.frame - q.hit > U.rest)) {
+      const res = strike(w, by, foe, { dmg: p.big ? B.dmg : U.apple, kind: 'ability', ability: 'orchard', ult: true, step: -1, ...(p.big ? { knock: 1.1, up: .15, spin: true } : { stun: U.stun, push: .015 }), breaks: true, chip: U.blocked, guard: p.big ? 60 : 22, away: p.big ? p.x > 0 ? -1 : 1 : foe.x >= p.x ? 1 : -1 }); if (res !== 'miss') { if (q) q.hit = w.frame; p.done = 1; emit(w, 'splat', { x: p.x, y: p.y, big: p.big }); return true; }
+    }
+    if (p.y <= B.r && p.y > -.6 && over(w, p.x, .1)) { p.y = B.r; p.done = 1; emit(w, 'splat', { x: p.x, y: p.y, big: p.big, floor: true }); }
+    return p.y > RULES.pit;
+  });
+  const q = w.tree; if (q) { q.t++; if (q.up) q.up++; const by = w.f[q.by], on = by.state === 'ult'; if (!on) q.a *= .96; if (!on && !w.apples.length || q.out) { q.out++; if (q.out > U.fade || !q.up) w.tree = null; } }
+}
 // ---------- Skybreaker ----------
 /** One rush along the floor. If it lands, the cuts, the hang in the sky and the drop. */
 function runSky(w, f) {
@@ -720,7 +834,7 @@ function runHills(w) {
 
 // ---------- Earthquake ----------
 function runUlt(w, f) {
-  if (f.r.ult === 'whirlpool') return runWhirl(w, f); if (f.r.ult === 'sun') return runSun(w, f); if (f.r.ult === 'skybreaker') return runSky(w, f); if (f.r.ult === 'blizzard') return runBlizzard(w, f); if (f.r.ult === 'titan') return runTitan(w, f); const u = ULTS[f.r.ult], t = f.t, foe = other(w, f), ease = k => 1 - Exact.cube(1 - k); f.vx = f.vy = 0;
+  if (f.r.ult === 'whirlpool') return runWhirl(w, f); if (f.r.ult === 'sun') return runSun(w, f); if (f.r.ult === 'skybreaker') return runSky(w, f); if (f.r.ult === 'blizzard') return runBlizzard(w, f); if (f.r.ult === 'titan') return runTitan(w, f); if (f.r.ult === 'orchard') return runOrchard(w, f); const u = ULTS[f.r.ult], t = f.t, foe = other(w, f), ease = k => 1 - Exact.cube(1 - k); f.vx = f.vy = 0;
   if (t === u.leap) emit(w, 'leap', { i: f.i, x: f.x });
   if (t >= u.leap && t < u.drop) {                // up, drifting to a spot in front of them, with room for the whole crater
     const k = ease(clamp((t - u.leap) / (u.top - u.leap), 0, 1)), to = footing(w, f.from[0] + clamp(foe.x - f.face * 1.3 - f.from[0], -u.drift, u.drift), u.r);
@@ -835,7 +949,7 @@ export function step(w, inputs) {
     if (f.chain && f.state !== 'hit' && f.state !== 'bubble' && f.state !== 'frozen' && !FLOORED.has(f.state)) { f.chain = f.m1 = 0; f.safe = false; }       // back on his feet: the next combo starts from one
   }
   const solid = f => !FLOORED.has(f.state) && f.state !== 'ult' && !f.through, [a, b] = w.f, stay = (f, x) => { if (aloft(w, f) || over(w, x) || f.state === 'idle') f.x = x; };
-  runRocks(w); runLines(w); runHills(w); runCrater(w); runWater(w); runPool(w); runFire(w); runAir(w); runIce(w); runSmoke(w);
+  runRocks(w); runLines(w); runHills(w); runCrater(w); runWater(w); runPool(w); runFire(w); runAir(w); runIce(w); runSmoke(w); runNature(w);
   if (solid(a) && solid(b) && Math.abs(a.y - b.y) <= 1.2 && gap(a, b) < BODY) {
     const s = a.x < b.x || a.x === b.x && a.face > 0 ? 1 : -1, far = BODY - gap(a, b), was = [a.x, b.x]; stay(a, a.x - s * far / 2); stay(b, b.x + s * far / 2);
     const left = BODY - gap(a, b); if (left > .001) { if (b.x === was[1]) stay(a, a.x - s * left); else stay(b, b.x + s * left); }

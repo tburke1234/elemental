@@ -127,6 +127,19 @@ export function play(name, o = {}) {
     case 'giant': tone(t, 1.7, .5, 'sawtooth', 34, 62); tone(t, 1.6, .3, 'sawtooth', 51, 93); hiss(t, 1.9, .9, 'lowpass', 260, 1300); hiss(t + .2, 1.5, .4, 'bandpass', 400, 1500, .8); rumble(t, 1.8, .9); snaps(t + .4, 16, .2, 1.2); break;
     case 'heave': hiss(t, .4, .5, 'bandpass', 240, 900, .8); tone(t, .4, .3, 'sine', 50, 90); break;
     case 'giantfist': tone(t, o.last ? 1.8 : .9, 1, 'sine', o.last ? 84 : 100, 22); whump(t, o.last ? 2.2 : 1.5, 1); stone(t, 2, o.last ? 1.2 : .8); hiss(t, o.last ? 1.5 : .8, .8, 'lowpass', 1800, 90); crumble(t + .06, o.last ? 26 : 10, .3, o.last ? 1.2 : .5); break;
+    // plants: wood that creaks, leaves that rustle, and soft wet bites
+    case 'thwack': { const k = o.k || 1; hiss(t, .05, .6 * k, 'bandpass', 2600 * r, 900, 1); tone(t, .11 * k, .5, 'triangle', 240 * r, 90); hiss(t + .02, .16, .22 * k, 'highpass', 3200, 5200, .6); break; }
+    case 'sprout': { const k = o.k || 1; hiss(t, .22, .4, 'lowpass', 700, 160); tone(t, .34 * k, .26, 'triangle', 120, 420 * r); hiss(t + .06, .34 * k, .22, 'bandpass', 1500, 4200, 1.1); for (let i = 0; i < 4; i++) tone(t + .08 + i * .05, .05, .10, 'triangle', (300 + 120 * i) * r, 500 + 150 * i); break; }
+    case 'gape': { const k = o.k || 1; tone(t, .24 * k, .22, 'sawtooth', 90 * r / k, 170 / k); hiss(t, .24 * k, .24, 'bandpass', 500, 1500, 1.6); break; }
+    case 'chomp': hiss(t, .03, .9, 'highpass', 2200, 3600, .6); stone(t, .55, .7); tone(t, .12, .6, 'sine', 180 * r, 60); hiss(t + .05, .10, .35, 'bandpass', 900 * r, 400, 1.2); break;
+    case 'rope': { const k = o.k || 1; for (let i = 0; i < 5; i++) tone(t + i * .028, .05, .14 * k, 'sawtooth', (130 + 26 * i) * r, 118 + 22 * i); hiss(t, .30, .30 * k, 'bandpass', 700, 2600, 1.1); break; }
+    case 'burrow': { const k = o.k || 1; hiss(t, .20 * k, .6 * k, 'lowpass', 900 * r, 160); tone(t, .16, .45, 'sine', 110 * r, 40); crumble(t + .02, 5, .24 * k, .2); break; }
+    case 'bloom': hiss(t, .9, .30, 'bandpass', 700, 3600, 1); [523, 659, 784, 988, 1319].forEach((f, i) => tone(t + i * .07, .7, .085, 'sine', f, f * 1.004)); tone(t, .8, .34, 'sine', 98, 196); break;
+    case 'drink': tone(t, .20, .16, 'sine', 620 * r, 240); tone(t + .05, .20, .08, 'sine', 940 * r, 420); hiss(t, .16, .10, 'bandpass', 1500, 600, 2); break;
+    case 'treeup': rumble(t, 1.6, 1); stone(t, 2, .9); for (let i = 0; i < 16; i++) tone(t + i * .035, .06, .16, 'sawtooth', (70 + 9 * i) * r, 60 + 8 * i); hiss(t + .15, 1.2, .7, 'highpass', 1700, 4800, .5); hiss(t, .6, .6, 'lowpass', 1500, 180); break;
+    case 'rustle': { const k = o.k || 1; for (let i = 0; i < 6; i++) hiss(t + i * .045 * (1 + Math.random() * .4), .12, .24 * k, 'highpass', 2400 + Math.random() * 1600, 4800, .7); for (let i = 0; i < 4; i++) tone(t + i * .04, .06, .10 * k, 'sawtooth', (96 + 16 * i) * r, 84); break; }
+    case 'pluck': tone(t, .09, .26, 'triangle', 520 * r / (o.k || 1), 260 / (o.k || 1)); hiss(t, .06, .16, 'bandpass', 2400, 1200, 1.4); break;
+    case 'splat': { const k = o.k || 1; slosh(t, .14 * k, .5 * k, 1300 * r / k, 300); tone(t, .12 * k, .5, 'sine', 190 * r / k, 46); snaps(t, 4 * k, .28, .06); if (k > 1.4) { rumble(t, 1, .8); pow(t, 1.8, .7, .9); } break; }
     case 'bell': for (const d of o.n === 3 ? [0, .28, .56] : [0]) clang(t + d, 640, .22, 1.3); break;
     case 'ko': tone(t, 1.3, .9, 'sine', 120, 20); hiss(t, 1.1, .5, 'lowpass', 2400, 80); stone(t, 2, 1.1); crumble(t + .1, 18, .3, .9); break;
     case 'pick': tone(t, .06, .12, 'triangle', 300 * r, 420); hiss(t, .03, .12, 'bandpass', 1800, 900, 1); break;

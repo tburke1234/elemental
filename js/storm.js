@@ -1,9 +1,9 @@
 // The background of the menus: fire, water, earth and air in one storm. In the main menu they turn around the middle of the screen;
 // where you choose your fighter, your element pushes against the other one. Drawn small and stretched, because it is soft anyway.
 import * as THREE from 'three';
-export const ORDER = ['fire', 'water', 'earth', 'air'], ALL = [...ORDER, 'ice', 'smoke'];      // ice and smoke only show where two elements meet, not in the main menu
+export const ORDER = ['fire', 'water', 'earth', 'air'], ALL = [...ORDER, 'ice', 'smoke', 'nature'];      // the mixed ones only show where two elements meet, not in the main menu
 const FRAG = `
-precision highp float; varying vec2 vP; uniform float uT, uDuel, uBurst, uSpin; uniform vec4 uPow, uL, uR; uniform vec2 uLook, uIce, uSmoke;
+precision highp float; varying vec2 vP; uniform float uT, uDuel, uBurst, uSpin; uniform vec4 uPow, uL, uR; uniform vec2 uLook, uIce, uSmoke, uNature;
 // a sine can overshoot by a hair, and a power of a number below zero is no number at all: it would show as black and spread
 float pw(float x, float y){ return pow(max(x, .0001), y); }
 float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -44,6 +44,13 @@ vec3 smoke(vec2 c, float t){                    // thick rolling billows, lit fr
   float l = clamp(.40 + (b - a) * 1.9 + (up - d) * .8 + (w - .5) * .9, 0., 1.), deep = smoothstep(.80, .99, a) * smoothstep(.45, .7, d);
   vec3 k = mix(vec3(.016, .013, .026), vec3(.105, .090, .150), smoothstep(.05, .48, l)); k = mix(k, vec3(.40, .355, .54), smoothstep(.42, .82, l)); k = mix(k, vec3(.92, .86, 1.12), smoothstep(.78, 1.05, l));
   return k + vec3(1.35, .30, .03) * deep * (.55 + .45 * sin(t * 1.3 + w * 9.)); }
+vec3 nature(vec2 c, float t){                   // leaves drifting past at three depths, over dark moss, with light coming through them
+  float w = fb(vec2(c.x * 1.3, c.y - t * .22) + 2.); vec3 k = mix(vec3(.006, .026, .008), vec3(.045, .16, .022), smoothstep(.30, .78, w)); k += vec3(.55, .85, .12) * pw(.5 + .5 * sin(c.x * 5. + w * 9. + sin(c.y * 1.2 - t)), 22.) * .16;
+  for (int j = 0; j < 3; j++) { float z = float(j), s = 2.7 - z * .62; vec2 q = vec2(c.x * s + .45 * sin(c.y * 1.2 + t * .8 + z * 2.), c.y * s - t * (.55 + .40 * z)) + z * 7.3, i = floor(q), f = fract(q);
+    for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(float(x), float(y)), id = i + g + z * 31.; float r = h(id + 3.); if (r < .30) continue; vec2 o = f - g - .5 - (vec2(h(id), h(id + 9.)) - .5) * .7; float a = r * 37. + .6 * sin(t * 1.1 + r * 40.), cs = cos(a), sn = sin(a); o = vec2(cs * o.x + sn * o.y, cs * o.y - sn * o.x) / (.50 + .26 * h(id + 5.)); o.y += .16 * o.x * o.x - .05;
+      float l = o.x, wide = .40 * max(0., 1. - l * l) * (1. - .28 * l), d = 1. - abs(o.y) / max(wide, .004), m = smoothstep(0., .10, d) * step(abs(l), .995); if (m < .004) continue; float rib = smoothstep(.040, .0, abs(o.y)), v = smoothstep(.34, .5, abs(fract(l * 4.5 - abs(o.y) * 2.6) - .5)) * .5, up = o.y > 0. ? 1. : .62;
+      vec3 e = mix(vec3(.030, .15, .018), vec3(.30, .66, .06), clamp(h(id + 21.) * .8 + z * .16, 0., 1.)) * up * (.70 + .45 * d); e = mix(e, vec3(.80, 1.10, .32), clamp(rib * .75 + v * .22, 0., 1.)); k = mix(k, e * (.45 + .32 * z), m); } }
+  return k * .74; }
 void main(){
   vec2 p = vP + uLook; float r = length(p) + .0001, t = uT, lr = log(r + .10);
   float turn = uSpin + lr * 1.15 + .10 * sin(lr * 5. - t * .7), cs = cos(turn), sn = sin(turn); vec2 d = mat2(cs, sn, -sn, cs) * p / r;      // everything winds up toward the middle
@@ -53,21 +60,22 @@ void main(){
   vec4 s = mix(a, b, uDuel); float top = max(max(s.x, s.y), max(s.z, s.w)), sec = s.x == top ? max(s.y, max(s.z, s.w)) : s.y == top ? max(s.x, max(s.z, s.w)) : s.z == top ? max(s.x, max(s.y, s.w)) : max(s.x, max(s.y, s.z));
   float s5 = mix(-9., uIce.x * -x * 2.2 + uIce.y * x * 2.2 - (1. - max(uIce.x, uIce.y)) * 6., uDuel); sec = s5 > top ? top : max(sec, s5); top = max(top, s5);
   float s6 = mix(-9., uSmoke.x * -x * 2.2 + uSmoke.y * x * 2.2 - (1. - max(uSmoke.x, uSmoke.y)) * 6., uDuel); sec = s6 > top ? top : max(sec, s6); top = max(top, s6);
-  vec4 w = exp((s - top) * 15.); float w5 = exp((s5 - top) * 15.), w6 = exp((s6 - top) * 15.), all = w.x + w.y + w.z + w.w + w5 + w6; w /= all; w5 /= all; w6 /= all; float seam = smoothstep(.30, 0., top - sec);
+  float s7 = mix(-9., uNature.x * -x * 2.2 + uNature.y * x * 2.2 - (1. - max(uNature.x, uNature.y)) * 6., uDuel); sec = s7 > top ? top : max(sec, s7); top = max(top, s7);
+  vec4 w = exp((s - top) * 15.); float w5 = exp((s5 - top) * 15.), w6 = exp((s6 - top) * 15.), w7 = exp((s7 - top) * 15.), all = w.x + w.y + w.z + w.w + w5 + w6 + w7; w /= all; w5 /= all; w6 /= all; w7 /= all; float seam = smoothstep(.30, 0., top - sec);
   vec2 across = vec2(d.y - d.x, d.x + d.y) * .72, v = mix(vec2(0., -lr * 1.9), vec2(p.x * 1.25, p.y * .95), uDuel); float into = mix(1., .8, uDuel); vec3 c = vec3(0.);
   #define ARM(k, s) vec2(mix(k, v.x, uDuel), v.y * mix(s, 1., uDuel))
-  if (w.x > .01) c += w.x * fire(ARM(across.x, -1.), t * into); if (w.y > .01) c += w.y * water(ARM(across.y, 1.) + 4., t * into); if (w.z > .01) c += w.z * earth(ARM(-across.x, 1.) + 9., t * into, seam); if (w.w > .01) c += w.w * air(ARM(-across.y, -1.) + 13., t * into); if (w5 > .01) c += w5 * ice(v + 21., t * into, seam); if (w6 > .01) c += w6 * smoke(v + 27., t * into);
+  if (w.x > .01) c += w.x * fire(ARM(across.x, -1.), t * into); if (w.y > .01) c += w.y * water(ARM(across.y, 1.) + 4., t * into); if (w.z > .01) c += w.z * earth(ARM(-across.x, 1.) + 9., t * into, seam); if (w.w > .01) c += w.w * air(ARM(-across.y, -1.) + 13., t * into); if (w5 > .01) c += w5 * ice(v + 21., t * into, seam); if (w6 > .01) c += w6 * smoke(v + 27., t * into); if (w7 > .01) c += w7 * nature(v + 33., t * into);
   float line = pw(seam, mix(9., 4., uDuel)) * (.35 + .75 * n(vec2(lr * 7. + p.y * 3. * uDuel - t * 2.2, r * 2.))); c += vec3(1.25, 1.1, .92) * line * mix(smoothstep(.2, .8, r) * .9, 1.15, uDuel);        // where two of them meet it sparks
   c += vec3(1.3, .95, .6) * (.022 / (r * r + .03)) * (1. - uDuel) * (.8 + .2 * sin(t * 1.7)) + c * uBurst * 1.6;                              // the hot middle
   c *= mix(.92, .5, smoothstep(.8, 2.2, r)); gl_FragColor = vec4(sqrt(clamp(c * .3333, 0., 1.)), 1.); }`;
 export class Storm {
   constructor(renderer, small) {
     this.r = renderer; this.scale = small ? .5 : .7; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.back = new THREE.Scene(); this.rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
-    this.u = { uT: { value: 0 }, uDuel: { value: 0 }, uBurst: { value: 0 }, uSpin: { value: 0 }, uPow: { value: new THREE.Vector4() }, uL: { value: new THREE.Vector4(1, 0, 0, 0) }, uR: { value: new THREE.Vector4(0, 1, 0, 0) }, uLook: { value: new THREE.Vector2() }, uIce: { value: new THREE.Vector2() }, uSmoke: { value: new THREE.Vector2() }, uA: { value: new THREE.Vector2(1, 1) } };
+    this.u = { uT: { value: 0 }, uDuel: { value: 0 }, uBurst: { value: 0 }, uSpin: { value: 0 }, uPow: { value: new THREE.Vector4() }, uL: { value: new THREE.Vector4(1, 0, 0, 0) }, uR: { value: new THREE.Vector4(0, 1, 0, 0) }, uLook: { value: new THREE.Vector2() }, uIce: { value: new THREE.Vector2() }, uSmoke: { value: new THREE.Vector2() }, uNature: { value: new THREE.Vector2() }, uA: { value: new THREE.Vector2(1, 1) } };
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: 'varying vec2 vP; uniform vec2 uA; void main(){ vP = position.xy * uA; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false })); quad.frustumCulled = false; this.back.add(quad);
     // the picture of it, right behind everything else in the menu
     this.show = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tD: { value: this.rt.texture }, uDim: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 1., 1.); }', fragmentShader: 'varying vec2 vUv; uniform sampler2D tD; uniform float uDim; void main(){ vec3 c = texture2D(tD, vUv).rgb; gl_FragColor = vec4(c * c * 3. * uDim, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', depthTest: false, depthWrite: false })); this.show.frustumCulled = false; this.show.renderOrder = -10;
-    this.pow = [0, 0, 0, 0]; this.want = [0, 0, 0, 0]; this.duel = 0; this.wantDuel = 0; this.L = [1, 0, 0, 0, 0, 0]; this.R = [0, 1, 0, 0, 0, 0]; this.wantL = [...this.L]; this.wantR = [...this.R]; this.burst = 0; this.t = 20; this.look = [0, 0];
+    this.pow = [0, 0, 0, 0]; this.want = [0, 0, 0, 0]; this.duel = 0; this.wantDuel = 0; this.L = [1, 0, 0, 0, 0, 0, 0]; this.R = [0, 1, 0, 0, 0, 0, 0]; this.wantL = [...this.L]; this.wantR = [...this.R]; this.burst = 0; this.t = 20; this.look = [0, 0];
   }
   resize(w, h) { this.w = w; this.h = h; this.rt.setSize(Math.max(8, Math.round(w * this.scale)), Math.max(8, Math.round(h * this.scale))); const m = Math.min(w, h); this.u.uA.value.set(w / m, h / m); }
   /** One element swells, the others make room. null: all the same. */
@@ -76,7 +84,7 @@ export class Storm {
   versus(l, r) { this.wantDuel = l ? 1 : 0; if (!l) return; this.wantL = ALL.map(e => +(e === l)); this.wantR = ALL.map(e => +(e === (r || l))); }
   tick(dt, calm) {
     const k = r => 1 - Math.exp(-r * dt), ease = (a, b, q) => a.forEach((v, i) => { a[i] += (b[i] - v) * q; }); ease(this.pow, this.want, k(5)); ease(this.L, this.wantL, k(6)); ease(this.R, this.wantR, k(6)); this.duel += (this.wantDuel - this.duel) * k(4.5); this.burst *= Math.exp(-3.2 * dt); this.t += dt * (calm ? .15 : .58);
-    const u = this.u; u.uT.value = this.t; u.uSpin.value = this.t * .09; u.uDuel.value = this.duel; u.uBurst.value = this.burst; u.uPow.value.fromArray(this.pow); u.uL.value.fromArray(this.L); u.uR.value.fromArray(this.R); u.uIce.value.set(this.L[4], this.R[4]); u.uSmoke.value.set(this.L[5], this.R[5]); u.uLook.value.set(...this.look);
+    const u = this.u; u.uT.value = this.t; u.uSpin.value = this.t * .09; u.uDuel.value = this.duel; u.uBurst.value = this.burst; u.uPow.value.fromArray(this.pow); u.uL.value.fromArray(this.L); u.uR.value.fromArray(this.R); u.uIce.value.set(this.L[4], this.R[4]); u.uSmoke.value.set(this.L[5], this.R[5]); u.uNature.value.set(this.L[6], this.R[6]); u.uLook.value.set(...this.look);
   }
   draw() { const r = this.r, was = r.getRenderTarget(); r.setRenderTarget(this.rt); r.render(this.back, this.cam); r.setRenderTarget(was); }
 }
