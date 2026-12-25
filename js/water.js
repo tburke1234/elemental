@@ -1,8 +1,8 @@
-// The Water powers: the beam, the bubble, the whip, the shark and the whirlpool. Rules in sim.js, numbers in data.js.
+// The Water powers: the beam, the bubble, the whip, the dolphins and the whirlpool. Rules in sim.js, numbers in data.js.
 // All of it is one water (liquid.js): the moves pour into it, and it runs, curls, falls and splashes by itself.
 import * as THREE from 'three';
 import { ABILITIES, RULES, ULTS } from './data.js';
-import { maw } from './sim.js';
+import { crest } from './sim.js';
 import { DROP, SHEET, MIST, AIR } from './flow.js';
 import { Skin, tube, waterSkin, bubbleSkin, poolSkin } from './surface.js';
 import { makeLiquid } from './liquid.js';
@@ -13,8 +13,8 @@ const sway = (a, b, t) => Math.sin(a * 1.7 + b * 2.3 + t) * .5 + Math.sin(a * 3.
 
 /** Reads a smooth curve through [place, height] points. */
 const curve = (L, u) => { let i = 0; while (i < L.length - 2 && u > L[i + 1][0]) i++; const [a, p] = L[i], [b, q] = L[i + 1]; return lerp(p, q, ease((u - a) / (b - a))); };
-// the shark, from its nose (0) to its tail (1): how tall and how wide it is
-const TALL = [[0, .05], [.05, .20], [.13, .36], [.24, .52], [.38, .60], [.52, .54], [.68, .36], [.84, .19], [1, .08]], WIDE = [[0, .08], [.05, .26], [.13, .38], [.24, .47], [.38, .52], [.52, .44], [.68, .27], [.84, .12], [1, .05]];
+// a dolphin, from its beak (0) to its tail (1): how far it reaches up, down and to the sides
+const TOP = [[0, .02], [.05, .045], [.115, .055], [.15, .14], [.20, .21], [.30, .27], [.43, .29], [.58, .235], [.75, .135], [.88, .065], [1, .035]], LOW = [[0, .03], [.05, .06], [.12, .09], [.20, .17], [.32, .25], [.45, .26], [.60, .20], [.75, .12], [.88, .06], [1, .035]], SIDE = [[0, .025], [.05, .06], [.115, .075], [.155, .14], [.21, .20], [.32, .255], [.45, .265], [.60, .205], [.75, .115], [.88, .055], [1, .03]];
 
 export function makeWater(scene, flow, circle, renderer, small) {
   const { add, many, light, shine } = flow, water = makeLiquid(scene, renderer, small), P = V(), Q = V(), H = V(), TAU = 6.28319; let clock = 0, step = 1 / 60;
@@ -106,53 +106,50 @@ export function makeWater(scene, flow, circle, renderer, small) {
     for (let n = many(l ? .9 : 4 * q.k, dt); n--;) { const m = Math.random() * RN | 0, p = q.p[m], v = q.v[m]; drop(p.x, p.y, p.z, clamp(v.x * .25, -5, 5) + rnd(-.5, .5), clamp(v.y * .25, -4, 4) + rnd(-.3, .7), rnd(-.5, .7), rnd(.014, l ? .032 : .045), rnd(.4, .9)); }
   }
 
-  // ---------- the shark: made of water, but solid enough to bite ----------
-  const BN = 46, BM = 19, KN = 12, LONG = 4.7, HINGE = .20, hide = o => { const m = waterSkin({ scale: [.55, .45], speed: .30, bump: .34, foam: -.75, clear: .02, sleek: true, ...o }); m.depthWrite = true; return m; }, whiteM = new THREE.MeshStandardMaterial({ color: '#eef6fa', roughness: .35 }), blackM = new THREE.MeshStandardMaterial({ color: '#05070c', roughness: .12 }), cone = new THREE.ConeGeometry(.052, .20, 6).translate(0, .08, 0), bead = new THREE.SphereGeometry(1, 14, 10), TEETH = 32;
-  const sharks = two(() => ({ body: new Skin(scene, BN, BM, hide(), { round: true, order: 3 }), jaw: new Skin(scene, KN, BM, hide(), { round: true, order: 3 }), fins: many2(6, () => new Skin(scene, 9, 7, hide({ foam: -.6 }), { order: 3 })), pools: many2(2, () => new Skin(scene, 11, 41, poolSkin(), { round: true, order: 1 })), warn: circle(),
-    teeth: (() => { const m = new THREE.InstancedMesh(cone, whiteM, TEETH); m.frustumCulled = false; m.visible = false; m.renderOrder = 3.1; scene.add(m); return m; })(), eyes: many2(2, () => { const e = new THREE.Mesh(bead, blackM), l = new THREE.Mesh(bead, whiteM); l.scale.setScalar(.34); l.position.set(.35, .5, .62); e.add(l); e.visible = false; scene.add(e); return e; }), k: 0, open: 0, r: [0, 0], px: [0, 0], x: 0, dir: 1 })); sharks.forEach(q => { q.body.mesh.castShadow = true; });
-  const pt = many2(BN, V), M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), Y1 = new THREE.Vector3(0, 1, 0), D = V(), B0 = V(), T0 = V(), U0 = V(), F1 = V(), F2 = V();
+  // ---------- the dolphins: three of them, made of water ----------
+  const BN = 40, BM = 17, LONG = 2.9, FAT = 1.28, hide = o => { const m = waterSkin({ scale: [.8, .5], speed: .34, bump: .30, foam: -.75, clear: .10, sleek: true, ...o }); m.depthWrite = true; return m; }, skinM = hide(), finM = hide({ foam: -.6 }), blackM = new THREE.MeshStandardMaterial({ color: '#05070c', roughness: .12 }), whiteM = new THREE.MeshBasicMaterial({ color: '#dff4ff' }), bead = new THREE.SphereGeometry(1, 12, 8);
+  const pods = two(() => ({ pools: many2(3, () => new Skin(scene, 11, 41, poolSkin(), { round: true, order: 1 })), warn: two(() => circle()), r: [0, 0, 0], px: [0, 0, 0], fish: many2(3, () => ({ body: new Skin(scene, BN, BM, skinM, { round: true, order: 3 }), fins: many2(5, () => new Skin(scene, 8, 7, finM, { order: 3 })), eyes: many2(2, () => { const e = new THREE.Mesh(bead, blackM), l = new THREE.Mesh(bead, whiteM); l.scale.setScalar(.36); l.position.set(.35, .5, .62); e.add(l); e.visible = false; scene.add(e); return e; }) })) }));
+  pods.forEach(o => o.fish.forEach(a => { a.body.mesh.castShadow = true; })); const spine = many2(BN, V), B0 = V(), T0 = V(), U0 = V(), F1 = V(), D = V(), LANE = [.10, -1.05, .80], LEAN = [.16, -.22, .30];
   /** A fin: from its base along t (length chord), out along d (height tall), swept back. */
-  function fin(s, base, t, d, chord, tall, sweep, bend = 0) { const { n, m } = s; for (let i = 0; i < n; i++) { const v = i / (n - 1), c = chord * (1 - v ** 1.4 * .86); for (let j = 0; j < m; j++) { const w = j / (m - 1), a = c * (.5 - w) - sweep * v ** 1.8 + chord * .10 * v; s.put(i, j, base.x + t.x * a + d.x * tall * v, base.y + t.y * a + d.y * tall * v, base.z + t.z * a + d.z * tall * v + bend * v * v); s.look(i, j, (j === 0 ? .35 : 0) + (v > .9 ? .3 : 0), 1, .20 * (1 - v)); s.uv(i, j, w * chord + 1, v * tall); } } s.done(); }
-  /** Dark, churning water where the shark goes in and out of the floor. */
+  function fin(s, base, t, d, chord, tall, sweep, bend = 0) { const { n, m } = s; for (let i = 0; i < n; i++) { const v = i / (n - 1), c = chord * (1 - v ** 1.5 * .88); for (let j = 0; j < m; j++) { const w = j / (m - 1), a = c * (.5 - w) - sweep * v ** 1.6 + chord * .10 * v; s.put(i, j, base.x + t.x * a + d.x * tall * v, base.y + t.y * a + d.y * tall * v + bend * v * v, base.z + t.z * a + d.z * tall * v); s.look(i, j, (j === 0 ? .30 : 0) + (v > .9 ? .25 : 0), 1, .18 * (1 - v)); s.uv(i, j, w * chord + 1, v * tall); } } s.done(); }
+  /** Dark, churning water where they go in and out of the floor. */
   function hole(s, x, r, t) { if (r < .03) return s.hide(); const { n, m } = s; for (let i = 0; i < n; i++) { const u = 1 - i / (n - 1); for (let j = 0; j < m; j++) { const a = j % (m - 1) / (m - 1) * 6.28319, w = sway(Math.cos(a) * 2 + x * .3, Math.sin(a) * 2, t * 3), k = u * r * (1 + .10 * w * u), wave = Math.sin(u * 9 - t * 9); s.put(i, j, x + Math.cos(a) * k * 1.35, .02 + (.05 + .05 * wave) * u * (1 - u) * 4 * Math.min(1, r), Math.sin(a) * k * .95); s.look(i, j, (u > .86 ? .55 : 0) + .35 * Math.max(0, wave) ** 3, Math.min(1, r * 1.6) * (u > .97 ? 0 : 1), .55 * (1 - u)); s.uv(i, j, -j / (m - 1) * 2, u); } } s.done(); }
-  function drawShark(i, w, dt) {
-    const o = sharks[i], q = w.sharks.find(q => q.by === i), A = ABILITIES.shark, t = clock, grow = (n, to, r) => { o.r[n] += (to - o.r[n]) * Math.min(1, dt * r); }, off = () => { o.body.hide(); o.jaw.hide(); o.fins.forEach(s => s.hide()); o.teeth.visible = false; o.eyes.forEach(e => { e.visible = false; }); };
-    if (q) { if (q.phase !== 'leap') { o.px[0] = q.x; grow(0, q.phase === 'swim' ? .62 * Math.min(1, q.t / 14) : 1.25, 9); grow(1, 0, 5); } else { o.px[1] = clamp(maw(q, A.leap * .97)[0], -RULES.edge, RULES.edge); grow(0, q.k < 30 ? 1.3 : 0, q.k < 30 ? 9 : 4); grow(1, q.k > A.leap * .66 && q.k < A.leap * 1.5 ? 1.35 : 0, 8); } } else { grow(0, 0, 5); grow(1, 0, 5); }
-    hole(o.pools[0], o.px[0], o.r[0], t); hole(o.pools[1], o.px[1], o.r[1], t + 3);
-    const c = o.warn, on = q && q.phase === 'under'; c.g.visible = !!on; if (on) { const p = q.k / A.under; c.g.position.set(q.x, .15, 0); c.g.scale.setScalar(A.r + .1); c.fill.scale.setScalar(Math.max(.01, p)); c.rim.material.opacity = .95; c.fill.material.opacity = .2 + .3 * p; }
-    if (!q) return off(); light(q.x, 1, .8, BLUE, .5);
-    if (q.phase !== 'leap') {                      // only the fin is out: it cuts through the floor, and leaves a wake
-      off(); const up = q.phase === 'swim' ? ease(q.t / 14) : 1 - ease(q.k / 9); o.dir += (q.dir - o.dir) * Math.min(1, dt * 10); if (up < .02) return; const f = Math.abs(o.dir) < .15 ? .15 * Math.sign(o.dir || 1) : o.dir; T0.set(f, 0, 0); U0.set(0, 1, .10 * Math.sin(t * 7)); B0.set(q.x, -1.0 * (1 - up) - .04, 0); fin(o.fins[0], B0, T0, U0, 1.35, 1.15, 1.05, .06 * Math.sin(t * 9));
-      if (q.phase === 'swim') {                    // a bow wave on both sides, and a wake that closes behind it
-        const v = q.v * 60, d = q.dir, sp = v * .9; for (const [b, s] of [[1, -1], [0, 1]]) { pour(q.x + d * .72, .07, q.x + d * .10, .20 * up, .05, { r1: .13 * up, back: b, front: 1 - b, vx: d * sp * .8 , vy: 3.4 * up, k: .7, fresh: .55 }); pour(q.x + d * .05, .16 * up, q.x - d * .85, .07, .12 * up, { r1: .05, back: b, front: 1 - b, vx: -d * 1.5 + s * .3, vy: 1.5 * up, k: .6, fresh: .7 }); }
-        for (let n = many(1.8 * up, dt); n--;) { const s = Math.random() < .5 ? -1 : 1; drop(q.x - d * rnd(-.5, .6), .10, s * rnd(.1, .3), d * rnd(-.5, 1.5), rnd(1, 3.4), s * rnd(.6, 2.2), rnd(.016, .044), rnd(.3, .7), { g: 11 }); }
-      } return;
+  const gone = a => { a.body.hide(); a.fins.forEach(s => s.hide()); a.eyes.forEach(e => { e.visible = false; }); };
+  /** One dolphin, k steps into its jump. Every point of its back follows the way its beak has gone. */
+  function dolphin(a, q, n, k, dt) {
+    const J = ABILITIES.dolphins.jump, t = clock + n * 1.7, z = LANE[n], step = LONG / (BN - 1); if (k < -2 || k > J + 26) return gone(a); let [px, py] = crest(q, n, k), run = 0; spine[0].set(px, py, 0);
+    for (let i = 1, b = k; i < BN;) { b -= .25; const [x, y] = crest(q, n, b); run += Math.hypot(x - px, y - py); px = x; py = y; if (run >= step) { run -= step; spine[i].set(x, y, 0); i++; } if (b < k - 90) break; }
+    const roll = LEAN[n] * q.dir + (q.leg === 2 && n === 1 ? TAU * ease((k - 6) / (J - 12)) : 0), cr = Math.cos(roll), sr = Math.sin(roll);       // the one at the back turns once around itself on the second jump
+    spine.forEach((p, i) => { const u = i / (BN - 1); p.z = z; p.y += .13 * Math.sin(u * 4.2 - t * 12) * u * u; });
+    const at = i => { T0.subVectors(spine[Math.max(0, i - 1)], spine[Math.min(BN - 1, i + 1)]).normalize(); B0.set(-T0.y, T0.x, 0).multiplyScalar(q.dir).normalize(); D.crossVectors(T0, B0); U0.copy(B0).multiplyScalar(cr).addScaledVector(D, sr); F1.copy(D).multiplyScalar(cr).addScaledVector(B0, -sr); };
+    for (let i = 0; i < BN; i++) {
+      const u = i / (BN - 1), p = spine[i], up = curve(TOP, u) * FAT, dn = curve(LOW, u) * FAT, wd = curve(SIDE, u) * FAT; at(i);
+      for (let m = 0; m < BM; m++) { const b = m % (BM - 1) / (BM - 1) * TAU, c = Math.cos(b), sn = Math.sin(b), h = c * (c > 0 ? up : dn), w = sn * wd * (1 + .02 * sway(u * 9, b, t * 2)); a.body.put(i, m, p.x + U0.x * h + F1.x * w, p.y + U0.y * h + F1.y * w, p.z + U0.z * h + F1.z * w); const belly = ease((-c - .34) / .22) * (1 - ease((u - .80) / .15)); a.body.look(i, m, belly * 1.9 - .15, 1, .42 * clamp(c * 1.3 + .1, 0, 1) + (u < .16 && Math.abs(c + .25) < .2 ? .5 : 0)); a.body.uv(i, m, u * 2.6, m / (BM - 1) * 1.1); }
+    } a.body.done();
+    const on = u => { const i = Math.round(u * (BN - 1)); at(i); B0.copy(spine[i]); }; on(.47); B0.addScaledVector(U0, .32); fin(a.fins[0], B0, T0, U0, .58, .54, .44);
+    for (const s of [-1, 1]) { on(.31); B0.addScaledVector(U0, -.18).addScaledVector(F1, s * .25); D.copy(F1).multiplyScalar(s * .80).addScaledVector(U0, -.62 + .14 * Math.sin(t * 8)).normalize(); fin(a.fins[s < 0 ? 1 : 2], B0, T0, D, .32, .60, .40); on(.985); D.copy(F1).multiplyScalar(s).addScaledVector(T0, -.35).normalize(); fin(a.fins[s < 0 ? 3 : 4], B0, T0, D, .38, .60, .22, .10 * Math.sin(t * 12 - 4.6)); }
+    const e = Math.round(.185 * (BN - 1)); at(e); a.eyes.forEach((m, i) => { const s = i ? 1 : -1; m.position.copy(spine[e]).addScaledVector(U0, .04).addScaledVector(F1, s * curve(SIDE, .185) * FAT * .96); m.scale.setScalar(.042); m.visible = true; });
+    // the water they carry: a stream off the tail that falls back along the way, and threads off the fins
+    const L = { back: 1, front: 0, k: .55, rag: .06 }; if (k > 2 && k < J * 1.12) {
+      along((u, p) => { const [x, y] = crest(q, n, k - (LONG / 9.5 * 60 * .55) - u * 13); p.set(x, Math.max(.05, y - .10 - .22 * u * u), z); }, 7, u => (.105 - .085 * u) * Math.min(1, k / 8), -3.5, { ...L, split: 9, fresh: .26 });
+      for (const [u, h] of [[.47, .55], [.985, .02], [.31, -.42]]) { const i = Math.round(u * (BN - 1)); at(i); const p = spine[i], x = p.x + U0.x * h, y = p.y + U0.y * h; if (y > .12) pour(x, y, x - T0.x * .42, y - T0.y * .42, .034, { r1: .012, ...L, vx: T0.x * 4, vy: T0.y * 4, fresh: .26 }); }
+      for (let m = many(2.0, dt); m--;) { const p = spine[Math.random() * BN | 0]; if (p.y > .1) drop(p.x + rnd(-.2, .2), p.y + rnd(-.25, .2), z + rnd(-.25, .3), q.dir * rnd(0, 2.5), rnd(-1, 1.4), rnd(-.6, .8), rnd(.016, .046), rnd(.4, .9), { g: 11 }); }
     }
-    // the jump. Every point of its back follows the way the mouth has gone
-    const spine = pt; let k = q.k + 3.4, [px, py] = maw(q, k), run = 0, step = LONG / (BN - 1); spine[0].set(px, py, 0); for (let n = 1, a = k; n < BN;) { a -= .25; const [x, y] = maw(q, a); run += Math.hypot(x - px, y - py); px = x; py = y; if (run >= step) { run -= step; spine[n].set(x, y, 0); n++; } if (a < -200) break; }
-    spine.forEach((p, n) => { const u = n / (BN - 1); p.z = .26 * Math.sin(u * 4.6 - t * 13) * u * u; }); const bite = q.hold ? .22 + .06 * Math.sin(t * 22) : q.hit === 'hit' ? .12 : q.k < 26 ? .86 : .45; o.open += (bite - o.open) * Math.min(1, dt * (q.hold ? 26 : 12));
-    const at = n => { const a = Math.max(0, n - 1), b = Math.min(BN - 1, n + 1); T0.subVectors(spine[a], spine[b]).normalize(); U0.set(-T0.y, T0.x, 0).multiplyScalar(q.dir).normalize(); F1.crossVectors(T0, U0); };
-    for (let n = 0; n < BN; n++) {
-      const u = n / (BN - 1), p = spine[n], ry = curve(TALL, u), rz = curve(WIDE, u), mouth = clamp((HINGE - u) / .05, 0, 1), gill = u > .26 && u < .36 && n % 2 ? 1 : 0; at(n);
-      for (let m = 0; m < BM; m++) { const a = m % (BM - 1) / (BM - 1) * 6.28319, c = Math.cos(a), sn = Math.sin(a), h = c * ry * (c < 0 ? lerp(.88, .14, mouth) : 1), z = sn * rz * (.94 + .06 * sway(u * 9, a, t * 2)); o.body.put(n, m, p.x + U0.x * h + F1.x * z, p.y + U0.y * h + F1.y * z, p.z + F1.z * z); const under = clamp(-c * 1.6 - .25, 0, 1); o.body.look(n, m, under * 1.05 * (1 - mouth) - .1, 1, gill * (Math.abs(c) < .62 ? .8 : 0) + mouth * (c < -.2 ? .85 : 0) + .34 * clamp(c + .1, 0, 1)); o.body.uv(n, m, u * 3.4, m / (BM - 1) * 1.4); }
-    } o.body.done();
-    // the lower jaw swings on its hinge
-    const hn = Math.round(HINGE * (BN - 1)), an = -o.open; at(hn); D.copy(T0).multiplyScalar(Math.cos(an)).addScaledVector(U0, Math.sin(an)); F2.copy(U0).multiplyScalar(Math.cos(an)).addScaledVector(T0, -Math.sin(an)); B0.copy(spine[hn]).addScaledVector(U0, -.20); const JL = .84;
-    for (let n = 0; n < KN; n++) { const u = n / (KN - 1), ry = .30 * (1 - u ** 1.8 * .72), rz = curve(WIDE, HINGE * (1 - u * .93)) * .94; for (let m = 0; m < BM; m++) { const a = m % (BM - 1) / (BM - 1) * 6.28319, c = Math.cos(a), sn = Math.sin(a), h = c * ry * (c > 0 ? .22 : .9), z = sn * rz * (n === KN - 1 ? .5 : 1), l = u * JL - (n ? 0 : .10); o.jaw.put(n, m, B0.x + D.x * l + F2.x * h + F1.x * z, B0.y + D.y * l + F2.y * h + F1.y * z, B0.z + F1.z * z); o.jaw.look(n, m, c < 0 ? .95 : 0, 1, c > .2 ? .9 : 0); o.jaw.uv(n, m, u, m / (BM - 1)); } } o.jaw.done();
-    const put = (id, x, dirv, s) => { QT.setFromUnitVectors(Y1, dirv); M4.compose(x, QT, ONE.setScalar(s)); o.teeth.setMatrixAt(id, M4); }; let id = 0;
-    for (let n = 0; n < TEETH / 4; n++) for (const z of [-1, 1]) { const u = .012 + (HINGE - .05) * n / (TEETH / 4 - 1), f = Math.min(BN - 2, u * (BN - 1) | 0), r = u * (BN - 1) - f; at(f); C0.lerpVectors(spine[f], spine[f + 1], r).addScaledVector(U0, -curve(TALL, u) * .10).addScaledVector(F1, z * curve(WIDE, u) * .84); UP.copy(U0).multiplyScalar(-1).addScaledVector(F1, z * .15).normalize(); put(id++, C0, UP, n % 2 ? .9 : 1.25);
-      const l = JL * (.16 + .80 * n / (TEETH / 4 - 1)); C0.copy(B0).addScaledVector(D, l).addScaledVector(F2, .05).addScaledVector(F1, z * curve(WIDE, HINGE * (1 - l / JL * .93)) * .78); UP.copy(F2).addScaledVector(F1, z * .15).normalize(); put(id++, C0, UP, n % 2 ? 1.05 : .8); } o.teeth.instanceMatrix.needsUpdate = true; o.teeth.visible = true;
-    const en = .135 * (BN - 1) | 0; at(en); o.eyes.forEach((e, n) => { const z = n ? 1 : -1; e.position.copy(spine[en]).addScaledVector(U0, curve(TALL, .135) * .46).addScaledVector(F1, z * curve(WIDE, .135) * .86); e.scale.setScalar(.062); e.visible = true; });
-    // back fin, side fins, a small one, and the tail that beats
-    const along = u => { const n = Math.round(u * (BN - 1)); at(n); B0.copy(spine[n]); return n; }; along(.43); B0.addScaledVector(U0, .52); fin(o.fins[0], B0, T0, U0, 1.05, .92, .62); along(.76); B0.addScaledVector(U0, .22); fin(o.fins[1], B0, T0, U0, .36, .30, .22);
-    for (const z of [-1, 1]) { along(.33); B0.addScaledVector(U0, -.26).addScaledVector(F1, z * .40); D.copy(F1).multiplyScalar(z * .85).addScaledVector(U0, -.55 + .10 * Math.sin(t * 9)).normalize(); fin(o.fins[z < 0 ? 2 : 3], B0, T0, D, .52, .82, .70); }
-    along(.985); D.copy(U0).addScaledVector(T0, -.62).normalize(); fin(o.fins[4], B0, T0, D, .52, 1.12, .20, .25 * Math.sin(t * 13 - 1)); D.copy(U0).multiplyScalar(-1).addScaledVector(T0, -.55).normalize(); fin(o.fins[5], B0, T0, D, .46, .80, .16, .25 * Math.sin(t * 13 - 1));
-    const [mx, my] = maw(q); light(mx, Math.max(.5, my), 1.2, BLUE, .9); shine(mx, 3, BLUE, .12);
-    // it pulls the water up with it, streams run off its fins, and it takes it all down again
-    if (q.k < 34) { const k = 1 - q.k / 34, top = clamp(my - .3, .2, 2.6); for (const [b, s] of [[1, -1], [1, 1], [0, -1], [0, 1]]) { const x = q.x + s * (b ? .55 : .75), sw = .12 * Math.sin(t * 11 + s + b * 2); pour(x, .05, x + s * .22 + sw, top * (b ? .85 : .55) * k + .15, .24 * k + .05, { r1: .05 + .05 * k, back: b, front: 1 - b, vx: s * 2.2, vy: 9 * k, k: .75, fresh: .7 }); } }
-    else if (q.k > A.leap * .74 && q.k < A.leap * 1.3) { const x = o.px[1], k = Math.sin(clamp((q.k / A.leap - .74) / .56, 0, 1) * Math.PI); for (const [b, s] of [[1, -1], [1, 1], [0, -1], [0, 1]]) pour(x + s * .45, .05, x + s * (.75 + .25 * b), (.5 + .5 * b) * k + .1, .20 * k + .03, { r1: .05, back: b, front: 1 - b, vx: s * 3.4, vy: 7 * k, k: .75, fresh: .75 }); }
-    if (q.k < A.leap * 1.4) for (const [u, h, z] of [[.42, .85, 1], [.60, -.2, 1], [.74, .15, 0], [.93, .5, 0], [.97, -.35, 1]]) { const n = Math.round(u * (BN - 1)); at(n); const p = spine[n], x = p.x + U0.x * h, y = p.y + U0.y * h; if (y > .1) pour(x, y, x - T0.x * .5, y - T0.y * .5, .055, { r1: .015, back: 1 - z, front: z, vx: T0.x * 3, vy: T0.y * 3, k: .5, fresh: .5 }); }
-    if (q.k < A.leap * 1.5) for (let n = many(5, dt); n--;) { const p = spine[Math.random() * BN | 0]; if (p.y > 0) drop(p.x + rnd(-.4, .4), p.y + rnd(-.4, .4), rnd(-.4, .5), rnd(-1.6, 1.6), rnd(-1, 1.6), rnd(-.8, 1.2), rnd(.018, .052), rnd(.4, .9), { g: 11 }); }
+    const A0 = q.leg === 1 ? q.from : q.mid, A1 = q.leg === 1 ? q.mid : -q.from, jet = (x, h, out, m) => { for (const s of [-1, 1]) pour(x + s * .34, .05, x + s * (.42 + .22 * out), h * m + .12, .15 * m + .03, { r1: .04, ...L, vx: s * out * 2.6, vy: 6.5 * m, k: .75, fresh: .7 }); };
+    if (k > 0 && k < 18) jet(A0, 1.0, .7, 1 - k / 18); const m = clamp((k / J - .90) / .42, 0, 1); if (m > 0 && m < 1) { const w = Math.sin(m * Math.PI); jet(A1, .9, 1.2, w); for (let i = many(2.6 * w, dt); i--;) { const s = Math.random() < .5 ? -1 : 1; drop(A1 + s * rnd(0, .5), .12, z + rnd(-.4, .4), s * rnd(.4, 3.6), rnd(2, 6), rnd(-1, 1.2), rnd(.018, .05), rnd(.5, 1)); } }
+  }
+  function drawPod(i, w, dt) {
+    const o = pods[i], q = w.pods.find(q => q.by === i), A = ABILITIES.dolphins, J = A.jump, t = clock, grow = (n, to, r) => { o.r[n] += (to - o.r[n]) * Math.min(1, dt * r); };
+    if (q) { const one = q.leg === 1; o.px[0] = q.from; o.px[1] = q.mid; o.px[2] = clamp(-q.from, -RULES.edge, RULES.edge); grow(0, one && q.k < 40 ? 1.05 : 0, 7); grow(1, one ? q.lock ? 1.15 : 0 : q.k < 36 ? 1.15 : 0, 7); grow(2, !one && q.k > J * .72 ? 1.05 : 0, 7); } else for (const n of [0, 1, 2]) grow(n, 0, 5);
+    o.pools.forEach((s, n) => hole(s, o.px[n], o.r[n], t + n * 3)); o.warn.forEach((c, n) => {              // red circles: where they dive under, and where they land in the end
+      const on = q && (n ? q.leg === 2 && q.k < J : q.leg === 1 && q.lock); c.g.visible = !!on; if (!on) return; const p = Math.min(1, n ? q.k / J : q.lock / (A.lock + A.rest)); c.g.position.set(n ? -q.from : q.mid, .15, 0); c.g.scale.setScalar(A.r + .45); c.fill.scale.setScalar(Math.max(.01, p)); c.rim.material.opacity = .95; c.fill.material.opacity = .2 + .3 * p;
+    });
+    if (!q) { o.fish.forEach(gone); return; } o.fish.forEach((a, n) => dolphin(a, q, n, q.k - n * A.apart, dt)); const [lx, ly] = crest(q, 0, clamp(q.k, 0, J)); light(lx, Math.max(.6, ly), 1.2, BLUE, .8); shine(lx, 2.2, BLUE, .10);
+    if (q.leg === 1 && q.k > J * .98) {            // they circle under the floor: the water turns, and starts to boil up in the middle
+      const p = clamp((q.k - J) / A.rest, 0, 1), k = clamp((q.k / J - .98) * 12, 0, 1); for (let c = 0; c < 3; c++) along((u, v) => { const a = c * TAU / 3 + u * 2.6 + t * 9, R = 1.35 * (1 - u * .80) * (1.05 - .25 * p); v.set(q.mid + Math.cos(a) * R * 1.1, .08 + .05 * Math.sin(u * 8 - t * 9) * (1 - u) + .24 * p * u * u, Math.sin(a) * R * .8); }, 9, u => (.032 + .045 * u) * k, 5, { k: .5, rag: .04, fresh: .18 });
+      pour(q.mid - .3 - .2 * p, .06, q.mid + .3 + .2 * p, .06, (.08 + .15 * p) * k, { vy: 1.5 + 4 * p * p, k: .8, fresh: .4 }); for (let n = many(1 + 2.5 * p, dt); n--;) drop(q.mid + rnd(-.8, .8), .08, rnd(-.5, .7), rnd(-.5, .5), rnd(1.5, 3 + 3 * p), rnd(-.4, .4), rnd(.016, .044), rnd(.3, .7));
+    }
+    const foe = w.f[1 - i]; if (q.hold >= 0) belts(foe.x, foe.y + 1, .92, .06, t * 9, 2, { fresh: .14 });
   }
 
   // ---------- the whirlpool, and the spout it turns into ----------
@@ -190,8 +187,8 @@ export function makeWater(scene, flow, circle, renderer, small) {
       const mine = f.id === 'water' && (f.state === 'ability' || f.state === 'ult'), A = ABILITIES[f.ab]; if (mine && f.y > -5) { const early = f.state === 'ult' ? Math.min(1, f.t / 14) * (1 - ease((f.t - ULTS.whirlpool.land) / 10)) : A ? ease(f.t / 5) * (1 - ease((f.t - A.at + 2) / 5)) : 0; if (early > .05) gather(i, f, early * (f.state === 'ult' ? 1.35 : 1), hands); }
       return { x: f.x, y: f.y + 1, k: f.y > -5 && !mine && f.state !== 'bubble' ? .8 : 0 };
     });
-    for (const i of [0, 1]) { drawJet(i, w, dt, hands); drawWhip(i, w, dt, hands, body); drawShark(i, w, dt); } drawBubbles(w, dt); drawPool(w, dt); water.step(dt, people);
+    for (const i of [0, 1]) { drawJet(i, w, dt, hands); drawWhip(i, w, dt, hands, body); drawPod(i, w, dt); } drawBubbles(w, dt); drawPool(w, dt); water.step(dt, people);
   }
-  function reset() { jets.forEach(j => { j.tail = 1; }); whips.forEach(q => { q.k = 0; q.id = null; }); sharks.forEach(q => { q.r[0] = q.r[1] = 0; }); mem.r = mem.up = 0; water.reset(); }
+  function reset() { jets.forEach(j => { j.tail = 1; }); whips.forEach(q => { q.k = 0; q.id = null; }); pods.forEach(o => { o.r.fill(0); }); mem.r = mem.up = 0; water.reset(); }
   return { draw, reset, splash, body: water };
 }

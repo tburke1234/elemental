@@ -90,7 +90,8 @@ export function play(name, o = {}) {
     case 'sunrise': tone(t, 2.6, .30, 'sine', 48, 118); tone(t, 2.6, .10, 'sawtooth', 49, 121); hiss(t, 2.6, .34, 'lowpass', 180, 1100); snaps(t + .4, 24, .16, 2); break;
     case 'sunfall': tone(t, 1.9, 1, 'sine', o.high ? 110 : 84, 20); hiss(t, 1.7, 1, 'lowpass', 2600, 70); whump(t, 2.2, 1); snaps(t + .15, 30, .3, 1.8); rumble(t + .1, o.high ? 1 : 2, .7); break;
     case 'dragon': tone(t, 1.3, .5, 'sawtooth', 58, 132); tone(t, 1.2, .34, 'sawtooth', 87, 190); tone(t + .1, 1, .22, 'square', 44, 96); hiss(t, 1.4, .8, 'bandpass', 320, 1500, .7); hiss(t + .1, 1.2, .5, 'lowpass', 900, 200); whump(t, 2, 1); break;
-    case 'chomp': pow(t, 1.4, .8, 1); stone(t + .03, 1.2, .6); slosh(t, .3, .6, 1800, 400); break;
+    case 'dolphin': for (const [d, a, b] of [[0, 2300, 3900], [.09, 3100, 4600], [.17, 2700, 5200]]) tone(t + d, .11, .07, 'sine', a * (1 + .06 * (o?.n || 0)), b); break;
+    case 'engulf': slosh(t, .7, .9, 1500, 260); hiss(t, .9, .6, 'lowpass', 1700, 300); tone(t, .5, .6, 'sine', 120, 48); break;
     case 'blade': hiss(t, .22, .55, 'bandpass', 3400 * r, 900, 1.6); hiss(t, .16, .22, 'highpass', 5200, 3000, .8); tone(t, .16, .10, 'triangle', 1500 * r, 420); break;
     case 'slice': hiss(t, o.big ? .3 : .11, o.big ? .5 : .3, 'bandpass', 4200 * r, 1300, 2); if (o.big) hiss(t, .4, .4, 'lowpass', 1200, 160); break;
     case 'gust': hiss(t, .85, 1, 'bandpass', 260, 1500, .7); hiss(t + .05, .9, .7, 'lowpass', 900, 110); hiss(t + .02, .5, .22, 'highpass', 2600, 4200, .6); tone(t, .35, .4, 'sine', 90, 40); break;

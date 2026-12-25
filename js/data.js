@@ -18,9 +18,9 @@ export const ELEMENTS = {
     // Give every element its own, and all of him glows in it (water: blue).
     colors: { c1: 0x9a6b3c, c2: 0xd9b27c, spark: '#ffb35c', trail: '#ffc890', dust: '#e9d3ae' },
     about: 'Living stone around a glowing core. He is slow on his feet, but every power moves the ground itself.' },
-  water: { name: 'Water', role: 'Stun and trap', hp: 2000, speed: 1, punch: 30, abilities: ['beam', 'bubble', 'whip', 'shark'], ult: 'whirlpool',
+  water: { name: 'Water', role: 'Stun and trap', hp: 2000, speed: 1, punch: 30, abilities: ['beam', 'bubble', 'whip', 'dolphins'], ult: 'whirlpool',
     colors: { c1: 0x1a78c2, c2: 0x74dcff, spark: '#62ccff', trail: '#a6e6f8', dust: '#dcf7ff' },
-    about: 'The same stone, with the sea inside it. He is lighter on his feet, holds you where he wants you, and lets the shark do the rest.' },
+    about: 'The same stone, with the sea inside it. He is lighter on his feet, holds you where he wants you, and lets his dolphins do the rest.' },
   fire: { name: 'Fire', role: 'Fast, burns', hp: 1800, speed: 1.06, punch: 30, abilities: ['fireball', 'flames', 'blaze', 'dragon'], ult: 'sun',
     colors: { c1: 0xb01c04, c2: 0xff5a14, spark: '#ff5a1f', trail: '#ff9a4a', dust: '#eebf9c' },
     about: 'The same stone, with a furnace inside it. He is quick, and whatever he touches keeps burning after he has moved on. Even his uppercut sets them on fire.' },
@@ -51,8 +51,8 @@ export const ABILITIES = {
   beam: { name: 'Beam', text: 'Hold the button to keep it going. It stuns them, pushes them back and breaks boulders', cd: sec(5), total: 132, at: 12, min: 27, max: 108, tail: 12, every: 10, dmg: 18, hits: '18 damage a hit, up to 11 hits', stun: 44, push: .05, reach: 7.4, slope: .4, chip: .15, guard: 9, range: [1.1, 6.6], air: { float: 122, slope: 1 } },
   bubble: { name: 'Bubble', text: 'Traps them in a floating bubble. It hurts when it pops, and hitting them pops it early', cd: sec(9), total: 36, at: 12, dmg: 30, hits: '30 damage, and 110 more when it pops', v: .085, r: .42, life: 104, trap: 130, rise: .9, pop: 110, chip: .25, guard: 50, range: [1.4, 6.5] },
   whip: { name: 'Whip', low: true, text: 'Grabs them from far away and yanks them to you. Punch right after to start a combo', cd: sec(7), total: 52, at: 17, lash: 8, dmg: 60, reach: 4.6, pull: 17, lift: .75, stun: 46, chip: .2, guard: 43, range: [1.6, 4.4] },
-  // v: how fast the fin runs after them, swim: for how long at most. under: steps between the fin going down and the jump. leap, high, far: how long, how high and how far it jumps.
-  shark: { name: 'Shark', low: true, text: 'A fin cuts through the floor after them, then a giant shark jumps out, bites and drags them back down. Hits don\'t stop him, and a block doesn\'t stop it. When the fin goes under, get out of there', cd: sec(38), ready: sec(10), total: 56, at: 22, v: .12, swim: 150, under: 22, leap: 52, high: 3.1, far: 3.0, r: 1.05, dmg: 100, slam: 160, hits: '100 damage for the bite, 160 more when they hit the floor', armored: true, range: [1.2, 9] },
+  // Three dolphins cross the whole stage in two jumps. jump: how long one takes, apart: steps between two of them, rest: how long the first is under before it jumps again. lock: how long before it dives the place is fixed (the red circle). turn: how far past the middle that place can be. start: how far from the edge they come out.
+  dolphins: { name: 'Dolphins', low: true, text: 'Three water dolphins leap across the whole map. They dive in where the enemy stands and take them under, then burst out again and throw them. Hits don\'t stop him, and a block doesn\'t stop it. Get out of the red circle', cd: sec(38), ready: sec(10), total: 56, at: 22, jump: 50, apart: 11, rest: 32, lock: 26, turn: 2.4, start: .7, high: 3.4, r: .65, dmg: 100, slam: 160, hits: '100 damage when they dive in, 160 more when they burst out again', armored: true, range: [1.2, 9] },
   // Fire. burn: how long they go on burning (BURN damage a second, but it never takes the last of their health). Water puts it out. Touching flames hurts too, see TOUCH.
   fireball: { name: 'Fireball', text: 'A fast shot that sets them on fire. In the air he throws three', cd: sec(2.3), total: 28, at: 11, dmg: 56, v: .185, r: .34, stun: 25, push: .09, burn: 110, chip: .2, guard: 29, range: [1.8, 8],
     air: { total: 43, at: [8, 17, 27], dmg: 40, v: .149, r: .25, burn: 72, float: 34 } },

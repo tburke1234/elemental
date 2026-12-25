@@ -162,7 +162,7 @@ export const ANIM = {
   bubble: [[0, STANCE], [7, BLOW_W, "o"], [12, BLOW_H, "o"], [24, BLOW_H, "l"], [40, STANCE, "x"]],
   whip: [[0, STANCE], [9, LASH_W, "o"], [16, LASH_H, "i"], [21, LASH_H, "l"], [31, LASH_P, "x"], [38, LASH_P, "l"], [52, STANCE, "x"]],
   tow: [[0, HITH], [5, TOW_A, "o"], [12, TOW_A, "l"], [17, TOW_B, "x"]],
-  shark: [[0, STANCE], [9, POUND_W, "o"], [16, POUND_W, "l"], [22, POUND_H, "i"], [38, POUND_H, "l"], [56, STANCE, "x"]],
+  dolphins: [[0, STANCE], [9, POUND_W, "o"], [16, POUND_W, "l"], [22, POUND_H, "i"], [38, POUND_H, "l"], [56, STANCE, "x"]],
   blade: [[0, STANCE], [5, SLASH_W, "o"], [9, SLASH_H, "i"], [16, SLASH_H, "l"], [29, STANCE, "x"]],
   bladeAir: [[0, JUMP_TUCK], [4, ASLASH_W, "o"], [8, ASLASH_N, "i"], [12, ASLASH_N, "l"], [17, ASLASH_F, "i"], [24, ASLASH_F, "l"], [37, JUMP_DN, "x"]],
   gust: [[0, STANCE], [9, GUST_W, "o"], [13, GUST_H, "i"], [28, GUST_H, "l"], [45, STANCE, "x"]],
