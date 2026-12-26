@@ -1,9 +1,9 @@
 // The background of the menus: fire, water, earth and air in one storm. In the main menu they turn around the middle of the screen;
 // where you choose your fighter, your element pushes against the other one. Drawn small and stretched, because it is soft anyway.
 import * as THREE from 'three';
-export const ORDER = ['fire', 'water', 'earth', 'air'], ALL = [...ORDER, 'ice', 'smoke', 'nature'];      // the mixed ones only show where two elements meet, not in the main menu
+export const ORDER = ['fire', 'water', 'earth', 'air'], ALL = [...ORDER, 'ice', 'smoke', 'nature', 'magma', 'sand'], MORE = ALL.length - ORDER.length;      // the mixed ones only show where two elements meet, not in the main menu
 const FRAG = `
-precision highp float; varying vec2 vP; uniform float uT, uDuel, uBurst, uSpin; uniform vec4 uPow, uL, uR; uniform vec2 uLook, uIce, uSmoke, uNature;
+precision highp float; varying vec2 vP; uniform float uT, uDuel, uBurst, uSpin; uniform vec4 uPow, uL, uR; uniform vec2 uLook, uMore[${MORE}];
 // a sine can overshoot by a hair, and a power of a number below zero is no number at all: it would show as black and spread
 float pw(float x, float y){ return pow(max(x, .0001), y); }
 float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -51,6 +51,16 @@ vec3 nature(vec2 c, float t){                   // leaves drifting past at three
       float l = o.x, wide = .40 * max(0., 1. - l * l) * (1. - .28 * l), d = 1. - abs(o.y) / max(wide, .004), m = smoothstep(0., .10, d) * step(abs(l), .995); if (m < .004) continue; float rib = smoothstep(.040, .0, abs(o.y)), v = smoothstep(.34, .5, abs(fract(l * 4.5 - abs(o.y) * 2.6) - .5)) * .5, up = o.y > 0. ? 1. : .62;
       vec3 e = mix(vec3(.030, .15, .018), vec3(.30, .66, .06), clamp(h(id + 21.) * .8 + z * .16, 0., 1.)) * up * (.70 + .45 * d); e = mix(e, vec3(.80, 1.10, .32), clamp(rib * .75 + v * .22, 0., 1.)); k = mix(k, e * (.45 + .32 * z), m); } }
   return k * .74; }
+vec3 magma(vec2 c, float t){                    // black crust that drifts and tears open over something bright and slow
+  vec2 q = vec2(c.x * 1.0, c.y * .70 - t * .40); q.x += .28 * sin(c.y * 1.3 - t * .55); float w = fb(q * 1.1 + vec2(t * .06, 1.)); q += (w - .5) * vec2(1.7, 1.4);
+  float a = 1. - abs(2. * fb(q * 1.05) - 1.), b = 1. - abs(2. * fb(q * 2.3 + 5.) - 1.), g = fb(q * 5.5 + 3.), g2 = fb(q * 5.5 + vec2(3.12, 3.22)), r = a * .74 + b * .26, hot = smoothstep(.71, .97, r + .035 * sin(t * 1.4 + w * 9.));
+  vec3 rock = mix(vec3(.010, .007, .010), vec3(.150, .085, .075), clamp(.30 + (g - .5) * 1.1 + (g2 - g) * 4.5, 0., 1.)) * (1.1 - .6 * smoothstep(.55, .75, r)) + vec3(.60, .055, .004) * smoothstep(.54, .80, r) * .75;
+  vec3 k = mix(vec3(.90, .11, .006), vec3(1.5, .48, .03), smoothstep(.10, .55, hot)); k = mix(k, vec3(1.9, 1.25, .42), smoothstep(.60, 1., hot)); return mix(rock, k, smoothstep(.0, .20, hot)); }
+vec3 sand(vec2 c, float t){                     // dunes with the wind in them: ripples that wander, and grains blowing off the top
+  vec2 q = vec2(c.x * .95, c.y * 1.05 - t * .26); float w = fb(q * .8 + 3.), big = fb(q * .85 + vec2(w * 1.5, t * .05)), ph = q.y * 13. + 9. * w + 2.0 * sin(q.x * 2.1 + w * 5.), lit = .42 + (big - .5) * 1.7 + cos(ph) * .15 + pw(.5 + .5 * sin(ph), 3.) * .16 + (h(floor(c * 260.)) - .5) * .06;
+  vec3 k = mix(vec3(.055, .022, .008), vec3(.40, .20, .060), clamp(lit * 1.25, 0., 1.)); k = mix(k, vec3(1.02, .70, .32), smoothstep(.55, 1.08, lit));
+  for (int j = 0; j < 2; j++) { float z = float(j), s = 7. + 5. * z; vec2 m = vec2(c.x * s * .20 - t * (2.6 + 1.4 * z), c.y * s + sin(c.x * 1.7 + t * 1.3 + z * 2.) * 1.6), i = floor(m), f = fract(m) - .5; float r = h(i + 11. * z); k += vec3(1.10, .78, .40) * pw(max(0., 1. - 2. * abs(f.x)), 1.5) * smoothstep(.05 + .05 * r, .0, abs(f.y + (h(i + 4.) - .5) * .7)) * step(.55, r) * (.34 - .10 * z); }
+  float gust = fb(vec2(c.x * .9 - t * 1.5, c.y * 1.6 + .5 * sin(c.x + t)) + 9.); return k + vec3(.95, .68, .34) * smoothstep(.52, .85, gust) * .55; }
 void main(){
   vec2 p = vP + uLook; float r = length(p) + .0001, t = uT, lr = log(r + .10);
   float turn = uSpin + lr * 1.15 + .10 * sin(lr * 5. - t * .7), cs = cos(turn), sn = sin(turn); vec2 d = mat2(cs, sn, -sn, cs) * p / r;      // everything winds up toward the middle
@@ -58,24 +68,23 @@ void main(){
   vec4 a = vec4(d.x + d.y, d.y - d.x, -d.x - d.y, d.x - d.y) * .72 + uPow + vec4(edge, -edge, edge, -edge) * .7;                        // main menu: four arms
   float x = p.x - .12 * sin(p.y * 2.1 + t * .8) + (n(vec2(p.y * 3.1 - t * 1.3, t * .5)) - .5) * .34 + (n(vec2(p.y * 11. + t * 2., t)) - .5) * .12; vec4 b = uL * -x * 2.2 + uR * x * 2.2 - (1. - max(uL, uR)) * 6.;      // choosing: left against right
   vec4 s = mix(a, b, uDuel); float top = max(max(s.x, s.y), max(s.z, s.w)), sec = s.x == top ? max(s.y, max(s.z, s.w)) : s.y == top ? max(s.x, max(s.z, s.w)) : s.z == top ? max(s.x, max(s.y, s.w)) : max(s.x, max(s.y, s.z));
-  float s5 = mix(-9., uIce.x * -x * 2.2 + uIce.y * x * 2.2 - (1. - max(uIce.x, uIce.y)) * 6., uDuel); sec = s5 > top ? top : max(sec, s5); top = max(top, s5);
-  float s6 = mix(-9., uSmoke.x * -x * 2.2 + uSmoke.y * x * 2.2 - (1. - max(uSmoke.x, uSmoke.y)) * 6., uDuel); sec = s6 > top ? top : max(sec, s6); top = max(top, s6);
-  float s7 = mix(-9., uNature.x * -x * 2.2 + uNature.y * x * 2.2 - (1. - max(uNature.x, uNature.y)) * 6., uDuel); sec = s7 > top ? top : max(sec, s7); top = max(top, s7);
-  vec4 w = exp((s - top) * 15.); float w5 = exp((s5 - top) * 15.), w6 = exp((s6 - top) * 15.), w7 = exp((s7 - top) * 15.), all = w.x + w.y + w.z + w.w + w5 + w6 + w7; w /= all; w5 /= all; w6 /= all; w7 /= all; float seam = smoothstep(.30, 0., top - sec);
+  float m[${MORE}]; for (int k = 0; k < ${MORE}; k++) { vec2 e = uMore[k]; m[k] = mix(-9., e.x * -x * 2.2 + e.y * x * 2.2 - (1. - max(e.x, e.y)) * 6., uDuel); sec = m[k] > top ? top : max(sec, m[k]); top = max(top, m[k]); }
+  vec4 w = exp((s - top) * 15.); float all = w.x + w.y + w.z + w.w; for (int k = 0; k < ${MORE}; k++) { m[k] = exp((m[k] - top) * 15.); all += m[k]; } w /= all; float seam = smoothstep(.30, 0., top - sec);
   vec2 across = vec2(d.y - d.x, d.x + d.y) * .72, v = mix(vec2(0., -lr * 1.9), vec2(p.x * 1.25, p.y * .95), uDuel); float into = mix(1., .8, uDuel); vec3 c = vec3(0.);
   #define ARM(k, s) vec2(mix(k, v.x, uDuel), v.y * mix(s, 1., uDuel))
-  if (w.x > .01) c += w.x * fire(ARM(across.x, -1.), t * into); if (w.y > .01) c += w.y * water(ARM(across.y, 1.) + 4., t * into); if (w.z > .01) c += w.z * earth(ARM(-across.x, 1.) + 9., t * into, seam); if (w.w > .01) c += w.w * air(ARM(-across.y, -1.) + 13., t * into); if (w5 > .01) c += w5 * ice(v + 21., t * into, seam); if (w6 > .01) c += w6 * smoke(v + 27., t * into); if (w7 > .01) c += w7 * nature(v + 33., t * into);
+  if (w.x > .01) c += w.x * fire(ARM(across.x, -1.), t * into); if (w.y > .01) c += w.y * water(ARM(across.y, 1.) + 4., t * into); if (w.z > .01) c += w.z * earth(ARM(-across.x, 1.) + 9., t * into, seam); if (w.w > .01) c += w.w * air(ARM(-across.y, -1.) + 13., t * into); float o = 1. / all;
+  if (m[0] * o > .01) c += m[0] * o * ice(v + 21., t * into, seam); if (m[1] * o > .01) c += m[1] * o * smoke(v + 27., t * into); if (m[2] * o > .01) c += m[2] * o * nature(v + 33., t * into); if (m[3] * o > .01) c += m[3] * o * magma(v + 39., t * into); if (m[4] * o > .01) c += m[4] * o * sand(v + 45., t * into);
   float line = pw(seam, mix(9., 4., uDuel)) * (.35 + .75 * n(vec2(lr * 7. + p.y * 3. * uDuel - t * 2.2, r * 2.))); c += vec3(1.25, 1.1, .92) * line * mix(smoothstep(.2, .8, r) * .9, 1.15, uDuel);        // where two of them meet it sparks
   c += vec3(1.3, .95, .6) * (.022 / (r * r + .03)) * (1. - uDuel) * (.8 + .2 * sin(t * 1.7)) + c * uBurst * 1.6;                              // the hot middle
   c *= mix(.92, .5, smoothstep(.8, 2.2, r)); gl_FragColor = vec4(sqrt(clamp(c * .3333, 0., 1.)), 1.); }`;
 export class Storm {
   constructor(renderer, small) {
     this.r = renderer; this.scale = small ? .5 : .7; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.back = new THREE.Scene(); this.rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
-    this.u = { uT: { value: 0 }, uDuel: { value: 0 }, uBurst: { value: 0 }, uSpin: { value: 0 }, uPow: { value: new THREE.Vector4() }, uL: { value: new THREE.Vector4(1, 0, 0, 0) }, uR: { value: new THREE.Vector4(0, 1, 0, 0) }, uLook: { value: new THREE.Vector2() }, uIce: { value: new THREE.Vector2() }, uSmoke: { value: new THREE.Vector2() }, uNature: { value: new THREE.Vector2() }, uA: { value: new THREE.Vector2(1, 1) } };
+    this.u = { uT: { value: 0 }, uDuel: { value: 0 }, uBurst: { value: 0 }, uSpin: { value: 0 }, uPow: { value: new THREE.Vector4() }, uL: { value: new THREE.Vector4(1, 0, 0, 0) }, uR: { value: new THREE.Vector4(0, 1, 0, 0) }, uLook: { value: new THREE.Vector2() }, uMore: { value: Array.from({ length: MORE }, () => new THREE.Vector2()) }, uA: { value: new THREE.Vector2(1, 1) } };
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: 'varying vec2 vP; uniform vec2 uA; void main(){ vP = position.xy * uA; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false })); quad.frustumCulled = false; this.back.add(quad);
     // the picture of it, right behind everything else in the menu
     this.show = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tD: { value: this.rt.texture }, uDim: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 1., 1.); }', fragmentShader: 'varying vec2 vUv; uniform sampler2D tD; uniform float uDim; void main(){ vec3 c = texture2D(tD, vUv).rgb; gl_FragColor = vec4(c * c * 3. * uDim, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', depthTest: false, depthWrite: false })); this.show.frustumCulled = false; this.show.renderOrder = -10;
-    this.pow = [0, 0, 0, 0]; this.want = [0, 0, 0, 0]; this.duel = 0; this.wantDuel = 0; this.L = [1, 0, 0, 0, 0, 0, 0]; this.R = [0, 1, 0, 0, 0, 0, 0]; this.wantL = [...this.L]; this.wantR = [...this.R]; this.burst = 0; this.t = 20; this.look = [0, 0];
+    this.pow = [0, 0, 0, 0]; this.want = [0, 0, 0, 0]; this.duel = 0; this.wantDuel = 0; this.L = ALL.map((_, i) => +(i === 0)); this.R = ALL.map((_, i) => +(i === 1)); this.wantL = [...this.L]; this.wantR = [...this.R]; this.burst = 0; this.t = 20; this.look = [0, 0];
   }
   resize(w, h) { this.w = w; this.h = h; this.rt.setSize(Math.max(8, Math.round(w * this.scale)), Math.max(8, Math.round(h * this.scale))); const m = Math.min(w, h); this.u.uA.value.set(w / m, h / m); }
   /** One element swells, the others make room. null: all the same. */
@@ -84,7 +93,7 @@ export class Storm {
   versus(l, r) { this.wantDuel = l ? 1 : 0; if (!l) return; this.wantL = ALL.map(e => +(e === l)); this.wantR = ALL.map(e => +(e === (r || l))); }
   tick(dt, calm) {
     const k = r => 1 - Math.exp(-r * dt), ease = (a, b, q) => a.forEach((v, i) => { a[i] += (b[i] - v) * q; }); ease(this.pow, this.want, k(5)); ease(this.L, this.wantL, k(6)); ease(this.R, this.wantR, k(6)); this.duel += (this.wantDuel - this.duel) * k(4.5); this.burst *= Math.exp(-3.2 * dt); this.t += dt * (calm ? .15 : .58);
-    const u = this.u; u.uT.value = this.t; u.uSpin.value = this.t * .09; u.uDuel.value = this.duel; u.uBurst.value = this.burst; u.uPow.value.fromArray(this.pow); u.uL.value.fromArray(this.L); u.uR.value.fromArray(this.R); u.uIce.value.set(this.L[4], this.R[4]); u.uSmoke.value.set(this.L[5], this.R[5]); u.uNature.value.set(this.L[6], this.R[6]); u.uLook.value.set(...this.look);
+    const u = this.u; u.uT.value = this.t; u.uSpin.value = this.t * .09; u.uDuel.value = this.duel; u.uBurst.value = this.burst; u.uPow.value.fromArray(this.pow); u.uL.value.fromArray(this.L); u.uR.value.fromArray(this.R); u.uMore.value.forEach((v, i) => v.set(this.L[4 + i], this.R[4 + i])); u.uLook.value.set(...this.look);
   }
   draw() { const r = this.r, was = r.getRenderTarget(); r.setRenderTarget(this.rt); r.render(this.back, this.cam); r.setRenderTarget(was); }
 }

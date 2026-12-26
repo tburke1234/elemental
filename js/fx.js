@@ -1,4 +1,4 @@
-// Everything that flies, glows or erupts: sparks, dust, rubble, and the four Earth powers. The other elements have files of their own: water.js, fire.js, air.js, ice.js, smoke.js and nature.js.
+// Everything that flies, glows or erupts: sparks, dust, rubble, and the four Earth powers. The other elements have files of their own: water.js, fire.js, air.js, ice.js, smoke.js, nature.js, magma.js and sand.js.
 import * as THREE from 'three';
 import { ASSETS, STONE, rockMaterial } from './golem.js';
 import { ABILITIES } from './data.js';
@@ -9,6 +9,8 @@ import { makeFire } from './fire.js';
 import { makeIce } from './ice.js';
 import { makeSmoke } from './smoke.js';
 import { makeNature } from './nature.js';
+import { makeMagma } from './magma.js';
+import { makeSand } from './sand.js';
 import { makeSnow } from './snow.js';
 import { makeFlow } from './flow.js';
 
@@ -55,6 +57,16 @@ export function makeFx(scene, small, renderer) {
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, ...add })); let glowK = 0; scene.add(glow);
   function flash(x, y, color, k) { glow.material.color.set(color); glow.position.set(x, y, 1); glowK = k; }
 
+  // ---------- the star that bursts open where a blow lands ----------
+  const stars = Array.from({ length: 6 }, () => { const m = mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: 0 }, uSeed: { value: 0 }, uC: { value: new THREE.Color() }, uN: { value: 9 } },
+    vertexShader: 'varying vec2 v; void main(){ v = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec2 v; uniform float uT, uSeed, uN; uniform vec3 uC; float h(float n){ return fract(sin(n * 91.7 + uSeed * 13.1) * 4375.85); }
+void main(){ float r = length(v) + 1e-4, a = atan(v.y, v.x + 1e-5) / 6.2832 + .5, g = 1. - (1. - uT) * (1. - uT) * (1. - uT), q = a * uN, id = mod(floor(q), uN), f = abs(fract(q) - .5) * 2., ahead = .5 - .5 * cos((a) * 6.2832);
+  float reach = (.42 + .58 * h(id)) * (.62 + .38 * ahead) * (.40 + .60 * g), edge = mix(reach, reach * .30, pow(clamp(f, 0., 1.), .62)), star = 1. - smoothstep(edge * .86, edge, r), hole = smoothstep(uT * uT * .95 - .12, uT * uT * .95 + .04, r / max(reach, .05));
+  float k = star * hole * (1. - uT * uT); if (k < .004) discard; vec3 c = mix(uC * 1.25, vec3(1.35), smoothstep(edge * .78, edge * .30, r) * (1. - .55 * uT)); gl_FragColor = vec4(min(c, vec3(2.)) * k, k * .8); }` })); m.renderOrder = 7; return { m, life: 0, max: 1 }; }); let st = 0;
+  /** dir: which way the blow goes, so the long spikes fly that way. */
+  function smack(x, y, color, size, life = .2, dir = 0) { const s = stars[st = (st + 1) % stars.length], u = s.m.material.uniforms; s.life = s.max = life; s.m.visible = true; s.m.position.set(x, y, .75); s.m.scale.setScalar(size); s.m.rotation.z = dir; u.uC.value.set(color); u.uSeed.value = Math.random() * 7; u.uN.value = size > 1.3 ? 13 : 9; u.uT.value = 0; }
+
   // ---------- rubble: chips of stone that bounce and come to rest ----------
   const EACH = 44, white = rockMaterial({ ...EARTH, a: 0xffffff }, 'A'), rub = ['rub0', 'rub1', 'rub2'].map(n => { const m = new THREE.InstancedMesh(ASSETS.geos[n], white, EACH); m.castShadow = true; m.frustumCulled = false; scene.add(m); return m; }), chips = Array.from({ length: EACH * 3 }, () => ({ life: 0, q: new THREE.Quaternion(), w: new THREE.Vector3() })); let ch = 0;
   function rubble(x, y, n, speed = 4, o = {}) {
@@ -75,36 +87,45 @@ export function makeFx(scene, small, renderer) {
   const red = o => new THREE.MeshBasicMaterial({ color: '#ff2a1a', transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...o });
   const circle = () => { const g = new THREE.Group(), rim = new THREE.Mesh(new THREE.RingGeometry(.93, 1, 56).rotateX(-Math.PI / 2), red()), fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), red()); g.add(rim, fill); g.position.y = .02; g.visible = false; scene.add(g); return { g, rim, fill }; }, circles = [circle(), circle()];
 
-  const flow = makeFlow(scene, small), water = makeWater(scene, flow, circle, renderer, small), fire = makeFire(scene, flow, circle, renderer, small), air = makeAir(scene, flow, circle, EARTH, renderer, small), ice = makeIce(scene, flow), smoke = makeSmoke(scene, flow, circle, renderer, small), nature = makeNature(scene, flow, circle, renderer, small), snow = makeSnow(scene, small);
+  const flow = makeFlow(scene, small), water = makeWater(scene, flow, circle, renderer, small), fire = makeFire(scene, flow, circle, renderer, small), air = makeAir(scene, flow, circle, EARTH, renderer, small), ice = makeIce(scene, flow), smoke = makeSmoke(scene, flow, circle, renderer, small), nature = makeNature(scene, flow, circle, renderer, small), magma = makeMagma(scene, flow, circle, fire, (...a) => puff(...a), small), sand = makeSand(scene, flow, circle, small), snow = makeSnow(scene, small);
   /** One picture of the powers in the world. golems: the two on screen, so that water and fire can leave from their real hands. */
   function drawPowers(w, dt, golems = [], aspect) {
     const hands = (i, out, side) => { const g = golems[i]; if (!g) return out.set(w.f[i].x + w.f[i].face * .7, w.f[i].y + 1.2, 0); if (side) return g.tip(out, 'fist', side); g.tip(out, 'fist', 'N'); g.tip(v1, 'fist', 'F'); return out.lerp(v1, .5); };
     const body = (i, at, up) => { const g = golems[i]; if (!g) { at.set(w.f[i].x, w.f[i].y + 1.25, 0); return up.set(0, 1, 0); } g.world('chest', at); g.world('head', up).sub(g.world('hips', v1)).normalize(); return at; };
-    water.draw(w, dt, hands, body); fire.draw(w, dt, golems, hands); air.draw(w, dt, hands, body, golems); ice.draw(w, dt, golems); smoke.draw(w, dt, golems, hands, aspect); nature.draw(w, dt, golems); snow.draw(w, dt, aspect);
+    water.draw(w, dt, hands, body); magma.draw(w, dt, golems); fire.draw(w, dt, golems, hands); air.draw(w, dt, hands, body, golems); ice.draw(w, dt, golems); smoke.draw(w, dt, golems, hands, aspect); nature.draw(w, dt, golems); sand.draw(w, dt, golems); snow.draw(w, dt, aspect);
     rocks.forEach((m, i) => { const r = w.rocks[i]; m.visible = !!r; if (!r) return; m.position.set(r.x, r.y + (r.air || r.held ? 0 : ground(r.x)), 0); const k = r.r / .36; m.scale.setScalar(r.air && r.held ? k * Math.min(1, .3 + r.t / 9) : k); m.visible = r.y > -7; if (r.held) m.rotation.set(0, r.t * .03, Math.sin(r.t * .2) * .06); else { m.rotation.z -= r.vx * 60 * dt / r.r; if (!r.air && r.y > 0) { if (Math.random() < dt * 26) puff(r.x - Math.sign(r.vx) * .5, .15, DUST, rnd(.6, 1), .5, -r.vx * 8, .5); if (Math.random() < dt * 9) rubble(r.x - Math.sign(r.vx) * .4, .1, 1, 2.4, { size: .5 }); } } });
     const list = w.lines.flatMap(l => l.ab === 'spikes' ? l.list : []); spikes.forEach((m, i) => { const s = list[i]; m.visible = !!s && s.k > .01; if (!m.visible) return; const wide = .95 + s.n * .085, sink = s.t > 57 ? 1 - s.k : 0; m.scale.set(wide, s.h * (s.t > 57 ? 1 : s.k), wide); m.position.set(s.x, ground(s.x) - sink * s.h, (s.n % 2 - .5) * .12); m.rotation.z = -Math.sign(w.lines.find(l => l.ab === 'spikes').dir) * .06; if (sink > 0 && Math.random() < dt * 5) dust(s.x, 1, .2, .7, .3); });
     hills.forEach((m, i) => { const h = w.hills[i], c = circles[i], on = h && h.up > 0; m.visible = !!on; c.g.visible = !!h && !on; if (on) { m.position.set(h.x, h.h - A.h - .02 + ground(h.x) * .7, 0); m.rotation.y = h.x * 7; if (h.up > A.up && Math.random() < dt * 22) { dust(h.x, 1, 1.8, 1.2, .4); if (Math.random() < .5) rubble(h.x, .3, 1, 2, { wide: 1.7 }); } } else if (h) { const p = Math.min(1, h.t / (A.at - A.mark)), beat = .5 + .5 * Math.sin(h.t * (.25 + p * .5)); c.g.position.set(h.x, .02, 0); c.g.scale.set(h.r, 1, h.r); c.fill.scale.setScalar(Math.max(.01, p)); c.rim.material.opacity = .65 + .35 * beat; c.fill.material.opacity = .28 + .25 * p; if (Math.random() < dt * (10 + 40 * p)) puff(h.x + rnd(-1, 1) * h.r, .1, DUST, rnd(.4, .9), .6, 0, .7, false, rnd(-.8, 1)); if (Math.random() < dt * 26 * p) rubble(h.x, .1, 1, 1.5 + p * 1.5, { wide: h.r * .8, size: .55 }); } });
   }
+  let loose = false;                                 // in the menus there is no floor, so nothing comes to rest
   function tick(dt) {
     flow.tick(dt);
-    SP.forEach((s, i) => { if (s.life > 0) { s.life -= dt; s.vy -= s.g * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; const g = ground(s.x, s.z) + .02; if (s.y < g && s.y > g - .32 && floorAt(s.x, s.z)) { s.y = g; s.vy *= -.4; s.vx *= .6; } v1.set(s.vx, s.vy, s.vz); const l = v1.length(), k = Math.max(0, s.life / s.max); O.position.set(s.x, s.y, s.z); O.quaternion.setFromUnitVectors(X, v1.normalize()); O.scale.set(s.size * (1 + l * .9) * k, s.size * k * 1.5, s.size * k * 1.5); } else O.scale.setScalar(0); O.updateMatrix(); sparks.setMatrixAt(i, O.matrix); }); sparks.instanceMatrix.needsUpdate = true;
-    chips.forEach((c, i) => { if (c.life > 0) { c.life -= dt; c.vy -= 15 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const f = .08 * c.size + ground(c.x, c.z); if (c.y < f && c.y > f - .4 && floorAt(c.x, c.z)) { c.y = f; if (c.vy < 0) c.vy *= -.35; c.vx *= .7; c.vz *= .7; c.w.multiplyScalar(.6); } const s = c.w.length(); if (s > .05) c.q.premultiply(Q.setFromAxisAngle(v1.copy(c.w).divideScalar(s), s * dt)); O.position.set(c.x, c.y, c.z); O.quaternion.copy(c.q); O.scale.setScalar(c.size * Math.min(1, c.life * 4)); } else O.scale.setScalar(0); O.updateMatrix(); rub[i % 3].setMatrixAt(i / 3 | 0, O.matrix); }); rub.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+    SP.forEach((s, i) => { if (s.life > 0) { s.life -= dt; s.vy -= s.g * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; const g = ground(s.x, s.z) + .02; if (!loose && s.y < g && s.y > g - .32 && floorAt(s.x, s.z)) { s.y = g; s.vy *= -.4; s.vx *= .6; } v1.set(s.vx, s.vy, s.vz); const l = v1.length(), k = Math.max(0, s.life / s.max); O.position.set(s.x, s.y, s.z); O.quaternion.setFromUnitVectors(X, v1.normalize()); O.scale.set(s.size * (1 + l * .9) * k, s.size * k * 1.5, s.size * k * 1.5); } else O.scale.setScalar(0); O.updateMatrix(); sparks.setMatrixAt(i, O.matrix); }); sparks.instanceMatrix.needsUpdate = true;
+    chips.forEach((c, i) => { if (c.life > 0) { c.life -= dt; c.vy -= 15 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const f = .08 * c.size + ground(c.x, c.z); if (!loose && c.y < f && c.y > f - .4 && floorAt(c.x, c.z)) { c.y = f; if (c.vy < 0) c.vy *= -.35; c.vx *= .7; c.vz *= .7; c.w.multiplyScalar(.6); } const s = c.w.length(); if (s > .05) c.q.premultiply(Q.setFromAxisAngle(v1.copy(c.w).divideScalar(s), s * dt)); O.position.set(c.x, c.y, c.z); O.quaternion.copy(c.q); O.scale.setScalar(c.size * Math.min(1, c.life * 4)); } else O.scale.setScalar(0); O.updateMatrix(); rub[i % 3].setMatrixAt(i / 3 | 0, O.matrix); }); rub.forEach(m => { m.instanceMatrix.needsUpdate = true; });
     let n = 0; for (const p of puffs) if (p.life > 0) { p.life -= dt; const k = 1 - Math.max(0, p.life) / p.max; p.x += p.vx * dt; p.y += p.vy * dt; const a = (p.glow ? .8 : .42) * (1 - k) ** 1.5; pufP.setXYZW(n, p.x, p.y, p.z, p.size * (.4 + k)); pufC.setXYZW(n, p.r, p.g, p.b, p.glow ? -a : a); n++; } puffG.instanceCount = n; puffM.visible = n > 0; if (n) pufP.needsUpdate = pufC.needsUpdate = true;
     for (const r of rings) if (r.life > 0) { r.life -= dt; const k = 1 - r.life / r.max; r.m.scale.setScalar(r.size * (1 - (1 - k) ** 3) + .01); r.m.material.opacity = .55 * (1 - k) ** 2; if (r.life <= 0) r.m.visible = false; }
+    for (const q of stars) if (q.life > 0) { q.life -= dt; q.m.material.uniforms.uT.value = Math.min(1, 1 - q.life / q.max); if (q.life <= 0) q.m.visible = false; }
     glowK *= Math.exp(-14 * dt); glow.visible = glowK > .4; glow.scale.setScalar(1.6 + Math.min(9, glowK * .16)); glow.material.opacity = Math.min(.5, glowK * .03);
   }
-  return { burst, puff, dust, ring, flash, rubble, drawPowers, tick, splash: water.splash, water, blaze: flow.blaze, fan: fire.fan, sunfall: fire.sunfall, sunburst: fire.sunburst, steam: fire.steam, inferno: fire.body, air, ice, smoke, nature, snow, flow, reset() { for (const L of [SP, chips, puffs, rings]) for (const q of L) q.life = Math.min(q.life, 0); rings.forEach(r => { r.m.visible = false; }); glowK = 0; tick(0); snow.reset(); water.reset(); fire.reset(); air.reset(); ice.reset(); smoke.reset(); nature.reset(); flow.reset(); } };
+  return { set loose(v) { loose = v; }, burst, smack, puff, dust, ring, flash, rubble, drawPowers, tick, splash: water.splash, water, blaze: flow.blaze, fan: fire.fan, sunfall: fire.sunfall, sunburst: fire.sunburst, steam: fire.steam, inferno: fire.body, air, ice, smoke, nature, magma, sand, snow, flow, reset() { for (const L of [SP, chips, puffs, rings]) for (const q of L) q.life = Math.min(q.life, 0); rings.forEach(r => { r.m.visible = false; }); stars.forEach(q => { q.life = 0; q.m.visible = false; }); glowK = 0; tick(0); snow.reset(); water.reset(); fire.reset(); air.reset(); ice.reset(); smoke.reset(); nature.reset(); sand.reset(); magma.reset(); flow.reset(); } };
 }
 
-/** A ribbon that follows a fist or foot while it swings. */
+/** The swoosh behind a fist while it swings: a smooth curve through the places the fist has been, white at its edge. */
 export class Trail {
-  constructor(scene, color) { this.n = 14; this.pts = []; const g = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < this.n - 1; i++) { const q = i * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } this.P = new THREE.BufferAttribute(new Float32Array(this.n * 6), 3); this.C = new THREE.BufferAttribute(new Float32Array(this.n * 6), 3); g.setAttribute('position', this.P); g.setAttribute('color', this.C); g.setIndex(ix); this.m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ ...add, vertexColors: true, side: THREE.DoubleSide })); this.m.frustumCulled = false; this.m.visible = false; scene.add(this.m); this.c = new THREE.Color(color); this.spare = Array.from({ length: this.n + 1 }, () => [new THREE.Vector3(), new THREE.Vector3()]); }
-  /** key: which blow this is, so one swing never joins up with the next. */
-  tick(on, root, tip, key) {
-    if (on && key !== this.key) { this.key = key; this.spare.push(...this.pts.splice(0)); }
-    if (on) { const e = this.pts.length >= this.n ? this.pts.pop() : this.spare.pop(); e[0].copy(root); e[1].copy(tip); this.pts.unshift(e); } else if (this.pts.length) this.spare.push(this.pts.pop());
-    const L = this.pts.length; this.m.visible = L > 1; if (L < 2) return;
-    this.pts.forEach(([a, b], i) => { const k = (1 - i / L) ** 2 * .3; this.P.setXYZ(i * 2, a.x, a.y, a.z); this.P.setXYZ(i * 2 + 1, b.x, b.y, b.z); this.C.setXYZ(i * 2, this.c.r * k * .15, this.c.g * k * .15, this.c.b * k * .15); this.C.setXYZ(i * 2 + 1, this.c.r * k, this.c.g * k, this.c.b * k); });
-    this.P.needsUpdate = this.C.needsUpdate = true; this.m.geometry.setDrawRange(0, (L - 1) * 6);
+  constructor(scene, color) {
+    this.n = 13; this.sub = 5; this.pts = []; const S = this.S = (this.n - 1) * this.sub + 1, g = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < S - 1; i++) { const q = i * 3; for (const k of [0, 1]) ix.push(q + k, q + k + 1, q + k + 3, q + k + 1, q + k + 4, q + k + 3); }
+    this.P = new THREE.BufferAttribute(new Float32Array(S * 9), 3); this.C = new THREE.BufferAttribute(new Float32Array(S * 9), 3); g.setAttribute('position', this.P); g.setAttribute('color', this.C); g.setIndex(ix);
+    this.m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ ...add, vertexColors: true, side: THREE.DoubleSide, fog: false })); this.m.frustumCulled = false; this.m.visible = false; this.m.renderOrder = 4; scene.add(this.m); this.c = new THREE.Color(color); this.spare = Array.from({ length: this.n + 1 }, () => [new THREE.Vector3(), new THREE.Vector3()]); this.a = new THREE.Vector3(); this.b = new THREE.Vector3();
+  }
+  /** key: which blow this is, so one swing never joins up with the next. k: how bright. */
+  tick(on, root, tip, key, k = 1) {
+    if (on && key !== this.key) { this.key = key; this.spare.push(...this.pts.splice(0)); this.k = k; }
+    if (on) { const e = this.pts.length >= this.n ? this.pts.pop() : this.spare.pop(); e[0].copy(root); e[1].copy(tip); this.pts.unshift(e); } else if (this.pts.length) { this.spare.push(this.pts.pop()); if (this.pts.length > 3) this.spare.push(this.pts.pop()); }
+    const L = this.pts.length; this.m.visible = L > 1; if (L < 2) return; const { a, b, c, P, C } = this, at = (i) => this.pts[Math.min(L - 1, Math.max(0, i))], N = (L - 1) * this.sub, cr = (o, w, i, u) => { const p0 = at(i - 1)[w], p1 = at(i)[w], p2 = at(i + 1)[w], p3 = at(i + 2)[w], u2 = u * u, u3 = u2 * u; for (const q of ['x', 'y', 'z']) o[q] = .5 * (2 * p1[q] + (p2[q] - p0[q]) * u + (2 * p0[q] - 5 * p1[q] + 4 * p2[q] - p3[q]) * u2 + (3 * p1[q] - p0[q] - 3 * p2[q] + p3[q]) * u3); return o; };
+    for (let j = 0; j <= N; j++) {
+      const i = Math.min(L - 2, Math.floor(j / this.sub)), u = j / this.sub - i, f = 1 - j / N, thin = .25 + .75 * f, q = j * 3, k = f * f * .62 * (this.k || 1); cr(a, 0, i, u); cr(b, 1, i, u); b.addScaledVector(a, -1).multiplyScalar(1.14).add(a); a.lerp(b, 1 - thin);      // it tapers away toward the start of the swing
+      P.setXYZ(q, a.x, a.y, a.z); P.setXYZ(q + 1, a.x + (b.x - a.x) * .72, a.y + (b.y - a.y) * .72, a.z + (b.z - a.z) * .72); P.setXYZ(q + 2, b.x, b.y, b.z); C.setXYZ(q, 0, 0, 0); C.setXYZ(q + 1, c.r * k * .55, c.g * k * .55, c.b * k * .55); C.setXYZ(q + 2, (c.r + .35) * k * 1.3, (c.g + .35) * k * 1.3, (c.b + .35) * k * 1.3);
+    }
+    P.needsUpdate = C.needsUpdate = true; this.m.geometry.setDrawRange(0, N * 12);
   }
 }

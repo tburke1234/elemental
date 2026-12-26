@@ -101,7 +101,13 @@ export function play(name, o = {}) {
     case 'howl': { const k = o.k ?? 1; hiss(t, .75, .40 * k, 'bandpass', 420 * r, 760 * r, 2.2); hiss(t, .75, .34 * k, 'lowpass', 340, 260); tone(t, .7, .05 * k, 'sine', 330 * r, 420 * r); break; }
     case 'rush': hiss(t, .55, .9, 'bandpass', 500, 4200, .8); hiss(t + .12, .5, .5, 'lowpass', 1600, 200); tone(t, .3, .16, 'sawtooth', 240, 900); break;
     case 'skyfall': tone(t, 1.6, 1, 'sine', 96, 22); hiss(t, 1.4, 1, 'lowpass', 3200, 80); hiss(t + .04, 1.1, .5, 'bandpass', 1800, 380, .7); stone(t, 2, 1); rumble(t + .1, 1.6, .6); break;
-    case 'mixing': hiss(t, 1.75, .5, 'bandpass', 260, 3400, 1.1); tone(t, 1.75, .34, 'sine', 70, 330); tone(t, 1.75, .10, 'triangle', 140, 990); for (let i = 0; i < 13; i++) { const k = i / 13; tone(t + 1.7 * (1 - (1 - k) ** 1.7), .12, .07, 'triangle', 420 + 900 * k, 460 + 1000 * k); } break;
+    // the Mixing Lab: they charge up, roar, spin into each other, fall in, burst, and stone after stone clicks into place
+    case 'mixcharge': rumble(t, 1.1, .7); tone(t, .8, .22, 'sawtooth', 38, 120); hiss(t, .8, .3, 'bandpass', 200, 1400, 1.4); for (let i = 0; i < 6; i++) stone(t + .1 + i * .11, .6, .12 + .04 * i); break;
+    case 'mixroar': { const k = o.k || 1; for (const f of [58, 87, 121]) tone(t, .8 * k, .26, 'sawtooth', f, f * 1.35); hiss(t, .9 * k, .8, 'lowpass', 300, 1800); hiss(t + .05, .7 * k, .4, 'bandpass', 500, 1700, .8); whump(t, 1.4, .7); crumble(t, 10, .3, .5); break; }
+    case 'mixspin': { const D = 2.2; hiss(t, D, .45, 'bandpass', 220, 4200, 1.3); tone(t, D, .30, 'sine', 60, 420); tone(t, D, .10, 'triangle', 120, 1260); for (let i = 0; i < 34; i++) { const k = i / 34, at = t + D * (1 - (1 - k) ** 1.8); hiss(at, .10 * (1.2 - k), .30, 'bandpass', 500 + 2600 * k, 260 + 900 * k, 1.5); if (i % 2) tone(at, .07, .07, 'triangle', 330 + 1100 * k, 360 + 1300 * k); } snaps(t + .2, 26, .18, D - .3); break; }
+    case 'mixsuck': hiss(t, .24, .9, 'bandpass', 3800, 160, .9); tone(t, .26, .6, 'sine', 900, 40); tone(t + .20, .20, .12, 'sine', 1900, 2100); break;
+    case 'mixboom': tone(t, 1.5, 1, 'sine', 130, 24); tone(t, .5, .5, 'triangle', 300, 40); hiss(t, 1.3, 1, 'lowpass', 5200, 90); hiss(t, .10, 1, 'highpass', 1800, 5000, .5); rumble(t, 1.6, 1); crumble(t + .1, 18, .4, 1); [0, .05, .10].forEach((d, i) => tone(t + d, 1.1, .16, 'triangle', [294, 440, 587][i])); break;
+    case 'clack': { const k = 1 + .028 * (o.n || 0); hiss(t, .022, .55, 'bandpass', 2300 * k, 1200, 1.2); tone(t, .05, .34, 'triangle', 330 * k, 210 * k); tone(t, .09, .3, 'sine', 170 * k, 60); break; }
     case 'icicles': [0, .035, .07, .1, .14].forEach((d, i) => tone(t + d, .22, .09, 'triangle', (1900 + 420 * i) * r, 1500 + 380 * i)); hiss(t, .3, .42, 'highpass', 3600, 6400, .7); hiss(t, .2, .3, 'bandpass', 900, 2600, 1.2); break;
     case 'chip': tone(t, .12, .12, 'triangle', 2700 * r, 1900 * r); hiss(t, .07, .3, 'highpass', 4200, 5600, .8); break;
     case 'cold': hiss(t, .5, .34, 'highpass', 5200, 2600, .8); for (let i = 0; i < 7; i++) tone(t + .06 * i, .16, .05, 'sine', 2200 + 260 * i, 2300 + 300 * i); break;
@@ -140,6 +146,27 @@ export function play(name, o = {}) {
     case 'rustle': { const k = o.k || 1; for (let i = 0; i < 6; i++) hiss(t + i * .045 * (1 + Math.random() * .4), .12, .24 * k, 'highpass', 2400 + Math.random() * 1600, 4800, .7); for (let i = 0; i < 4; i++) tone(t + i * .04, .06, .10 * k, 'sawtooth', (96 + 16 * i) * r, 84); break; }
     case 'pluck': tone(t, .09, .26, 'triangle', 520 * r / (o.k || 1), 260 / (o.k || 1)); hiss(t, .06, .16, 'bandpass', 2400, 1200, 1.4); break;
     case 'splat': { const k = o.k || 1; slosh(t, .14 * k, .5 * k, 1300 * r / k, 300); tone(t, .12 * k, .5, 'sine', 190 * r / k, 46); snaps(t, 4 * k, .28, .06); if (k > 1.4) { rumble(t, 1, .8); pow(t, 1.8, .7, .9); } break; }
+    case 'lavafist': whump(t, 1.4, .8); slosh(t, .34, .6, 420, 1500); hiss(t, .4, .4, 'bandpass', 300, 1700, .9); stone(t, 1.2, .5); break;
+    case 'lavasplat': { const k = o.k || 1; slosh(t, .16 * k, .5 * k, 700 * r, 180); tone(t, .16 * k, .5 * k, 'sine', 150 * r, 42); hiss(t + .03, .5 * k, .26 * k, 'highpass', 2200, 5200, .6); snaps(t + .02, 4, .24, .16); break; }
+    case 'magmastomp': pow(t, 2, 1, .8); tone(t, .9, 1, 'sine', 96, 24); stone(t, 2, 1); rumble(t, 1.1, 1); for (let i = 0; i < 3; i++) { slosh(t + .06 + i * .18, .34, .42 - i * .1, 340, 1100 - 160 * i); whump(t + .05 + i * .18, 1 - i * .2, .5); } hiss(t + .05, .9, .5, 'lowpass', 420, 1400); break;
+    case 'lavarush': whump(t, 1.1, .8); hiss(t, .5, .6, 'bandpass', 360, 1900, .7); slosh(t, .3, .4, 500, 1500); break;
+    case 'lavablow': { const k = o.k || 1; pow(t, 1.1 * k, .9, 1); slosh(t + .01, .13 * k, .44, 900 * r, 260); tone(t, .13 * k, .6, 'sine', 170 * r, 48); hiss(t + .02, .24 * k, .3, 'highpass', 2400, 5200, .6); break; }
+    case 'geyser': pow(t, 2.2, 1, 1); tone(t, .7, .9, 'sine', 60, 190); whump(t, 2, 1); slosh(t + .03, .8, .7, 380, 1700); hiss(t, 1, .7, 'bandpass', 420, 2800, .6); rumble(t, .9, .8); snaps(t + .1, 14, .28, .8); break;
+    case 'volcano': tone(t, 1.8, 1, 'sine', 84, 20); stone(t, 2.4, 1.3); rumble(t, 2.4, 1); whump(t + .04, 2.2, 1); hiss(t, 1.7, .8, 'lowpass', 1900, 90); crumble(t + .08, 34, .38, 1.8); snaps(t + .1, 24, .3, 1.6); break;
+    case 'spat': { const k = o.k || 1; whump(t, .7 * k, .5); slosh(t, .12, .3, 500, 1300); tone(t, .18 * k, .3, 'sine', 90 * r, 210); break; }
+    case 'lavafloor': rumble(t + .1, 2.8, 1); slosh(t + .15, 1.8, .6, 260, 760); hiss(t + .1, 2.6, .7, 'lowpass', 260, 900); snaps(t + .2, 40, .28, 2.4); hiss(t + .3, 1.2, .3, 'highpass', 2400, 5200, .6); break;
+    case 'lavabubble': { const k = o.k || 1; for (let i = 0; i < 3; i++) { const f = (70 + Math.random() * 90) * r; tone(t + Math.random() * .3, .11, .26 * k, 'sine', f, f * 2.1); } hiss(t, .42, .20 * k, 'lowpass', 420, 260); if (Math.random() < .5) snaps(t, 3, .16 * k, .3); break; }
+    case 'sandrun': { const k = o.k || 1; hiss(t, .26, .26 * k, 'bandpass', 3400 * r, 1700, .6); hiss(t, .20, .18 * k, 'highpass', 5200, 3800, .6); hiss(t, .18, .16 * k, 'lowpass', 500, 220); break; }
+    case 'handsup': rumble(t, .5, .7); hiss(t, .42, .6, 'bandpass', 700, 2900, .6); hiss(t, .4, .3, 'highpass', 4200, 6200, .6); tone(t, .3, .4, 'sine', 60, 130); break;
+    case 'sandclap': pow(t, 1.6, 1, .8); tone(t, .5, .8, 'sine', 120, 30); hiss(t, .10, .9, 'bandpass', 1500, 800, .7); hiss(t + .02, .8, .6, 'bandpass', 3600, 1300, .5); hiss(t + .05, 1, .3, 'highpass', 5600, 3600, .5); break;
+    case 'dig': { const k = o.k || 1; hiss(t, .36, .6 * k, 'lowpass', 1300, 200); hiss(t, .3, .4 * k, 'bandpass', 2600, 900, .6); tone(t, .2, .5 * k, 'sine', 120, 40); break; }
+    case 'sandburst': { const k = o.k || 1; tone(t, .3, .7 * k, 'sine', 70, 170); hiss(t, .5, .7 * k, 'bandpass', 700, 3800, .5); hiss(t + .05, .8, .34 * k, 'highpass', 4600, 3200, .5); rumble(t, .3, .5 * k); break; }
+    case 'gulp': tone(t, .30, .7, 'sine', 210, 48); tone(t + .14, .16, .4, 'sine', 90, 170); hiss(t, .5, .5, 'lowpass', 900, 150); break;
+    case 'wormcall': rumble(t, 2.2, 1); hiss(t, 1.8, .5, 'lowpass', 160, 620); for (let i = 0; i < 5; i++) tone(t + .2 + i * .22, .16, .5 + .08 * i, 'sine', 62, 36); break;
+    case 'wormout': { const k = o.k || 1; tone(t, 1.3 * k, 1, 'sine', 66, 28); rumble(t, 1.4 * k, 1); hiss(t, 1.2 * k, .9, 'bandpass', 400, 3000, .5); hiss(t + .05, 1.5 * k, .4, 'highpass', 4200, 2600, .5); crumble(t, 24, .34, .9); }      // and it roars
+    case 'wormroar': { const k = o.k || 1; for (const f of [44, 67, 91]) tone(t + .04, .95 * k, .26, 'sawtooth', f * 1.5, f); tone(t + .04, .9 * k, .10, 'square', 118, 60); hiss(t + .02, 1 * k, .6, 'bandpass', 520, 1500, .8); hiss(t + .1, .8 * k, .5, 'lowpass', 900, 200); break; }
+    case 'wormin': tone(t, .7, 1, 'sine', 92, 26); stone(t, 1.9, .9); hiss(t, .9, .9, 'lowpass', 2300, 130); hiss(t + .04, 1, .4, 'bandpass', 3400, 1300, .5); rumble(t, .9, .8); break;
+    case 'wormmove': rumble(t, .4, .5); hiss(t, .36, .22, 'bandpass', 2400 * r, 1200, .6); for (let i = 0; i < 4; i++) stone(t + i * .07, .5, .12); break;
     case 'bell': for (const d of o.n === 3 ? [0, .28, .56] : [0]) clang(t + d, 640, .22, 1.3); break;
     case 'ko': tone(t, 1.3, .9, 'sine', 120, 20); hiss(t, 1.1, .5, 'lowpass', 2400, 80); stone(t, 2, 1.1); crumble(t + .1, 18, .3, .9); break;
     case 'pick': tone(t, .06, .12, 'triangle', 300 * r, 420); hiss(t, .03, .12, 'bandpass', 1800, 900, 1); break;
