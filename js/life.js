@@ -16,8 +16,8 @@ const FISTS = {
   jab: [3, 5.4, 8, 14, .42, 'F'], cross: [3.4, 6, 10, 17, .55, 'N'], hook: [5, 8, 13, 22, .72, 'F'], upper: [5.4, 8.4, 17, 27, .95, 'N'],
   ajab: [2, 4.4, 8, 14, .45, 'F'], across: [2, 4.4, 8, 14, .55, 'N'], ahook: [3.4, 6.4, 11, 19, .72, 'F'], aslam: [4, 8, 16, 24, .95, 'B'], dive: [4, 8, 999, 999, .75, 'N'],
   spikes: [8, 15, 26, 42, .55, 'N'], icequake: [10, 23, 38, 54, .75, 'B'], ult: [20, 60, 88, 104, .8, 'B'], blink: [11, 16, 26, 38, .6, 'N'], dolphins: [10, 21, 34, 50, .45, 'N'], phantomEnd: [68, 75, 90, 102, .7, 'N'], fists: [10, 15, 40, 56, .16, 'B'],
-  lavafist: [6, 12, 40, 47, .30, 'N'], lavafistAir: [6, 12, 40, 47, .30, 'N'], lavastomp: [4, 10, 24, 36, .30, 'B'], volcano: [3, 9, 38, 52, .55, 'B'], lavafloor: [12, 36, 60, 73, .8, 'B'], sandclap: [15, 23, 35, 41, .75, 'B'], tunnelUp: [0, 2, 12, 22, .95, 'N'], quicksand: [8, 16, 30, 42, .5, 'B'],
-}, STRETCH = { jab: [5, .10], cross: [6, .15], hook: [8, .16], upper: [8, -.10], ajab: [4, .10], across: [4, .14], ahook: [6, .14], gust: [12, .14], blade: [8, .12], fireball: [10, .10], shards: [11, .10], bomb: [11, .10], phantomEnd: [75, .16], lavafist: [14, .16], lavafistAir: [14, .16], lavastomp: [16, .16], lavacombo: [58, -.12], tunnelUp: [3, -.10], tunnel: [7, .14], sandclap: [31, .10] };
+  lavafist: [6, 12, 40, 47, .30, 'N'], lavafistAir: [6, 12, 40, 47, .30, 'N'], lavastomp: [4, 10, 24, 36, .30, 'B'], meteors: [6, 14, 36, 50, .55, 'B'], eruption: [12, 36, 60, 73, .8, 'B'], sandball: [5, 12, 28, 38, .5, 'B'], sandstorm: [8, 16, 34, 44, .5, 'B'], tunnelUp: [0, 2, 12, 22, .95, 'N'],
+}, STRETCH = { jab: [5, .10], cross: [6, .15], hook: [8, .16], upper: [8, -.10], ajab: [4, .10], across: [4, .14], ahook: [6, .14], gust: [12, .14], blade: [8, .12], fireball: [10, .10], shards: [11, .10], bomb: [11, .10], phantomEnd: [75, .16], lavafist: [14, .16], lavafistAir: [14, .16], lavastomp: [16, .16], lavacombo: [58, -.12], tunnelUp: [3, -.10], tunnel: [7, .14], sandball: [20, .12], sandstorm: [22, .12] };
 
 export class Life {
   constructor(golem) {

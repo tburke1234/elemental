@@ -21,23 +21,22 @@ function show(f, o) {
     case 'guard': return o.blocked < 14 ? ['blockHit', o.blocked, 3] : ['block', f.t, 4];
     case 'hit': if (f.tow) return ['tow', f.t, 4]; return f.stun > 40 ? ['stagger', f.t, 3] : [f.hitStep === 2 ? 'hitM' : f.hitStep === 1 ? 'hitL' : 'hitH', f.t / f.stun * 26, 3];
     case 'held': return ['held', f.t, 4];
-    case 'launch': return f.slammed ? ['spiked', f.t, 3] : f.juggle && f.hitStep >= 0 ? ['juggle', f.t, 2] : [f.spin ? 'spin' : 'air', f.t, 4];
+    case 'launch': if (f.grip) return [f.grip === 1 ? 'clump' : 'dangle', o.time * 60, 6]; return f.slammed ? ['spiked', f.t, 3] : f.juggle && f.hitStep >= 0 ? ['juggle', f.t, 2] : [f.spin ? 'spin' : 'air', f.t, 4];
     case 'ko': return f.y > 0 || f.t < 4 ? [f.spin ? 'spin' : 'air', f.t, 4] : ['down', f.t, 3];
     case 'down': return ['down', f.t, 5];
     case 'getup': return ['getup', f.t * 26 / DOWN.rise, 4];
     case 'dash': return [f.dashDir * f.face > 0 ? f.y > 0 ? 'adash' : 'dash' : 'bdash', f.t, 2];
-    case 'ult': return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky', blizzard: 'blizzard', titan: 'titan', orchard: 'orchard', colossus: 'colossus', lavafloor: 'lavafloor', sandworm: 'sandworm' }[f.r.ult] || 'ult', f.t, 3];
+    case 'ult': return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky', blizzard: 'blizzard', titan: 'titan', orchard: 'orchard', colossus: 'colossus', eruption: 'eruption', sandworm: 'sandworm' }[f.r.ult] || 'ult', f.t, 3];
     case 'bubble': return ['float', f.t, 6];
     case 'frozen': return ['frozen', f.t, 3];
     case 'win': return ['win', f.t, 10];
     case 'show': return [f.anim, f.t, 6];           // whatever a scene outside of a fight wants (mixer.js)
   }
   if (f.y !== 0 || Math.abs(f.x) > RULES.edge + .1) return ['jump', f.t, 5];
-  if (f.sunk > .1) return ['mired', o.time * 60, 7];
   if (Math.abs(f.vx) > .004) return [f.vx * f.face > 0 ? 'walkF' : 'walkB', f.t, 7];
   return ['idle', o.time * 60, 9];
 }
-const S = { walk: 0, vy: 0, flip: 0, hang: 0, sway: 0, rise: 0, deep: 0 }, FLYING = new Set(['launch', 'ko']);   // thrown by a mountain: drawn in front of it
+const S = { walk: 0, vy: 0, flip: 0, hang: 0, sway: 0, rise: 0 }, FLYING = new Set(['launch', 'ko']);   // thrown by a mountain: drawn in front of it
 
 export class Fighter extends Golem {
   constructor(look) {
@@ -51,14 +50,14 @@ export class Fighter extends Golem {
     const t = f.t, life = this.life; f.t = Math.max(0, t - 1 + sub); let [name, at, blend] = show(f, this); f.t = t; const calm = life.quiet(f, name, dt); if (calm) [name, at, blend] = calm;
     const key = name + (f.state === 'attack' ? f.move.step : '') + (f.state === 'hit' ? f.hitN : '') + (f.state === 'launch' ? f.hitN : '');
     if (key !== this.anim) { if (this.anim) { Object.assign(this.from, this.pose); this.from.rp = Math.atan2(Math.sin(this.from.rp), Math.cos(this.from.rp)); this.fadeT = blend / 60; this.fade = 0; } this.anim = key; }
-    S.walk = f.walk; S.rise = this.rise || 0; S.deep = Math.min(1, (f.sunk || 0) * 2.4); S.vy = f.vy * 60; if (f.path && f.path.a !== undefined) { S.hang = f.path.a; S.sway = f.path.v || 0; } else S.hang = S.sway = 0; if (f.state === 'idle' && f.y > .25 && f.vy - (this.wasVy ?? f.vy) > .05) { this.flip = 0; this.flipTo = f.vx * f.face < -.01 ? -1 : 1; } this.wasVy = f.vy; this.flip = (this.flip ?? 99) + dt * 60; { const u = this.flip / 25; S.flip = u < 1 && name === 'jump' ? this.flipTo * Math.PI * 2 * (1 - (1 - u) ** 2) : 0; }      // the second jump is a somersault
+    S.walk = f.walk; S.rise = this.rise || 0; S.vy = f.vy * 60; if (f.path && f.path.a !== undefined) { S.hang = f.path.a; S.sway = f.path.v || 0; } else S.hang = S.sway = 0; if (f.state === 'idle' && f.y > .25 && f.vy - (this.wasVy ?? f.vy) > .05) { this.flip = 0; this.flipTo = f.vx * f.face < -.01 ? -1 : 1; } this.wasVy = f.vy; this.flip = (this.flip ?? 99) + dt * 60; { const u = this.flip / 25; S.flip = u < 1 && name === 'jump' ? this.flipTo * Math.PI * 2 * (1 - (1 - u) ** 2) : 0; }      // the second jump is a somersault
     evalPose(this.want, name, at, S);
     this.fade += dt; const u = Math.min(1, this.fade / this.fadeT); if (u < 1) blendPose(this.pose, this.from, this.want, u * u * (3 - 2 * u)); else Object.assign(this.pose, this.want);
     // he turns through facing the camera
     const goal = f.face > 0 ? -HALF : -3 * HALF; this.yaw ??= goal; this.yaw += (goal - this.yaw) * (1 - Math.exp(-20 * dt)); if (Math.abs(goal - this.yaw) < .002) this.yaw = goal;
     const sg = this.yaw > -2 * HALF ? 1 : -1; if (sg !== this.sg) { if (this.sg) { this.joints.forEach((j, i) => { this.old[i][0].copy(j.position); this.old[i][1].copy(j.quaternion); }); this.turn = 0; } this.sg = sg; }
     const drawn = life.tick(f, this.pose, dt, x, y, name, at), shiver = life.shake;
-    this.z += ((f.spin && FLYING.has(f.state) ? 1.7 : 0) - this.z) * (1 - Math.exp(-12 * dt)); this.root.visible = !f.gone; this.root.position.set(x + shiver, y, this.z); this.root.rotation.y = this.yaw + (this.spinY || 0); this.apply(drawn, sg); for (const s of ['N', 'F']) { const k = life.grow[s], side = (s === 'N') === (sg > 0) ? 'R' : 'L', gone = this.molten?.[s] || 0; this.J['hand' + side].scale.set(1 + k * .86, 1 + k, 1 + k * .86).multiplyScalar(gone ? .01 : 1); this.J['fa' + side].scale.setScalar(gone > 1 ? .01 : 1); }
+    this.z += ((f.spin && FLYING.has(f.state) ? 1.7 : 0) - this.z) * (1 - Math.exp(-12 * dt)); this.root.visible = !f.gone; this.root.position.set(x + shiver, y, this.z); this.root.rotation.set(0, this.yaw + (this.spinY || 0), 0); if (this.held > 0) { this.held -= dt * 6; const k = Math.max(0, this.held); this.root.position.lerp(this.heldAt, k); this.root.quaternion.slerp(this.heldQ, k); } this.apply(drawn, sg); for (const s of ['N', 'F']) { const k = life.grow[s], side = (s === 'N') === (sg > 0) ? 'R' : 'L', gone = this.molten?.[s] || 0; this.J['hand' + side].scale.set(1 + k * .86, 1 + k, 1 + k * .86).multiplyScalar(gone ? .01 : 1); this.J['fa' + side].scale.setScalar(gone > 1 ? .01 : 1); }
     if (this.turn < 1) { this.turn = Math.min(1, this.turn + dt * 9); const k = this.turn * this.turn * (3 - 2 * this.turn); this.joints.forEach((j, i) => { j.position.lerpVectors(this.old[i][0], j.position, k); j.quaternion.copy(q.copy(this.old[i][1]).slerp(j.quaternion, k)); }); }
     this.flash = Math.max(0, this.flash - dt * 9); this.cold = (this.cold || 0) + ((f.state === 'frozen' ? .20 : f.chill > 0 ? .10 : 0) - (this.cold || 0)) * Math.min(1, dt * 9); this.own.uFlashC.value.setRGB(1 - .55 * Math.min(1, this.cold * 8), 1 - .18 * Math.min(1, this.cold * 8), 1);       // blue with cold
     this.own.uFlash.value = this.cold + this.flash * .16 + (f.back > 0 ? .14 + .12 * Math.sin(this.time * 24) : 0);
@@ -66,6 +65,8 @@ export class Fighter extends Golem {
     const call = f.state === 'ult' ? f.r.ult === 'sandworm' ? 1.2 : (f.r.ult === 'orchard' && f.t > 62 ? .5 : f.t < (ULTS[f.r.ult] || ULTS.titan).land + 8 ? 2.4 : 0) : f.state === 'ability' ? Math.min(1, f.t / ([ABILITIES[f.ab].at].flat()[0] || 12)) : f.r && f.ult >= ULTS[f.r.ult].need ? .5 + .35 * Math.sin(this.time * 6) : 0; this.charge = (this.charge || 0) + (call - (this.charge || 0)) * Math.min(1, dt * 10); this.own.uCharge.value = this.charge * .35; this.setGlow(1 + this.charge * .22);
     this.update(dt);
   }
+  /** Something has hold of him: it decides where he is and which way up, for this picture. Afterwards he slides back to where he should be. pivot: how far up his body it holds him. */
+  carry(at, turn, pivot) { this.heldAt ??= new THREE.Vector3(); this.heldQ ??= new THREE.Quaternion(); this.held = 1; this.heldQ.copy(turn); this.heldAt.set(0, -pivot, 0).applyQuaternion(turn).add(at); this.root.position.copy(this.heldAt); this.root.quaternion.copy(turn); this.root.visible = true; this.root.updateMatrixWorld(true); }
   /** World position of an elbow. */
   elbow(out, side = 'N') { return this.world('fa' + ((side === 'N') === (this.sg > 0) ? 'R' : 'L'), out); }
   /** World position of a fist or foot. side: 'N' is the one nearer the camera. */

@@ -1,5 +1,5 @@
-// The rules of Magma: a lava fist, a stomp that ripples, a combo, a volcano, and a floor that turns to lava. No graphics in here.
-// Everything lives in lists on the world, as plain numbers: arms, lavas (puddles), ripples (rings that run along the ground), geysers (where the combo ends), peaks (volcanoes), spits (what they spit), lake (the ultimate).
+// The rules of Magma: a lava fist, a stomp that ripples, a combo, a rain of meteors, and a giant volcano behind the map. No graphics in here.
+// Everything lives in lists on the world, as plain numbers: arms, lavas (puddles), ripples (rings that run along the ground), geysers (where the combo ends), showers (who is calling meteors), meteors, mount (the volcano, with everything it throws in mount.bombs).
 import * as Exact from './exact.js';
 import { ABILITIES, ULTS, LAVA } from './data.js';
 
@@ -74,62 +74,70 @@ export function magmaRules({ strike, hurt, set, emit, ignite, other, over, aloft
     w.geysers.push({ by: f.i, x: foe.x, t: 0, n: w.frame % 97 }); lay(w, f.i, foe.x, .75, 90, 'blob'); strike(w, f, foe, { ...K, dmg: a.last, knock: a.knock, up: a.up, juggle: true, burn: a.burn, away: foe.x * f.face > 3.4 ? -f.face : f.face }); w.stop = Math.max(w.stop, 11); f.inv = Math.max(f.inv, 6);
     if (foe.juggle) f.chase = 40; emit(w, 'geyser', { i: f.i, x: foe.x });
   }
-  // ---------- Volcano ----------
-  function volcano(w, f, foe, a) {
-    if (f.t === a.mark) { w.peaks.push({ by: f.i, x: footing(w, foe.x + clamp(foe.vx * 15, -1.2, 1.2), 1.1), t: 0, up: 0, n: 0, s: w.frame % 9973 + 31 }); emit(w, 'volcanomark', { x: w.peaks.at(-1).x, i: f.i }); }
-    const p = w.peaks.find(p => p.by === f.i && !p.up); if (!p || f.t !== a.at) return;
-    for (const q of w.peaks) if (q.by === f.i && q.up) q.up = Math.max(q.up, a.life); p.up = 1; emit(w, 'volcanoup', { x: p.x, i: f.i }); w.stop = Math.max(w.stop, 5); smash(w, f.i, p.x, 1, 1.2);
-    if (Math.abs(foe.x - p.x) < a.r + .1 && foe.y < 3 && foe.y > -.4 && !foe.gone) strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'volcano', step: -1, knock: a.knock, up: a.up, spin: true, burn: a.burn, chip: a.chip, guard: 60, juggle: true, away: p.x > 3.4 ? -1 : p.x < -3.4 ? 1 : foe.x >= p.x ? 1 : -1 });
-  }
-  /** One shot out of the crater. Every third one is a rock, straight at them; the others are lava, somewhere near them or anywhere on the map. */
-  function spit(w, p, foe, a) {
-    const dice = () => (p.s = p.s * 16807 % 2147483647) / 2147483647, k = p.n++ % 3, rock = k === 2, to = clamp(k === 1 ? p.x + (dice() < .5 ? -1 : 1) * (1.6 + 4.2 * dice()) : foe.x + foe.vx * a.fly * (rock ? .3 : .2) + (dice() - .5) * (rock ? .3 : 2.4), .35 - EDGE, EDGE - .35), fly = Math.round(a.fly * (.9 + .25 * dice()));
-    w.spits.push({ by: p.by, x0: p.x, y0: a.high - .1, to, x: p.x, y: a.high, h: 1.9 + 1.5 * dice(), fly, t: 0, rock, n: p.n }); emit(w, 'spat', { x: p.x, y: a.high, rock });
-  }
-  const erupting = (w, p) => {
-    const a = ABILITIES.volcano, by = w.f[p.by], foe = other(w, by); p.t++; if (!p.up) return busy(w, p.by, 'volcano') || (emit(w, 'unmark', { x: p.x }), false); p.up++; if (!w.live) p.up = Math.max(p.up, a.life);
-    if (p.up >= a.first && p.up < a.life - 20 && (p.up - a.first) % a.every === 0 && p.n < a.shots) spit(w, p, foe, a); return p.up < a.life + 50;
+  /** Something heavy comes down here: on them, on boulders, on plants. r: how close is too close. */
+  const crash = (w, by, x, r, o, ult) => {
+    const foe = other(w, by); smash(w, by.i, x, .4, r * .8); if (!w.live || foe.gone || foe.y < -.4 || foe.y > (o.tall || 1.5) || Math.abs(foe.x - x) > r + .15 || w.frame - (foe.spat || -99) < (o.rest || 0)) return false;
+    const res = strike(w, by, foe, { kind: 'ability', step: -1, chip: .3, guard: 20, ult, away: foe.x > 3.6 ? -1 : foe.x < -3.6 ? 1 : foe.x >= x ? 1 : -1, ...o }); if (res !== 'miss') foe.spat = w.frame; return res === 'hit';
   };
-  const flying = (w, q) => {
-    const a = ABILITIES.volcano, by = w.f[q.by], foe = other(w, by), k = ++q.t / q.fly; q.x = q.x0 + (q.to - q.x0) * k; q.y = q.y0 * (1 - k) + 4 * q.h * k * (1 - k);
-    if (w.live && k > .5 && !foe.gone && w.frame - (foe.spat || -99) > a.rest && Math.abs(foe.x - q.x) < a.reach && foe.y < q.y + .35 && foe.y + 2.05 > q.y - .3) {
-      const res = strike(w, by, foe, { dmg: q.rock ? a.rock : a.blob, kind: 'ability', ability: 'volcano', step: -1, stun: a.stun, push: .03, burn: q.rock ? 0 : a.burn, chip: a.chip, guard: a.guard, away: q.to >= q.x0 ? 1 : -1 }); if (res !== 'miss') { foe.spat = w.frame; emit(w, 'spitland', { x: q.x, y: q.y, rock: q.rock }); return false; }
+  const roll = q => (q.s = q.s * 16807 % 2147483647) / 2147483647;
+
+  // ---------- Meteor Barrage ----------
+  const shower = (w, q) => {
+    const a = ABILITIES.meteors, by = w.f[q.by], foe = other(w, by); q.t++; if (!w.live) return false;
+    if (q.t % a.every === 1 && q.n < a.n) {
+      const last = ++q.n === a.n, fall = last ? a.big.fall : a.fall, n = q.n, lead = foe.y < .1 ? foe.vx * fall * .45 : 0, to = clamp(n % 3 === 0 && !last ? foe.x + (roll(q) < .5 ? -1 : 1) * (1.3 + 1.6 * roll(q)) : foe.x + clamp(lead, -1.6, 1.6) + (roll(q) - .5) * .7, .4 - EDGE, EDGE - .4);
+      w.meteors.push({ by: q.by, to, big: last, t: 0, fall, side: by.x < to ? -1 : 1, n: n + q.t % 7 * 10, x: to, y: a.high }); emit(w, 'meteor', { x: to, big: last });
     }
-    if (k < 1) return true; emit(w, 'spitland', { x: q.to, y: 0, rock: q.rock }); if (!q.rock) lay(w, q.by, q.to, a.pr, a.puddle, 'blob'); return false;
+    return q.n < a.n;
   };
-  // ---------- Floor Is Lava ----------
-  function floor(w, f) {
-    const u = ULTS.lavafloor, t = f.t, foe = other(w, f); f.vx = f.vy = 0; if (t < u.leap) { f.y = Math.max(0, f.y - .14); f.x = footing(w, f.x, .3); f.from = [f.x, f.y]; } if (t === u.leap) emit(w, 'leap', { i: f.i, x: f.x });
+  const falling = (w, q) => {
+    const a = ABILITIES.meteors, by = w.f[q.by], foe = other(w, by), o = q.big ? a.big : a, k = ++q.t / q.fall; q.x = q.to + q.side * a.slant * (1 - k); q.y = a.high * (1 - k) + .3; const R = o.r * .6;
+    const land = (x, y) => { emit(w, 'meteorland', { x, y, big: q.big }); if (y < .8 && (q.big || q.n % 2)) lay(w, q.by, x, q.big ? 1.0 : a.pr, q.big ? a.puddle * 1.7 : a.puddle, 'blob'); w.stop = Math.max(w.stop, q.big ? 5 : 0); }, how = { dmg: o.dmg, ability: 'meteors', knock: o.knock, up: o.up, burn: a.burn, rest: a.rest, juggle: !!q.big, spin: !!q.big, stun: a.stun };
+    if (k < 1 && k > .5 && foe.y > .9 && !foe.gone && Math.abs(foe.x - q.x) < R + .3 && foe.y < q.y + R && foe.y + 2.05 > q.y - R && crash(w, by, q.x, 9, { ...how, tall: 99 })) { land(q.x, q.y); return false; }      // caught in the air
+    if (k < 1) return true; crash(w, by, q.to, o.r, { ...how, tall: q.big ? 2.2 : 1.7 }); land(q.to, 0); return false;
+  };
+
+  // ---------- Volcano ----------
+  function volcano(w, f) {
+    const u = ULTS.eruption, t = f.t, foe = other(w, f); f.vx = f.vy = 0; if (t < u.leap) { f.y = Math.max(0, f.y - .14); f.x = footing(w, f.x, .3); f.from = [f.x, f.y]; } if (t === u.leap) emit(w, 'leap', { i: f.i, x: f.x });
     if (t >= u.leap && t < u.at) { const k = (t - u.leap) / (u.at - u.leap), v = 2 * k - 1; f.y = Math.max(f.from[1] * (1 - k), u.high * (k < .5 ? 1 - v * v : 1 - Exact.cube(v))); }
     if (t === u.at) {
-      f.y = 0; f.jumps = 1; f.airDash = false; const s = w.frame % 2, order = s ? [0, 2, 1] : [2, 0, 1]; w.lake = { by: f.i, t: 0, k: 0, isles: u.isles.map(([x, r], n) => ({ x, r, sink: u.sinks[order.indexOf(n)] || 0, k: 0 })) }; emit(w, 'lavaslam', { i: f.i, x: f.x });
-      if (foe.y < u.clear && foe.y > -.4 && over(w, foe.x) && !foe.gone) strike(w, f, foe, { dmg: u.slam, kind: 'ability', ability: 'lavafloor', ult: true, step: -1, knock: u.knock, up: u.up, spin: true, breaks: true, burn: 60, chip: u.blocked, guard: 60, away: foe.x > 3.6 ? -1 : foe.x < -3.6 ? 1 : foe.x >= f.x ? 1 : -1 }); w.stop = Math.max(w.stop, 14);
+      f.y = 0; f.jumps = 1; f.airDash = false; w.mount = { by: f.i, t: 0, k: 0, s: w.frame % 9973 + 57, n: 0, at: (w.frame % 5 - 2) * 1.1, bombs: [] }; emit(w, 'lavaslam', { i: f.i, x: f.x });
+      if (Math.abs(foe.x - f.x) < u.near && foe.y < 1.2 && foe.y > -.4 && !foe.gone) strike(w, f, foe, { dmg: u.slam, kind: 'ability', ability: 'eruption', ult: true, step: -1, knock: u.knock, up: u.up, spin: true, breaks: true, burn: 60, chip: u.blocked, guard: 60, away: foe.x > 3.6 ? -1 : foe.x < -3.6 ? 1 : foe.x >= f.x ? 1 : -1 }); w.stop = Math.max(w.stop, 12);
     }
     if (t === u.at + 10) f.inv = 0; if (t >= u.total) set(f, 'idle');
   }
-  const flood = (w, q) => {
-    const u = ULTS.lavafloor, by = w.f[q.by], foe = other(w, by); q.t++; if (!w.live) q.t = Math.max(q.t, u.time - u.fade); q.k = Math.min(1, q.t / u.rise) * clamp((u.time - q.t) / u.fade, 0, 1);
-    for (const s of q.isles) s.k = clamp((q.t - 4) / 22, 0, 1) * (s.sink && q.t > s.sink ? Math.max(0, 1 - (q.t - s.sink) / 40) : 1), s.shake = !!s.sink && q.t > s.sink - u.warn && s.k > 0;
-    if (q.t > u.rise && q.t < u.time - u.fade * .6 && foe.y < .3 && foe.y > -.35 && over(w, foe.x) && !q.isles.some(s => s.k > .45 && Math.abs(foe.x - s.x) < s.r + .12)) singe(w, by, foe, u.nip, u.every, true);
+  /** What the volcano throws comes from way behind the map. to: where it lands, fly: how long that takes. kind: 0 = a rock, 1 = lava, 2 = a giant boulder. */
+  const hurl = (w, q, to, kind, fly) => { q.bombs.push({ to: clamp(to, .4 - EDGE, EDGE - .4), t: 0, fly, kind, n: q.n++, h: 9 + 9 * roll(q), w: (roll(q) - .5) * 10 }); emit(w, 'hurl', { kind }); };
+  const erupt = (w, q) => {
+    const u = ULTS.eruption, by = w.f[q.by], foe = other(w, by); q.t++; if (!w.live) q.t = Math.max(q.t, u.time - u.fade); q.k = Math.min(1, q.t / u.rise) * clamp((u.time - q.t) / u.fade, 0, 1);
+    if (q.t === u.blast) emit(w, 'volcanoup', {}); const T = q.t - u.blast;
+    if (w.live && T > 0 && q.t < u.finale - 30) {
+      if (T % u.every === 1) { const c = q.n % 4, aim = foe.x + clamp(foe.vx * u.fly * .35, -2, 2); hurl(w, q, c === 0 ? aim : c === 1 ? aim + (roll(q) < .5 ? -1 : 1) * (1.2 + 1.3 * roll(q)) : c === 2 ? -EDGE + 2 * EDGE * roll(q) : foe.x + (roll(q) - .5), c === 1 || c === 2 && roll(q) < .5 ? 1 : 0, Math.round(u.fly * (.9 + .2 * roll(q)))); }
+      if (T % u.boulder === u.boulder - 1) hurl(w, q, foe.x + (roll(q) - .5) * 1.2, 2, u.big.fly);
+    }
+    if (w.live && q.t === u.finale) { const gap = 1 + Math.floor(roll(q) * 3); emit(w, 'finale', {}); for (let i = 0; i < 5; i++) if (i !== gap) hurl(w, q, -5.1 + i * 2.55, 2, u.big.fly + 6 * Math.abs(i - gap)); }      // the last big one: everywhere, except in one place
+    q.bombs = q.bombs.filter(b => {
+      if (++b.t < b.fly) return true; const o = b.kind === 2 ? u.big : b.kind ? u.blob : u.rock; crash(w, by, b.to, o.r, { dmg: o.dmg, ability: 'eruption', knock: o.knock, up: o.up, burn: b.kind === 0 ? 0 : 60, rest: u.rest, stun: u.stun, juggle: b.kind === 2, spin: b.kind === 2, tall: b.kind === 2 ? 2.2 : 1.6 }, true);
+      emit(w, 'bombland', { x: b.to, kind: b.kind }); if (b.kind) lay(w, q.by, b.to, b.kind === 2 ? .85 : .55, 46, 'blob'); return false;
+    });
     return q.t < u.time ? q : null;
   };
 
   return {
     lay,
     /** He uses one of his powers. */
-    use(w, f, foe, a, id) { if (id === 'lavafist') fist(w, f, foe, a); else if (id === 'lavastomp') { if (f.t === a.at) { w.ripples.push({ by: f.i, x: f.x, t: 0, hit: false, had: 0, lim: [EDGE + 1, EDGE + 1] }); lay(w, f.i, f.x + f.face * .3, .6, 80, 'blob'); emit(w, 'magmastomp', { i: f.i, x: f.x + f.face * .3 }); } } else if (id === 'lavacombo') combo(w, f, foe, a); else volcano(w, f, foe, a); },
-    ult: floor,
-    /** How much faster he walks in his own sea of lava. */
-    pace: (w, f) => w.lake && w.lake.by === f.i ? ULTS.lavafloor.fast : 1,
+    use(w, f, foe, a, id) { if (id === 'lavafist') fist(w, f, foe, a); else if (id === 'lavastomp') { if (f.t === a.at) { w.ripples.push({ by: f.i, x: f.x, t: 0, hit: false, had: 0, lim: [EDGE + 1, EDGE + 1] }); lay(w, f.i, f.x + f.face * .3, .6, 80, 'blob'); emit(w, 'magmastomp', { i: f.i, x: f.x + f.face * .3 }); } } else if (id === 'lavacombo') combo(w, f, foe, a); else if (f.t === a.at) { w.showers.push({ by: f.i, t: 0, n: 0, s: w.frame % 9973 + 31 }); emit(w, 'meteorcall', { i: f.i, x: f.x }); } },
+    ult: volcano,
     run(w) {
       w.arms = w.arms.filter(m => busy(w, m.by, 'lavafist') || (m.end = (m.end || 0) + 1) < 8);
-      w.ripples = w.ripples.filter(q => ripple(w, q)); w.geysers = w.geysers.filter(q => ++q.t < 46); w.peaks = w.peaks.filter(p => erupting(w, p)); w.spits = w.spits.filter(q => flying(w, q));
+      w.ripples = w.ripples.filter(q => ripple(w, q)); w.geysers = w.geysers.filter(q => ++q.t < 46); w.showers = w.showers.filter(q => shower(w, q)); w.meteors = w.meteors.filter(q => falling(w, q));
       w.lavas = w.lavas.filter(q => {
         const by = w.f[q.by], foe = other(w, by); q.t++; if (!w.live) q.time = Math.min(q.time, q.t + 20);
         if (q.t < q.time && (w.pool && Math.abs(w.pool.x - q.x) < 2.2 || w.pods.some(v => v.by !== q.by && v.k === 1 && Math.abs((v.leg === 1 ? v.from : v.mid) - q.x) < q.r + 1))) { emit(w, 'steam', { x: q.x, y: .3 }); q.time = q.t; }
         if (q.t > 5 && q.t < q.time && foe.y > -.3 && foe.y < LAVA.low && Math.abs(foe.x - q.x) < q.r + .18) singe(w, by, foe, LAVA.dmg, LAVA.every); return q.t < q.time + 34;
       });
-      if (w.lake) w.lake = flood(w, w.lake);
+      if (w.mount) w.mount = erupt(w, w.mount);
     },
   };
 }

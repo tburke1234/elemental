@@ -1,5 +1,6 @@
-// The rules of Sand: two giant hands, a dive through the floor, a tornado that wobbles about, quicksand, and the sandworm. No graphics in here.
-// Everything lives in lists on the world, as plain numbers: hands, moles (him under the floor), dusts (tornadoes), pits, worm.
+// The rules of Sand: a ball of sand that swallows them and keeps growing, a dive through the floor, a tornado that goes straight ahead, a sandstorm, and the sandworm. No graphics in here.
+// Everything lives in lists on the world, as plain numbers: lumps (the balls), drifts (the sand they leave behind), moles (him under the floor), dusts (tornadoes), gales (sandstorms), worm.
+// On a fighter: grip = stuck in the ball (1) or in the mouth of the worm (2), turn = how far the ball has turned with them, grit = sand in their eyes, sinks = up to the ankles in loose sand.
 import * as Exact from './exact.js';
 import { ABILITIES, ULTS } from './data.js';
 
@@ -15,16 +16,26 @@ export function wormAt(q, T) {
   const l = L.at(-1); return [l.b, -D - (T - l.t - l.n) * .16];
 }
 
-export function sandRules({ strike, hurt, nick, launch, set, emit, other, over, footing, clamp, EDGE, G, FLOORED }) {
+export function sandRules({ strike, hurt, set, emit, other, over, footing, clamp, EDGE, G, FLOORED }) {
   const busy = (w, i, id) => w.f[i].state === 'ability' && w.f[i].ab === id, away = (x, foe) => x > 3.6 ? -1 : x < -3.6 ? 1 : foe.x >= x ? 1 : -1;
-  // ---------- Sand Clap ----------
-  function clap(w, f, foe, a) {
-    if (f.t === a.mark) { w.hands.push({ by: f.i, x: footing(w, foe.x + clamp(foe.vx * 8, -.6, .6), .5), t: 0, up: 0, done: 0 }); emit(w, 'sandmark', { x: w.hands.at(-1).x, i: f.i }); }
-    const q = w.hands.find(q => q.by === f.i && !q.done && !q.off); if (!q) return; if (f.t > a.mark && f.t < a.lock) q.x = footing(w, q.x + clamp(foe.x - q.x, -.1, .1), .5);
-    if (f.t === a.lock) { q.up = 1; emit(w, 'handsup', { x: q.x, i: f.i }); }
-    if (f.t !== a.at) return; q.done = 1; emit(w, 'clapped', { x: q.x, i: f.i }); w.stop = Math.max(w.stop, 3);
-    if (Math.abs(foe.x - q.x) < a.r && foe.y < a.high && foe.y > -.4 && !foe.gone) strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'sandclap', step: -1, knock: a.knock, up: a.up, juggle: true, chip: a.chip, guard: a.guard, away: away(q.x, foe) });
-  }
+  const loose = foe => !foe.gone && !['held', 'ult', 'ko', 'bubble', 'frozen'].includes(foe.state);
+  // ---------- Sand Ball ----------
+  const ball = (w, q) => {
+    const B = ABILITIES.sandball, by = w.f[q.by], foe = other(w, by), K = { kind: 'ability', ability: 'sandball', step: -1, spin: true }; q.t++; if (q.t < B.rise) { q.r = B.r0 * q.t / B.rise; return true; } if (!w.live && !q.got) return false;
+    const pop = dmg => {                           // it bursts, and the sand lies about for a while
+      const k = q.r / B.r2, reach = q.r + .35, near = q.got || Math.abs(foe.x - q.x) < reach && foe.y < q.r * 1.6 && foe.y > -.4 && loose(foe); if (q.got) { foe.grip = 0; foe.y = Math.max(.05, foe.y); }
+      if (near) strike(w, by, foe, { ...K, grab: !!q.got, dmg, knock: B.knock, up: B.up, juggle: true, chip: .3, guard: 40, away: q.got ? away(q.x, by) : away(q.x, foe) }); emit(w, 'ballburst', { x: q.x, y: q.r, k, i: q.by }); if (over(w, q.x)) w.drifts.push({ by: q.by, x: q.x, r: .7 + 1.3 * k, t: 0, n: w.frame % 97 }); return false;
+    };
+    q.v = q.got ? Math.max(.022, q.v * .982) : Math.min(B.v, q.v + .008); const wall = EDGE - .35, x = q.x; q.x = clamp(q.x + q.dir * q.v, -wall, wall); const stuck = Math.abs(q.x) >= wall; q.a += (q.x - x) / Math.max(.4, q.r) + (q.got && stuck ? q.dir * .02 : 0); q.r = Math.min(q.got ? B.r2 : B.r1, q.r + (q.got ? B.swell : B.grow));
+    if (q.got) {
+      if (foe.state !== 'launch') { q.got = 0; foe.grip = 0; return pop(0); } foe.grip = 1; foe.turn = q.a - q.a0; foe.x = q.x; foe.y = Math.max(.05, q.r - 1); foe.vx = 0; foe.vy = G;
+      if (++q.got > B.hold) return pop(B.burst); if (q.got % 20 === 0) strike(w, by, foe, { ...K, grab: true, dmg: B.squeeze, knock: .01, up: .01, small: true }); return true;
+    }
+    if (loose(foe) && Math.abs(foe.x - q.x) < q.r * .8 + .3 && foe.y < q.r * 1.3 && foe.y > -.4) {
+      const res = strike(w, by, foe, { ...K, dmg: B.dmg, knock: .01, up: .05, chip: .5, guard: 45 }); if (res === 'hit' && foe.state === 'launch') { q.got = 1; q.a0 = q.a; emit(w, 'swept', { x: q.x, i: foe.i, ball: true }); w.stop = Math.max(w.stop, 4); return true; } if (res !== 'miss') return pop(0);
+    }
+    return stuck || q.t > B.life ? pop(B.miss) : true;
+  };
   // ---------- Burrow ----------
   function dig(w, f, foe, a) {
     const at = f.dive ? a.air.at : a.at; if (f.t === 1) { f.dive = f.air; f.from = [f.x, f.y]; f.swept = false; }
@@ -43,34 +54,29 @@ export function sandRules({ strike, hurt, nick, launch, set, emit, other, over, 
   }
   // ---------- Sand Tornado ----------
   const whirl = (w, q) => {
-    const T = ABILITIES.sandtwist, by = w.f[q.by], foe = other(w, by), end = T.life - 34, old = q.x; q.t++; if (!w.live && !q.hold) q.t = Math.max(q.t, end); q.k = Math.min(1, q.t / 26) * clamp((T.life - q.t) / 34, 0, 1);
+    const T = ABILITIES.sandtwist, by = w.f[q.by], foe = other(w, by), end = T.life - 34, old = q.x; q.t++; if (!w.live && !q.hold) q.t = Math.max(q.t, end); q.k = Math.min(1, q.t / 22) * clamp((T.life - q.t) / 34, 0, 1);
     if (q.hold && foe.state !== 'launch') { q.hold = 0; q.done = true; q.t = Math.max(q.t, end); } const K = { kind: 'ability', ability: 'sandtwist', step: -1, spin: true };
-    if (!q.hold) {                                 // it wanders towards them, past them, and back
-      if ((q.b - foe.x) * q.dir > 1.7 || Math.abs(q.b) > EDGE - .5 && q.b * q.dir > 0) q.dir = -q.dir; if (!q.done) { q.b += q.dir * T.v; q.w++; } q.x = footing(w, q.b + T.sway * Exact.sin(q.w / T.beat * 2 * PI) * Math.min(1, q.w / 50), .3);
-    }
-    q.v = q.x - old;
-    if (q.hold) {
-      const h = q.hold++ / T.hold, a = q.hold * .3; q.t = Math.min(q.t, end - 1); foe.x += (footing(w, q.x + Exact.sin(a) * (.3 + .6 * h), .1) - foe.x) * .5; foe.y += (.3 + 2.3 * h - foe.y) * .25; foe.vx = 0; foe.vy = G;
+    if (!q.done) { q.go = Math.min(T.v, q.go + .0022); q.b = clamp(q.b + q.dir * q.go * (q.hold ? .75 : 1), .4 - EDGE, EDGE - .4); if (!q.hold && q.b * q.dir >= EDGE - .4) { q.done = true; q.t = Math.max(q.t, end); } } q.x = footing(w, q.b + T.sway * Exact.sin(q.t / T.beat * 2 * PI) * Math.min(1, q.t / 50), .3); q.v = q.x - old;      // straight ahead, all the way to the edge
+    const near = Math.abs(foe.x - q.x); if (q.k > .3 && !q.done && near < T.dusty && loose(foe)) foe.grit = Math.max(foe.grit, 34);
+    if (q.hold) {                                  // and it takes them along
+      const h = q.hold++ / T.hold, a = q.hold * .3; q.t = Math.min(q.t, end - 1); foe.x += (footing(w, q.x + Exact.sin(a) * (.3 + .6 * h), .1) - foe.x) * .5; foe.y += (.3 + 2.3 * h - foe.y) * .25; foe.vx = 0; foe.vy = G; foe.grit = 90;
       if (q.hold > T.hold) { q.hold = 0; q.done = true; q.t = end; strike(w, by, foe, { ...K, grab: true, dmg: T.fling, knock: .45, up: .13, juggle: true, away: away(q.x, by) }); emit(w, 'flung', { x: foe.x, y: foe.y + 1, sand: true }); }
       else if (q.hold % 19 === 0) strike(w, by, foe, { ...K, grab: true, dmg: T.spin, knock: .01, up: .01, small: true });
       return true;
     }
-    if (!q.done && q.k > .6 && w.live && !foe.gone && !['held', 'ult', 'ko', 'bubble'].includes(foe.state)) {
-      const d = foe.x - q.x, k = Math.abs(d); if (k < T.r && foe.y < 3.4 && foe.y > -.5) { const res = strike(w, by, foe, { ...K, dmg: T.dmg, knock: .01, up: .06, breaks: true, chip: .5, guard: 60 }); if (res === 'hit' && foe.state === 'launch') { q.hold = 1; emit(w, 'swept', { x: q.x, i: foe.i }); } else if (res !== 'miss') { q.done = true; q.t = Math.max(q.t, end); } }
-      else if (k < T.grasp && over(w, foe.x) && foe.y > -.1 && foe.state !== 'frozen') foe.x -= Math.sign(d) * T.pull * (1 - k / T.grasp) * (foe.state === 'guard' ? .5 : 1);
+    if (!q.done && q.k > .6 && w.live && loose(foe)) {
+      const d = foe.x - q.x; if (near < T.r && foe.y < 3.4 && foe.y > -.5) { const res = strike(w, by, foe, { ...K, dmg: T.dmg, knock: .01, up: .06, breaks: true, chip: .5, guard: 60 }); if (res === 'hit' && foe.state === 'launch') { q.hold = 1; emit(w, 'swept', { x: q.x, i: foe.i }); } else if (res !== 'miss') { q.done = true; q.t = Math.max(q.t, end); } }
+      else if (near < T.grasp && over(w, foe.x) && foe.y > -.1) foe.x -= Math.sign(d) * T.pull * (1 - near / T.grasp) * (foe.state === 'guard' ? .5 : 1);
     }
     return q.t < T.life;
   };
-  // ---------- Quicksand ----------
-  const drown = (w, q) => {
-    const Q = ABILITIES.quicksand, by = w.f[q.by], foe = other(w, by), end = Q.open + Q.time; q.t++; if (!w.live && !q.got) q.t = Math.max(q.t, end); q.k = Math.min(1, q.t / Q.open) * clamp((end + 40 - q.t) / 40, 0, 1);
-    if (q.got) {                                   // all the way in. It keeps them for a moment, and then it has had enough
-      q.t = Math.min(q.t, end - 1); if (foe.state !== 'launch') { q.got = 0; foe.gone = false; return true; } foe.gone = true; foe.x += (q.x - foe.x) * .1; foe.y = .05; foe.vx = 0; foe.vy = G; foe.sunk = 0;
-      if (++q.got > Q.spit) { q.got = 0; q.t = end; foe.gone = false; emit(w, 'spatout', { x: foe.x, i: foe.i }); strike(w, by, foe, { dmg: Q.gulp, kind: 'ability', ability: 'quicksand', step: -1, grab: true, knock: .4, up: Q.up, spin: true, juggle: true, away: away(q.x, by) }); } return true;
-    }
-    const on = q.t >= Q.open && q.t < end, d = q.x - foe.x; q.in = on && w.live && Math.abs(d) < Q.r && foe.y < .04 && foe.y > -.1 && !foe.gone && !['ko', 'held', 'ult', 'bubble', 'launch', 'frozen'].includes(foe.state) && !(foe.inv > 0 && !FLOORED.has(foe.state));
-    if (!q.in) return q.t < end + 40; foe.sinks = 2; foe.sunk = Math.min(1, foe.sunk + Q.sink); if (Math.abs(d) > .2) foe.x += Math.sign(d) * Q.pull; if (++q.n % Q.every === 0) { foe.lastHit = w.frame; emit(w, 'grit', { i: foe.i, by: by.i, x: foe.x, y: .5 }); if (hurt(w, foe, by, Q.nip, { knock: .3 })) return true; }
-    if (foe.sunk >= 1) { q.got = 1; foe.move = foe.ab = null; foe.link = -1; launch(foe, 0, 0, .01); foe.vx = 0; foe.y = .05; foe.gone = true; emit(w, 'swallowed', { x: foe.x, i: foe.i }); } return true;
+  // ---------- Sandstorm ----------
+  /** Where the front of a storm is, and where its tail is: it comes from behind him, goes over everything, and moves on. */
+  const gale = (w, q) => {
+    const S = ABILITIES.sandstorm, by = w.f[q.by], foe = other(w, by); q.t++; if (!w.live) q.t = Math.max(q.t, S.time); q.x = q.dir * (q.t * S.v - EDGE - S.from); const tail = q.t - S.time; q.k = clamp((q.t - 6) / 34, 0, 1) * clamp(1 - tail / 50, 0, 1);
+    q.in = w.live && tail < 14 && (foe.x - q.x) * q.dir < 0 && foe.y > -1.5; if (!q.in) return tail < 50; foe.grit = Math.max(foe.grit, 24); if (foe.gone || ['ko', 'held', 'ult', 'bubble'].includes(foe.state) || foe.inv > 0 && !FLOORED.has(foe.state)) return true;
+    const safe = foe.state === 'guard'; if (over(w, foe.x + q.dir * .5) && foe.y < .1 && !foe.grip) foe.x += q.dir * S.push * (safe ? .4 : 1);
+    if (++q.n % S.every === 0) { foe.lastHit = w.frame; emit(w, 'grit', { i: foe.i, by: by.i, x: foe.x, y: foe.y + 1, dir: q.dir }); hurt(w, foe, by, safe ? Math.round(S.nip / 2) : S.nip, { knock: .3 }); } return true;
   };
   // ---------- Sandworm ----------
   function call(w, f) {
@@ -88,8 +94,8 @@ export function sandRules({ strike, hurt, nick, launch, set, emit, other, over, 
     const l = q.legs.at(-1), n = q.legs.length, k = (q.t - l.t) / l.n, [x, y] = wormAt(q, q.t), [, was] = wormAt(q, q.t - 1), big = q.got === 1; q.hx = x; q.hy = y;
     if (was < -.1 && y >= -.1) emit(w, 'wormout', { x, n }); if (was > -.1 && y <= -.1) { emit(w, 'wormin', { x, n }); if (big && foe.state === 'launch') { strike(w, by, foe, { ...K, dmg: u.bump, knock: .01, up: .01, small: true }); w.stop = Math.max(w.stop, 4); } }
     if (big) {                                     // in its mouth, wherever it goes
-      if (foe.state !== 'launch') { q.got = 3; foe.gone = false; } else { foe.gone = y < -.3; foe.x = clamp(x, .1 - EDGE, EDGE - .1); foe.y = Math.max(.05, y - .75); foe.vx = 0; foe.vy = G; }
-      if (q.got === 1 && n === q.last && k >= .5) { q.got = 2; foe.gone = false; foe.vy = -.12; foe.vx = 0; emit(w, 'wormdrop', { x: foe.x, y: foe.y + 1 }); }
+      if (foe.state !== 'launch') { q.got = 3; foe.gone = false; } else { foe.gone = y < -1.3; foe.grip = 2; foe.x = clamp(x, .1 - EDGE, EDGE - .1); foe.y = Math.max(.05, y - .75); foe.vx = 0; foe.vy = G; }
+      if (q.got === 1 && n === q.last && k >= .5) { q.got = 2; foe.gone = false; foe.grip = 0; foe.vy = -.12; foe.vx = 0; emit(w, 'wormdrop', { x: foe.x, y: foe.y + 1 }); }
     } else if (q.got === 2) {                      // from way up
       if (foe.state !== 'launch' || foe.y <= .05) { q.got = 3; if (foe.state !== 'ko' && over(w, foe.x)) { foe.y = .05; emit(w, 'wormland', { x: foe.x }); strike(w, by, foe, { ...K, dmg: u.drop, knock: .6, up: u.up, away: away(foe.x, by) }); w.stop = Math.max(w.stop, 14); } }
       else { foe.vx = 0; foe.vy = Math.max(foe.vy, -.3); }
@@ -107,18 +113,19 @@ export function sandRules({ strike, hurt, nick, launch, set, emit, other, over, 
   return {
     /** He uses one of his powers. */
     use(w, f, foe, a, id) {
-      if (id === 'sandclap') clap(w, f, foe, a); else if (id === 'tunnel') dig(w, f, foe, a);
-      else if (id === 'sandtwist') { if (f.t === a.at) { w.dusts = w.dusts.filter(q => q.by !== f.i || q.hold); w.dusts.push({ by: f.i, b: footing(w, f.x + f.face * 1.2, .4), x: footing(w, f.x + f.face * 1.2, .4), dir: f.face, t: 0, w: 0, k: 0, v: 0, hold: 0, done: false }); emit(w, 'sandspin', { x: w.dusts.at(-1).x, i: f.i }); } }
-      else if (f.t === a.at) { for (const q of w.pits) if (q.by === f.i && !q.got) q.t = Math.max(q.t, a.open + a.time); w.pits.push({ by: f.i, x: footing(w, foe.x + clamp(foe.vx * 10, -.6, .6), 1.3), t: 0, k: 0, n: 0, got: 0, in: false }); emit(w, 'pitopen', { x: w.pits.at(-1).x, i: f.i }); }
+      if (id === 'sandball') { if (f.t === a.at) { w.lumps = w.lumps.filter(q => q.by !== f.i || q.got); const x = footing(w, f.x + f.face * 1.15, .4); w.lumps.push({ by: f.i, x, dir: f.face, t: 0, r: .1, a: 0, a0: 0, v: 0, got: 0 }); emit(w, 'ballrise', { x, i: f.i }); } }
+      else if (id === 'tunnel') dig(w, f, foe, a);
+      else if (id === 'sandtwist') { if (f.t === a.at) { w.dusts = w.dusts.filter(q => q.by !== f.i || q.hold); const x = footing(w, f.x + f.face * 1.2, .4); w.dusts.push({ by: f.i, b: x, x, dir: f.face, t: 0, go: .01, k: 0, v: 0, hold: 0, done: false }); emit(w, 'sandspin', { x, i: f.i }); } }
+      else if (f.t === a.at) { w.gales = w.gales.filter(q => q.by !== f.i); w.gales.push({ by: f.i, dir: f.face, t: 0, x: -f.face * 12, k: 0, n: 0, in: false }); emit(w, 'galecall', { x: f.x, i: f.i, dir: f.face }); }
     },
     ult: call,
-    /** How much slower someone gets who is deep in the sand (n: how much of it counts). */
-    drag: (f, n = 1) => 1 - ABILITIES.quicksand.slow * n * f.sunk,
+    /** How much slower someone gets who wades through loose sand (n: how much of it counts). */
+    drag: (f, n = 1) => f.sinks > 0 ? 1 - ABILITIES.sandball.slow * n : 1,
     run(w) {
-      w.hands = w.hands.filter(q => { q.t++; if (q.up) q.up++; if (q.done) return ++q.done < 40; if (!q.off && !busy(w, q.by, 'sandclap')) { q.off = 1; if (!q.up) emit(w, 'unmark', { x: q.x }); } return !q.off || q.up && ++q.off < 24; });
+      for (const f of w.f) { f.grip = 0; if (f.grit > 0) f.grit--; if (f.sinks > 0) f.sinks--; }
+      w.lumps = w.lumps.filter(q => ball(w, q)); w.drifts = w.drifts.filter(q => { const foe = w.f[1 - q.by]; if (++q.t > 14 && q.t < ABILITIES.sandball.lies && foe.y < .04 && Math.abs(foe.x - q.x) < q.r) foe.sinks = 2; return q.t < ABILITIES.sandball.lies + 40; });
       w.moles = w.moles.filter(m => { m.t++; if (m.ph < 3 && !busy(w, m.by, 'tunnel')) m.ph = 3; return m.ph < 3 || ++m.n < 40; });
-      w.dusts = w.dusts.filter(q => whirl(w, q)); w.pits = w.pits.filter(q => drown(w, q)); if (w.worm) w.worm = worm(w, w.worm);
-      for (const f of w.f) if (f.sinks > 0) f.sinks--; else if (f.sunk > 0) f.sunk = Math.max(0, f.sunk - .055);
+      w.dusts = w.dusts.filter(q => whirl(w, q)); w.gales = w.gales.filter(q => gale(w, q)); if (w.worm) w.worm = worm(w, w.worm);
     },
   };
 }

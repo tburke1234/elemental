@@ -1,0 +1,104 @@
+// The four elements as themselves, for the Mixing Lab: a ball of fire, a ball of water, a floating rock and a ball of wind.
+// Each of them can also be pulled out into a stream that follows a path. mixer.js decides where they go.
+import * as THREE from 'three';
+import { ASSETS, SHARED, rockMaterial } from './golem.js';
+import { Skin, tube, waterSkin, windSkin, flameSkin, fireBall } from './surface.js';
+import { AIR, DROP, EMBER, FLAME, WIND } from './flow.js';
+
+const TAU = Math.PI * 2, V = THREE.Vector3, rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = u => { u = clamp(u); return u * u * (3 - 2 * u); };
+const dice = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, P = new V(), Q = new V(), O = new THREE.Object3D(), C = new THREE.Color();
+const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4' };
+
+export function makeEssence({ scene, flow, dust, small }) {
+  const N = small ? 30 : 46, stage = new THREE.Group(); scene.add(stage);
+  const ring = (n) => Array.from({ length: n }, () => new V());
+
+  /** A body of one element. ball(p, r, t): the ball. flowing(pts, w, k): the stream. w: how thick, k: 0 to 1, how much of it there is. */
+  const make = {
+    fire() {
+      const sun = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fireBall(true)), mats = [flameSkin({ long: 1.3, wide: .42, speed: 4.6, lick: .95, glow: .22 }), flameSkin({ long: .9, wide: .26, speed: 6.4, lick: .8, thick: .8, glow: .05 })], rib = mats.map((m, i) => new Skin(stage, N, 9, m, { order: 5 + i })); sun.renderOrder = 5; sun.frustumCulled = false; stage.add(sun);
+      return {
+        ball(p, r, dt) {
+          sun.visible = r > .02; if (!sun.visible) return; sun.position.copy(p); sun.scale.setScalar(r * 1.75); flow.light(p.x, p.y, p.z + r + .6, COLOR.fire, 1.5 * r); flow.shine(p.x, r * 3.2, '#ff7a20', .45 * r);
+          for (let n = flow.many(.55 * r, dt); n--;) { const a = rnd(0, TAU); flow.add(EMBER, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, p.z + rnd(-.2, .3), Math.cos(a) * .8, Math.sin(a) * .5 + 1.5, 0, rnd(.014, .032), rnd(.6, 1.3), { g: -1.2, drag: .9, turb: 8, stretch: .10 }); }
+          for (let n = flow.many(.16 * r, dt); n--;) flow.add(FLAME, p.x + rnd(-.7, .7) * r, p.y + r * rnd(.5, .95), p.z - .1, rnd(-.3, .3), rnd(1.4, 2.4), 0, rnd(.14, .24) * r * 1.4, rnd(.3, .5), { g: -3, drag: 2, grow: 1.4, turb: 4, stretch: .3 });
+        },
+        flowing(pts, w, k, dt) {
+          rib.forEach((s, q) => {
+            let far = 0; for (let i = 0; i < N; i++) {
+              const u = i / (N - 1), a = pts[Math.max(0, i - 1)], b = pts[Math.min(N - 1, i + 1)], p = pts[i]; if (i) far += p.distanceTo(pts[i - 1]); let nx = -(b.y - a.y), ny = b.x - a.x; const l = Math.hypot(nx, ny) || 1, fat = w * (q ? .62 : 1.25) * (.30 + .70 * ease(u * 2.2)) * (1 - .35 * ease((u - .82) / .18)), end = ease(u / .12) * ease((1 - u) / .07); nx /= l; ny /= l;
+              for (let j = 0; j < 9; j++) { const v = j / 4 - 1; s.put(i, j, p.x + nx * v * fat, p.y + ny * v * fat, p.z + (q ? .05 : 0)); s.look(i, j, (.92 - 1.62 * Math.pow(Math.abs(v), 1.5)) - (1 - end) * 1.5, k, q ? .30 : .05); s.uv(i, j, far, v * fat + q * 3.3); }
+            } s.done(); });
+          const h = pts[N - 1]; flow.light(h.x, h.y, h.z + .7, COLOR.fire, 1.5 * k);
+          for (let n = flow.many(1.3 * k, dt); n--;) { const i = 2 + Math.random() * (N - 3) | 0, p = pts[i], o = pts[i - 1]; P.subVectors(p, o).multiplyScalar(14); flow.add(Math.random() < .3 ? FLAME : EMBER, p.x + rnd(-.1, .1), p.y + rnd(-.1, .1), p.z + .1, P.x * .5 + rnd(-.8, .8), P.y * .5 + rnd(-.8, .8) + .5, 0, Math.random() < .3 ? rnd(.08, .15) : rnd(.014, .032), rnd(.25, .7), { g: -1, drag: 2, turb: 7, stretch: .2, grow: 1.4 }); }
+        },
+        still() { rib.forEach(s => s.hide()); }, off() { sun.visible = false; rib.forEach(s => s.hide()); },
+      };
+    },
+    water() {
+      const A = small ? 13 : 19, B = small ? 19 : 29, body = new Skin(stage, A, B, waterSkin({ scale: [.55, 1], speed: .16, bump: .55, foam: .05, clear: .08, sleek: true }), { round: true, order: 4 }), jet = new Skin(stage, N, 15, waterSkin({ scale: [.42, 1], speed: .62, bump: .6, foam: .12, clear: .08, sleek: true }), { round: true, order: 5 });
+      const M = small ? 20 : 30, bands = [0, 1].map(i => new Skin(stage, M, 9, waterSkin({ scale: [.5, 1], speed: .8, bump: .5, foam: .2, clear: .15, sleek: true }), { round: true, order: 5 + i })), bp = ring(M); let t = 0;
+      return {
+        ball(p, r, dt) {
+          t += dt; if (r < .02) { body.hide(); bands.forEach(b => b.hide()); return; } flow.light(p.x, p.y, p.z + r + .6, COLOR.water, .9 * r); flow.shine(p.x, r * 2.8, '#2a90ff', .28 * r);
+          for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const a = i / (A - 1) * Math.PI, b = j % (B - 1) / (B - 1) * TAU, x = Math.sin(a) * Math.cos(b), y = Math.cos(a), z = Math.sin(a) * Math.sin(b), w = 1 + .055 * Math.sin(3.1 * y + t * 3.0 + 2 * x) + .045 * Math.sin(4.2 * x - t * 3.7 + z * 2) + .035 * Math.sin(5 * z + t * 2.6 + y * 3); body.put(i, j, p.x + x * r * w, p.y + y * r * w * (1 + .04 * Math.sin(t * 2.2)), p.z + z * r * w); body.look(i, j, -.42 + 2.2 * Math.max(0, w - 1.05), 1, 0); body.uv(i, j, i / (A - 1) * 1.6, j / (B - 1)); } body.done();
+          // two streams that run around it
+          bands.forEach((s, q) => { for (let i = 0; i < M; i++) { const u = i / (M - 1), a = t * (q ? -2.3 : 2.7) + (q ? -1 : 1) * u * 3.7, R = r * (1.30 + .07 * Math.sin(u * 9 + t * 5)), tip = q ? 1.05 : -.62; bp[i].set(Math.cos(a) * R, Math.sin(a) * R * Math.sin(tip) + .04 * Math.sin(a * 3 + t * 4), Math.sin(a) * R * Math.cos(tip)).add(p); } tube(s, bp, u => r * .12 * Math.sin(Math.PI * clamp(u * .96 + .02)) ** .6 * (.55 + .7 * u) + .002, u => -.35 + .7 * ease((u - .8) / .2), () => 1, 1.4); });
+          for (let n = flow.many(.34 * r, dt); n--;) { const a = rnd(0, TAU); flow.add(DROP, p.x + Math.cos(a) * r * 1.2, p.y + Math.sin(a) * r * .9, p.z + rnd(-.2, .4), -Math.sin(a) * 1.3, Math.cos(a) * 1.1 + .6, 0, rnd(.012, .030), rnd(.4, .8), { g: 5, stretch: .14, drag: .5 }); }
+        },
+        flowing(pts, w, k, dt) {
+          const s = SHARED.uTime.value; tube(jet, pts, (u, a) => w * .62 * (.22 + .78 * ease(u * 1.8)) * Math.sqrt(clamp((1 - u) / .06)) * (1 + .16 * Math.sin(u * 17 - s * 11 + a) + .10 * Math.sin(u * 31 - s * 17 - a * 2)) + .002, u => -.28 + 1.0 * ease((u - .84) / .16), u => k * ease(u / .05), 3.2, .7); flow.light(pts[N - 1].x, pts[N - 1].y, pts[N - 1].z + .7, COLOR.water, .9 * k);
+          for (let n = flow.many(1.5 * k, dt); n--;) { const i = 2 + Math.random() * (N - 3) | 0, p = pts[i]; P.subVectors(p, pts[i - 1]).multiplyScalar(13); flow.add(DROP, p.x + rnd(-.12, .12), p.y + rnd(-.12, .12), p.z + rnd(0, .2), P.x + rnd(-1, 1), P.y + rnd(-1, 1) + .4, 0, rnd(.010, .030), rnd(.3, .7), { g: 6, stretch: .16, drag: .6 }); }
+        },
+        still() { jet.hide(); }, off() { body.hide(); jet.hide(); bands.forEach(b => b.hide()); },
+      };
+    },
+    air() {
+      const A = small ? 13 : 19, B = small ? 17 : 25, body = new Skin(stage, A, B, windSkin({ scale: [.8, 2], speed: .5, stripes: 3, spin: 1.5, wind: 1.7, wide: .52, thick: .95, veil: 1.6 }), { round: true, order: 4 }), heart = new Skin(stage, A, B, windSkin({ scale: [.7, 2], speed: .7, stripes: 2, spin: 2.3, wind: -1.4, wide: .5, thick: .8, veil: 1.2 }), { round: true, order: 3 });
+      const jets = [0, 1].map(i => new Skin(stage, N, 13, windSkin({ scale: [1, 1.6], speed: .9, stripes: i ? 2 : 3, spin: i ? 3.2 : 2.2, wind: i ? 5 : 3.4, wide: i ? .6 : .46, thick: 1, veil: i ? 2.2 : 1.1 }), { round: true, order: 5 + i })), M = small ? 20 : 30, bands = [0, 1, 2].map(i => new Skin(stage, M, 5, windSkin({ scale: [.9, .5], speed: 1.6, thick: 1, veil: 2.4 }), { order: 6 })); let t = 0;
+      const ball = (s, p, r, turn, squash) => { for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const a = i / (A - 1) * Math.PI, b = j % (B - 1) / (B - 1) * TAU + turn, w = 1 + .06 * Math.sin(4 * a + t * 5); s.put(i, j, p.x + Math.sin(a) * Math.cos(b) * r * w, p.y + Math.cos(a) * r * squash, p.z + Math.sin(a) * Math.sin(b) * r * w); s.look(i, j, .45 * Math.sin(a), .35 + .65 * Math.sin(a), 0); s.uv(i, j, i / (A - 1), j / (B - 1)); } s.done(); };
+      return {
+        ball(p, r, dt) {
+          t += dt; if (r < .02) { body.hide(); heart.hide(); bands.forEach(b => b.hide()); return; } ball(body, p, r, t * .8, 1); ball(heart, p, r * .66, -t * 1.3, .95); flow.light(p.x, p.y, p.z + r + .6, COLOR.air, .55 * r); flow.shine(p.x, r * 2.8, '#7fe8cc', .16 * r);
+          bands.forEach((s, q) => { const tip = [.25, 1.15, -.85][q], go = [3.4, -2.8, 3.0][q]; for (let i = 0; i < M; i++) { const u = i / (M - 1), a = t * go + Math.sign(go) * u * 4.2 + q * 2.1, R = r * (1.22 + .10 * q + .05 * Math.sin(u * 7 + t * 4)), x = Math.cos(a) * R, y = Math.sin(a) * R * Math.sin(tip), z = Math.sin(a) * R * Math.cos(tip), wd = r * .11 * Math.sin(Math.PI * u) ** .8; for (let j = 0; j < 5; j++) { const v = j / 2 - 1; s.put(i, j, p.x + x * (1 + v * wd * .3), p.y + y + v * wd, p.z + z * (1 + v * wd * .3)); s.look(i, j, 1.2 - .7 * Math.abs(v), Math.sin(Math.PI * u) * (1 - .6 * Math.abs(v))); s.uv(i, j, u * 1.8, v * .5 + q); } } s.done(); });
+          for (let n = flow.many(.5 * r, dt); n--;) { const a = rnd(0, TAU), R = r * rnd(1, 1.5); flow.add(WIND, p.x + Math.cos(a) * R, p.y + rnd(-.8, .8) * r, p.z + Math.sin(a) * R * .6, -Math.sin(a) * 3.4, rnd(-.3, .7), Math.cos(a) * 2, rnd(.06, .13), rnd(.25, .5), { stretch: .8, drag: 1.2, alpha: .7 }); }
+        },
+        flowing(pts, w, k, dt) {
+          jets.forEach((s, q) => tube(s, pts, u => w * (q ? .42 : .92) * (.25 + .75 * ease(u * 1.6)) * (1 - .55 * ease((u - .85) / .15)) + .002, u => .5 * (1 - Math.abs(2 * u - 1)) + .25, u => k * ease(u / .1) * ease((1 - u) / .10), 2.6)); flow.light(pts[N - 1].x, pts[N - 1].y, pts[N - 1].z + .7, COLOR.air, .5 * k);
+          for (let n = flow.many(1.5 * k, dt); n--;) { const i = 2 + Math.random() * (N - 3) | 0, p = pts[i]; P.subVectors(p, pts[i - 1]).multiplyScalar(18); flow.add(Math.random() < .12 ? AIR : WIND, p.x + rnd(-.2, .2), p.y + rnd(-.2, .2), p.z + rnd(0, .2), P.x, P.y, 0, Math.random() < .12 ? .03 : rnd(.05, .11), rnd(.2, .45), { stretch: .7, drag: 1, alpha: .8 }); }
+        },
+        still() { jets.forEach(s => s.hide()); }, off() { body.hide(); heart.hide(); jets.forEach(s => s.hide()); bands.forEach(b => b.hide()); },
+      };
+    },
+    earth() {
+      const own = { uDamage: { value: .85 }, uFlash: { value: 0 }, uFlashC: { value: new THREE.Color('#fff') }, uGlowK: { value: 1.4 }, uCharge: { value: .5 } }, tone = { a: 0x8a7560, b: 0x66574a, c1: 0xff9a34, c2: 0xffd27a }, mat = rockMaterial(tone, 'A', own), rockM = rockMaterial({ a: 0xffffff, b: 0x6f5f52, c1: 0x9a6b3c, c2: 0xd9b27c }, 'A'), big = new THREE.Mesh(ASSETS.geos.boulder, mat); big.castShadow = true; big.frustumCulled = false; stage.add(big);
+      const COUNT = small ? 34 : 60, sets = ['rub0', 'rub1', 'rub2'].map(g => { const m = new THREE.InstancedMesh(ASSETS.geos[g], rockM, COUNT / 3 | 0); m.castShadow = true; m.frustumCulled = false; m.visible = false; stage.add(m); for (let i = 0; i < m.count; i++) m.setColorAt(i, C.setHex([0x8a7560, 0x6d5f55, 0xa19481][i % 3])); return m; }), size = sets.map(m => { m.geometry.computeBoundingSphere(); return m.geometry.boundingSphere.radius || .1; }), full = (ASSETS.geos.boulder.boundingSphere || { radius: .5 }).radius; let t = 0, r0 = 0, at = new V();
+      // every stone is either in the ring around the rock (out 0) or on its way along the stream (out 1)
+      const lay = (pts, w, k, r) => sets.forEach((m, g) => {
+        for (let i = 0; i < m.count; i++) {
+          const n = i * 3 + g, a = dice(n), b = dice(n + 71), c = dice(n + 133), s = .055 + .085 * b * b + (n % 11 === 0 ? .07 : 0); let sz = s * 1.55; const ro = t * (.9 + 1.1 * c), th = a * TAU + ro * (n % 2 ? .9 : .75), R = r * (1.25 + .42 * b), tip = (c - .5) * 1.1 + (n % 2 ? .35 : -.3); P.set(Math.cos(th) * R, Math.sin(th) * R * Math.sin(tip) + (dice(n + 9) - .5) * r * .35, Math.sin(th) * R * Math.cos(tip)).add(at);
+          if (pts) { const u = clamp((n + .5) / COUNT * .97 + .02 * Math.sin(t * 3 + n)), f = u * (N - 1), i0 = f | 0, i1 = Math.min(N - 1, i0 + 1); Q.lerpVectors(pts[i0], pts[i1], f - i0); const e = dice(n + 51) * TAU + t * 4, q = w * (.15 + .75 * c) * (.45 + .55 * Math.sin(Math.PI * clamp(u * .9 + .08))); Q.x += Math.cos(e) * q; Q.y += Math.sin(e) * q; Q.z += Math.sin(e * 1.3 + n) * q; P.lerp(Q, k); sz *= 1 + .55 * k * (n % 5 === 0 ? 1.6 : .6); }
+          O.position.copy(P); O.rotation.set(t * (1 + 2.4 * a) + n, t * (1.4 + 2 * b) + n * 2, n); O.scale.setScalar(Math.max(.0001, sz / size[g] * (r > .02 || pts ? 1 : 0) * (pts ? 1 : clamp(r / .4)))); O.updateMatrix(); m.setMatrixAt(i, O.matrix);
+        } m.instanceMatrix.needsUpdate = true; m.visible = true; });
+      return {
+        ball(p, r, dt) {
+          t += dt; r0 = r; at.copy(p); big.visible = r > .02; if (big.visible) { big.position.copy(p); big.rotation.set(.25 + .1 * Math.sin(t * .7), t * .45, .12 * Math.sin(t * .9)); big.scale.setScalar(r * 1.12 / full); } own.uCharge.value = .45 + .25 * Math.sin(t * 3); lay(null, 0, 0, Math.max(r, .001)); flow.light(p.x, p.y, p.z + r + .7, COLOR.earth, .8 * r); flow.shine(p.x, r * 2.6, '#c98a3a', .22 * r);
+          if (Math.random() < dt * 9 * r) dust(p.x + rnd(-1, 1) * r, p.y - r * .8, .4);
+        },
+        flowing(pts, w, k, dt) { at.copy(pts[0]); lay(pts, w, k, Math.max(r0, .05)); flow.light(pts[N - 1].x, pts[N - 1].y, pts[N - 1].z + .7, COLOR.earth, .8 * k); for (let n = flow.many(.5 * k, dt); n--;) { const p = pts[2 + Math.random() * (N - 3) | 0]; dust(p.x + rnd(-.2, .2), p.y + rnd(-.2, .2), .45); } },
+        still() {}, off() { big.visible = false; sets.forEach(m => { m.visible = false; }); },
+      };
+    },
+  };
+
+  const have = {}, was = [null, null], get = (k, el) => { const n = k + el; if (!have[n]) { have[n] = make[el](); have[n].off(); } return have[n]; }, api = {
+    N, COLOR,
+    /** Everything there is, once, so that nothing has to be prepared while it moves. */
+    ready() { for (const el of Object.keys(make)) for (const k of [0, 1]) get(k, el); },
+    /** One element, for this picture. k: which of the two. p: where the ball is, r: how big. pts, w, much: the stream, if there is one. */
+    show(k, el, p, r, dt, pts = null, w = 0, much = 1) { if (was[k] && was[k] !== el) get(k, was[k]).off(); was[k] = el; const b = get(k, el); b.ball(p, r, dt); if (pts) b.flowing(pts, w, much, dt); else b.still(); },
+    hide() { for (const k of [0, 1]) if (was[k]) { get(k, was[k]).off(); was[k] = null; } },
+    get on() { return !!was[0]; },
+  };
+  return api;
+}
