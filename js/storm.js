@@ -1,7 +1,7 @@
 // The background of the menus: fire, water, earth and air in one storm. In the main menu they turn around the middle of the screen;
 // where you choose your fighter, your element pushes against the other one. Drawn small and stretched, because it is soft anyway.
 import * as THREE from 'three';
-export const ORDER = ['fire', 'water', 'earth', 'air'], ALL = [...ORDER, 'ice', 'smoke', 'nature', 'magma', 'sand'], MORE = ALL.length - ORDER.length;      // the mixed ones only show where two elements meet, not in the main menu
+export const ORDER = ['fire', 'water', 'earth', 'air'], ALL = [...ORDER, 'ice', 'smoke', 'nature', 'magma', 'sand', 'lightning', 'metal'], MORE = ALL.length - ORDER.length;      // the mixed ones only show where two elements meet, not in the main menu
 const FRAG = `
 precision highp float; varying vec2 vP; uniform float uT, uDuel, uBurst, uSpin; uniform vec4 uPow, uL, uR; uniform vec2 uLook, uMore[${MORE}];
 // a sine can overshoot by a hair, and a power of a number below zero is no number at all: it would show as black and spread
@@ -61,6 +61,19 @@ vec3 sand(vec2 c, float t){                     // dunes with the wind in them: 
   vec3 k = mix(vec3(.055, .022, .008), vec3(.40, .20, .060), clamp(lit * 1.25, 0., 1.)); k = mix(k, vec3(1.02, .70, .32), smoothstep(.55, 1.08, lit));
   for (int j = 0; j < 2; j++) { float z = float(j), s = 7. + 5. * z; vec2 m = vec2(c.x * s * .20 - t * (2.6 + 1.4 * z), c.y * s + sin(c.x * 1.7 + t * 1.3 + z * 2.) * 1.6), i = floor(m), f = fract(m) - .5; float r = h(i + 11. * z); k += vec3(1.10, .78, .40) * pw(max(0., 1. - 2. * abs(f.x)), 1.5) * smoothstep(.05 + .05 * r, .0, abs(f.y + (h(i + 4.) - .5) * .7)) * step(.55, r) * (.34 - .10 * z); }
   float gust = fb(vec2(c.x * .9 - t * 1.5, c.y * 1.6 + .5 * sin(c.x + t)) + 9.); return k + vec3(.95, .68, .34) * smoothstep(.52, .85, gust) * .55; }
+vec3 lightning(vec2 c, float t){                // thunderclouds, and bolts that jump down through them
+  vec2 q = vec2(c.x * 1.1 - t * .16, c.y * .9 - t * .30); float w = fb(q + 2.), a = fb(q * 1.7 + (w - .5) * 1.6), b = fb(q * 1.7 + (w - .5) * 1.6 + vec2(-.12, .20)), l = clamp(.38 + (a - b) * 2.4 + (w - .5) * 1.1, 0., 1.), glim = 0.; vec3 k = mix(vec3(.006, .008, .030), vec3(.075, .085, .24), l), z = vec3(0.);
+  for (int j = 0; j < 3; j++) { float f = float(j), tt = t * (.62 + .13 * f) + f * 3.7, i = floor(tt), e = fract(tt), r = h(vec2(i, f * 7. + 1.)), on = (e < .55 ? 1. - e / .55 : 0.) * (.55 + .45 * step(.4, h(vec2(floor(t * 24.), f + i)))); if (on < .01) continue;
+    float at = (r - .5) * 3.4, s = i * 13.7 + f * 5., y = c.y * 1.0, x = c.x - at - (n(vec2(y * 1.3, s)) - .5) * 1.1 - (n(vec2(y * 4.1, s + 3.)) - .5) * .42 - (abs(fract(y * 3.3 + s) - .5) - .25) * .26 - (n(vec2(y * 15., s + 8.)) - .5) * .07, d = abs(x), d2 = abs(x - (n(vec2(y * 3.1, s + 20.)) - .32) * max(0., fract(y * .55 + r) * 1.5 - .3) * .9);
+    z += (vec3(1.35, 1.25, .95) * smoothstep(.030, .004, d) + vec3(1.2, .78, .10) * exp(-d * 20.) * .75 + vec3(.22, .26, .95) * exp(-d * 4.5) * .60 + vec3(1.1, .95, .55) * smoothstep(.014, .002, d2) * .8) * on; glim += on * exp(-d * 1.3); }
+  return k * (1. + 2.4 * glim) + z; }
+vec3 metal(vec2 c, float t, float beat){        // plates of steel that slide over each other, the light running along them, sparks where they rub
+  vec2 q = vec2(c.x * 1.25 + c.y * .42, c.y * 1.15 - c.x * .30); float row = floor(q.y), way = mod(row, 2.) < 1. ? 1. : -1., x = q.x * .78 + way * (t * .34 + .22 * sin(t * .9 + row)) + h(vec2(row, 3.)) * 5., id = floor(x); vec2 f = vec2(fract(x), fract(q.y)), g = vec2(min(f.x, 1. - f.x) / .78, min(f.y, 1. - f.y)); float e = min(g.x, g.y), s = h(vec2(id, row)), brush = n(vec2(q.x * 2.2 + s * 9., q.y * 95.)) * .6 + n(vec2(q.x * 6., q.y * 210. + s * 7.)) * .4;
+  float run = q.x * .55 - q.y * .35 - t * .85 + s * .35, gl = pw(.5 + .5 * sin(run * 2.4), 9.) + .5 * pw(.5 + .5 * sin(run * 5.7 + 1.), 16.), tone = .30 + .26 * s + .16 * (f.y - .5) + (brush - .5) * .26;
+  vec3 k = mix(vec3(.012, .017, .028), vec3(.20, .24, .30), clamp(tone, 0., 1.)) + vec3(.62, .72, .86) * gl * (.35 + .9 * brush) * .75; k += vec3(.55, .64, .76) * smoothstep(.075, .045, e) * smoothstep(.022, .040, e) * (.35 + .8 * (f.y > .5 ? 1. : .25)); k *= .10 + .90 * smoothstep(.006, .030, e);
+  vec2 rv = vec2(g.x, g.y) - .13; float d = length(rv); k = mix(k, mix(vec3(.05, .06, .08), vec3(.80, .88, 1.), clamp(.5 + (rv.y * (f.y < .5 ? -1. : 1.) - rv.x * .5) * 12., 0., 1.)), smoothstep(.045, .034, d));
+  float hot = smoothstep(.40, .75, n(vec2(q.x * 1.3 - way * t * 1.1, row * 3. + t * .7))); k += vec3(1.5, .72, .12) * smoothstep(.020, .0, g.y) * hot * (1.2 + beat); for (int j = 0; j < 2; j++) { vec2 m = vec2(c.x * 5. - t * (1.6 + float(j)) + float(j) * 9., c.y * 4. + t * (2.6 - .6 * float(j))), mi = floor(m), mf = fract(m) - .5; float z = h(mi + 13. * float(j)); mf -= (vec2(h(mi + 2.), h(mi + 5.)) - .5) * .7; mf = vec2(mf.x + mf.y * .6, mf.y); k += vec3(1.7, .95, .28) * step(.80, z) * smoothstep(.040, .0, abs(mf.x)) * smoothstep(.26, .0, abs(mf.y)); }
+  return k; }
 void main(){
   vec2 p = vP + uLook; float r = length(p) + .0001, t = uT, lr = log(r + .10);
   float turn = uSpin + lr * 1.15 + .10 * sin(lr * 5. - t * .7), cs = cos(turn), sn = sin(turn); vec2 d = mat2(cs, sn, -sn, cs) * p / r;      // everything winds up toward the middle
@@ -73,7 +86,7 @@ void main(){
   vec2 across = vec2(d.y - d.x, d.x + d.y) * .72, v = mix(vec2(0., -lr * 1.9), vec2(p.x * 1.25, p.y * .95), uDuel); float into = mix(1., .8, uDuel); vec3 c = vec3(0.);
   #define ARM(k, s) vec2(mix(k, v.x, uDuel), v.y * mix(s, 1., uDuel))
   if (w.x > .01) c += w.x * fire(ARM(across.x, -1.), t * into); if (w.y > .01) c += w.y * water(ARM(across.y, 1.) + 4., t * into); if (w.z > .01) c += w.z * earth(ARM(-across.x, 1.) + 9., t * into, seam); if (w.w > .01) c += w.w * air(ARM(-across.y, -1.) + 13., t * into); float o = 1. / all;
-  if (m[0] * o > .01) c += m[0] * o * ice(v + 21., t * into, seam); if (m[1] * o > .01) c += m[1] * o * smoke(v + 27., t * into); if (m[2] * o > .01) c += m[2] * o * nature(v + 33., t * into); if (m[3] * o > .01) c += m[3] * o * magma(v + 39., t * into); if (m[4] * o > .01) c += m[4] * o * sand(v + 45., t * into);
+  if (m[0] * o > .01) c += m[0] * o * ice(v + 21., t * into, seam); if (m[1] * o > .01) c += m[1] * o * smoke(v + 27., t * into); if (m[2] * o > .01) c += m[2] * o * nature(v + 33., t * into); if (m[3] * o > .01) c += m[3] * o * magma(v + 39., t * into); if (m[4] * o > .01) c += m[4] * o * sand(v + 45., t * into); if (m[5] * o > .01) c += m[5] * o * lightning(v, t * into); if (m[6] * o > .01) c += m[6] * o * metal(v + 51., t * into, seam);
   float line = pw(seam, mix(9., 4., uDuel)) * (.35 + .75 * n(vec2(lr * 7. + p.y * 3. * uDuel - t * 2.2, r * 2.))); c += vec3(1.25, 1.1, .92) * line * mix(smoothstep(.2, .8, r) * .9, 1.15, uDuel);        // where two of them meet it sparks
   c += vec3(1.3, .95, .6) * (.022 / (r * r + .03)) * (1. - uDuel) * (.8 + .2 * sin(t * 1.7)) + c * uBurst * 1.6;                              // the hot middle
   c *= mix(.92, .5, smoothstep(.8, 2.2, r)); gl_FragColor = vec4(sqrt(clamp(c * .3333, 0., 1.)), 1.); }`;

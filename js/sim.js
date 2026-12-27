@@ -3,6 +3,8 @@
 import * as Exact from './exact.js';
 import { magmaRules } from './magma-rules.js';
 import { sandRules } from './sand-rules.js';
+import { lightningRules } from './lightning-rules.js';
+import { metalRules } from './metal-rules.js';
 import { ELEMENTS, ABILITIES, ULTS, BURN, FISTS, TOUCH, CHILL, CHOKE, SHOTS, COMBO, DIVE, CHAIN, DOWN, wane, ESCAPE_STEPS, RULES, GUARD, JUMP, DASH } from './data.js';
 
 export const BUTTONS = ['jump', 'punch', 'dash', 'a1', 'a2', 'a3', 'a4', 'ult'];
@@ -16,10 +18,10 @@ export function makeFighter(spec, i, x) {
   const r = ELEMENTS[spec.id];
   return { id: spec.id, i, r, max: r.hp, hp: r.hp, x, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, state: 'idle', t: 0, inv: 0,
     move: null, ab: null, air: false, caught: false, landed: false, link: -1, stun: 0, chain: 0, m1: 0, fresh: 0, juggle: false, safe: false, float: 0, chase: 0, hitStep: -1, hitN: 0, cds: r.abilities.map(id => ABILITIES[id].ready || 0),
-    dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, hot: 0, gone: false, chill: 0, cold: 0, hold: 0, thaw: 0, cracks: 0, choke: 0, fume: 0, murk: 0, veil: false, spat: 0, sinks: 0, grit: 0, grip: 0, turn: 0, dive: false };
+    dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, hot: 0, gone: false, chill: 0, cold: 0, hold: 0, thaw: 0, cracks: 0, choke: 0, fume: 0, murk: 0, veil: false, spat: 0, sinks: 0, grit: 0, grip: 0, turn: 0, dive: false, shock: 0, plate: 0, flat: 0, flatN: 0, v: 0, rest: 0 };
 }
 export function makeWorld(specs) {
-  return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], pods: [], pool: null, balls: [], jets: [], suns: [], fires: [], dragons: [], blades: [], twisters: [], shards: [], prisons: [], crowns: [], storm: null, rings: [], bombs: [], clouds: [], phantoms: [], titan: null, plants: [], swings: [], vines: [], flowers: [], tree: null, apples: [], arms: [], lavas: [], ripples: [], geysers: [], showers: [], meteors: [], mount: null, lumps: [], drifts: [], moles: [], dusts: [], gales: [], worm: null, events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
+  return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], pods: [], pool: null, balls: [], jets: [], suns: [], fires: [], dragons: [], blades: [], twisters: [], shards: [], prisons: [], crowns: [], storm: null, rings: [], bombs: [], clouds: [], phantoms: [], titan: null, plants: [], swings: [], vines: [], flowers: [], tree: null, apples: [], arms: [], lavas: [], ripples: [], geysers: [], showers: [], meteors: [], mount: null, lumps: [], drifts: [], moles: [], dusts: [], gales: [], worm: null, zaps: [], mines: [], zips: [], squalls: [], strikes: [], thunder: null, saws: [], anvils: [], sword: null, events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
 }
 /** Is there floor under this spot? m: how far a foot may hang over the edge. */
 export const over = (w, x, m = .1) => Math.abs(x) <= EDGE + m;
@@ -77,7 +79,7 @@ function leap(w, f, foe) {
   f.vy = clamp((foe.y + Math.max(0, foe.vy) * 4 - f.y) / 13 + G * 6.5, JUMP.first, .3); f.vx = clamp((foe.x - f.face * 1.15 - f.x) / 13, -.2, .2); emit(w, 'jump', { i: f.i, x: f.x, y: f.y, after: true });
 }
 export function tryAbility(w, f, n) {
-  const id = f.r.abilities[n], a = ABILITIES[id], air = aloft(w, f);
+  let id = f.r.abilities[n]; if (id === 'ironskin' && f.plate > 0) id = 'platebreak'; const a = ABILITIES[id], air = aloft(w, f);
   if (!id || f.cds[n] > 0 || air && !a.air) return false;
   const foe = other(w, f); f.face = foe.x >= f.x ? 1 : -1;
   f.ab = id; f.air = air; f.caught = false; f.buf = {}; f.link = -1; f.cds[n] = a.cd;
@@ -104,7 +106,7 @@ export function strike(w, a, d, h) {
     if (d.state === 'guard' && d.guard <= 0) breakGuard(w, d);
     return 'blocked';
   }
-  const small = !!h.small; if (!d.chain) a.combo = 0; d.chain += small ? CHAIN.small : 1; if (punch) d.m1++; else if (!small) d.m1 = 0;       // a power in between, and the punches start over
+  if (punch && a.plate > 0) h = { ...h, dmg: Math.round(h.dmg * ABILITIES.ironskin.give) }; const small = !!h.small; if (!d.chain) a.combo = 0; d.chain += small ? CHAIN.small : 1; if (punch) d.m1++; else if (!small) d.m1 = 0;       // a power in between, and the punches start over
   if (!h.ult) h = { ...h, dmg: Math.round(h.dmg * wane(d.chain)) }; if (d.state === 'bubble') { h = { ...h, dmg: h.dmg + ABILITIES.bubble.pop }; emit(w, 'pop', { i: d.i, x: d.x, y: d.y + 1 }); }
   const lost = d.chain >= CHAIN.most && !h.ult && !h.grab; if (lost && !h.knock) h = { ...h, knock: 1.2, up: .1, air: false, juggle: false };
   const iced = d.state === 'frozen', broke = iced && !!(h.knock || h.hard); if (broke) { const P = ABILITIES.prison; h = { ...h, dmg: Math.round(h.dmg * P.shatter) + P.burst }; d.cracks = 9; emit(w, 'shatter', { i: d.i, x: d.x, y: d.y, by: a.i }); }       // a hard hit on someone in the ice
@@ -112,7 +114,7 @@ export function strike(w, a, d, h) {
   const final = h.step === 7, big = !!h.knock;
   emit(w, 'hit', { x, y, dmg: h.dmg, i: d.i, by: a.i, big, final, kind: h.kind, step: h.step, ability: h.ability, small, combo: a.combo }); if (h.burn) ignite(w, d, h.burn); else if (a.id === 'fire' && punch && (final || h.kind === 'upper')) ignite(w, d, FISTS); else if (h.chill) chill(w, d, h.chill); else if (a.id === 'water' && !punch) douse(w, d); if (h.choke) smother(w, d, h.choke);
   w.stop = small ? 0 : h.hard ? 14 : final ? 13 : h.kind === 'upper' ? 9 : big ? 10 : h.step === 2 || h.step === 6 ? 6 : 4;
-  if (hurt(w, d, a, h.dmg, h)) return 'hit';
+  if (hurt(w, d, a, h.dmg, h)) return 'hit'; if (punch && d.plate > 0) { emit(w, 'thorns', { x, y, i: a.i, by: d.i }); if (hurt(w, a, d, ABILITIES.ironskin.thorns, { knock: .6 })) return 'hit'; }
   if (armored(d) && !h.breaks) { w.stop = 4; return 'hit'; }     // he feels it, but keeps going
   if (iced && !broke) { d.cracks++; d.hitStep = h.step; emit(w, 'crack', { i: d.i, x, y, n: d.cracks }); return 'hit'; }       // the ice cracks, but it holds
   d.link = -1; d.move = null; d.ab = null; d.face = a.x >= d.x ? 1 : -1;
@@ -128,7 +130,7 @@ export function strike(w, a, d, h) {
 }
 /** Takes health away. Returns true if that was the last of it. */
 function hurt(w, d, by, n, h = {}) {
-  by.dealt += Math.min(n, d.hp); d.hp -= n; if (!h.ult) charge(w, by, n); charge(w, d, n * ULTS[d.r.ult].taken); if (d.hp > 0) return false;
+  const steel = metal.shield(d); if (steel < 1) n = n < 1 ? n * steel : Math.max(1, Math.round(n * steel)); by.dealt += Math.min(n, d.hp); d.hp -= n; if (!h.ult) charge(w, by, n); charge(w, d, n * ULTS[d.r.ult].taken); if (d.hp > 0) return false;
   d.hp = 0; launch(d, h.away || (d.x >= by.x ? 1 : -1), h.knock || 1.4, h.up, h.spin); d.state = 'ko'; d.move = null; d.ab = null;
   if (w.live) { w.live = false; w.winner = 1 - d.i; w.stop = 20; emit(w, 'ko', { i: d.i, x: d.x }); }
   return true;
@@ -277,6 +279,7 @@ function runAbility(w, f, inp) {
   else if (id === 'vine') { runVine(w, f, foe, a); if (w.vines.some(v => v.by === f.i && v.ph < 3)) total = 999; }
   else if (id === 'flower' && t === a.at) { for (const q of w.flowers) if (q.by === f.i) q.t = Math.max(q.t, a.open + a.time); w.flowers.push({ by: f.i, x: footing(w, foe.x + clamp(foe.vx * 10, -.6, .6), 1), t: 0, lit: 0 }); emit(w, 'sprout', { i: f.i, x: w.flowers.at(-1).x, from: f.x + f.face * .5 }); }
   else if (f.id === 'magma') { magma.use(w, f, foe, a, id); if (f.state !== 'ability') return; } else if (f.id === 'sand') { sand.use(w, f, foe, a, id); if (f.state !== 'ability') return; }
+  else if (f.id === 'lightning') { lightning.use(w, f, foe, a, id); if (f.state !== 'ability') return; } else if (f.id === 'metal') { metal.use(w, f, foe, a, id, inp); if (f.state !== 'ability') return; }
   if (id === 'tunnel' && w.moles.some(m => m.by === f.i && m.ph < 3)) total = 999;
   if (f.t >= total && f.state === 'ability') { set(f, 'idle'); f.ab = null; }
 }
@@ -436,7 +439,7 @@ function runGust(w, f, foe, a) {
   if (q > -.2 && q < a.reach && Math.abs(foe.y - f.y) < 1.7 && strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'gust', step: -1, knock: a.knock, up: a.up, chip: a.chip, guard: a.guard }) === 'blocked') foe.vx = f.face * a.slide;
   const mine = o => { const d = (o.x - f.x) * f.face; if (o.by === f.i || o.held || d < -.3 || d > a.reach + .7 || Math.abs(o.y - f.y - 1) > 1.9) return false; o.by = f.i; o.t = 0; back = true; return true; }; let back = false;
   for (const r of w.rocks) if (mine(r)) { r.vx = f.face * Math.max(.16, Math.abs(r.vx)); if (r.air) r.vy = .012; }
-  for (const b of [...w.balls, ...w.blades, ...w.shards]) if (mine(b)) { b.vx = f.face * Exact.hypot(b.vx, b.vy); b.vy = 0; }
+  for (const b of [...w.balls, ...w.blades, ...w.shards]) if (mine(b)) { b.vx = f.face * Exact.hypot(b.vx, b.vy); b.vy = 0; } for (const b of w.saws) if (mine(b)) { b.leg = 0; b.hit = false; b.vx = f.face * ABILITIES.sawblade.v; b.vy = 0; }
   for (const b of w.bubbles) if (mine(b)) b.dir = f.face; for (const b of w.rings) if (mine(b)) { b.vx = f.face * Exact.hypot(b.vx, b.vy); b.vy = 0; b.hit = false; } for (const b of w.bombs) if (mine(b)) { b.vx = f.face * .13; b.vy = .04; }
   for (const c of w.clouds) if (c.by !== f.i && c.t < c.time && (c.x - f.x) * f.face > -1 && (c.x - f.x) * f.face < a.reach + 2.4) { c.time = c.t; c.wind = f.face; emit(w, 'blown', { x: c.x, dir: f.face }); }       // and so is smoke
   if (back) emit(w, 'sentback', { i: f.i, x: f.x + f.face * 1.4, y: f.y + 1.2 });
@@ -838,7 +841,7 @@ function runHills(w) {
 
 // ---------- Earthquake ----------
 function runUlt(w, f) {
-  if (f.r.ult === 'whirlpool') return runWhirl(w, f); if (f.r.ult === 'sun') return runSun(w, f); if (f.r.ult === 'skybreaker') return runSky(w, f); if (f.r.ult === 'blizzard') return runBlizzard(w, f); if (f.r.ult === 'titan') return runTitan(w, f); if (f.r.ult === 'orchard') return runOrchard(w, f); if (f.r.ult === 'eruption') return magma.ult(w, f); if (f.r.ult === 'sandworm') return sand.ult(w, f); const u = ULTS[f.r.ult], t = f.t, foe = other(w, f), ease = k => 1 - Exact.cube(1 - k); f.vx = f.vy = 0;
+  if (f.r.ult === 'whirlpool') return runWhirl(w, f); if (f.r.ult === 'sun') return runSun(w, f); if (f.r.ult === 'skybreaker') return runSky(w, f); if (f.r.ult === 'blizzard') return runBlizzard(w, f); if (f.r.ult === 'titan') return runTitan(w, f); if (f.r.ult === 'orchard') return runOrchard(w, f); if (f.r.ult === 'eruption') return magma.ult(w, f); if (f.r.ult === 'sandworm') return sand.ult(w, f); if (f.r.ult === 'thundergod') return lightning.ult(w, f); if (f.r.ult === 'giantsword') return metal.ult(w, f); const u = ULTS[f.r.ult], t = f.t, foe = other(w, f), ease = k => 1 - Exact.cube(1 - k); f.vx = f.vy = 0;
   if (t === u.leap) emit(w, 'leap', { i: f.i, x: f.x });
   if (t >= u.leap && t < u.drop) {                // up, drifting to a spot in front of them, with room for the whole crater
     const k = ease(clamp((t - u.leap) / (u.top - u.leap), 0, 1)), to = footing(w, f.from[0] + clamp(foe.x - f.face * 1.3 - f.from[0], -u.drift, u.drift), u.r);
@@ -896,10 +899,10 @@ function drop(w, f) {
   if (f.state === 'ko') { f.y = RULES.pit; f.vx = f.vy = 0; return; }
   const foe = other(w, f); if (w.live) { f.falls++; f.hp -= Math.round(f.max * RULES.fall); f.lastHit = w.frame; emit(w, 'fell', { i: f.i, x: f.x }); }
   if (f.hp <= 0) { f.hp = 0; f.state = 'ko'; f.move = f.ab = null; f.thud = true; f.y = RULES.pit; f.vx = f.vy = 0; if (w.live) { w.live = false; w.winner = 1 - f.i; emit(w, 'ko', { i: f.i, x: f.x, fell: true }); } return; }
-  f.x = footing(w, foe.x > 0 ? -2.4 : 2.4, .8); f.y = 4.6; f.vx = f.vy = 0; f.inv = 100; f.back = 100; f.move = f.ab = null; f.link = f.hitStep = -1; f.combo = f.chain = f.m1 = f.chase = f.fresh = f.chill = f.choke = f.grit = f.sinks = f.grip = 0; f.safe = false; f.buf = {}; f.jumps = 1; f.airDash = f.climb = false; f.face = foe.x >= f.x ? 1 : -1; set(f, 'idle'); emit(w, 'back', { i: f.i, x: f.x, y: f.y });
+  f.x = footing(w, foe.x > 0 ? -2.4 : 2.4, .8); f.y = 4.6; f.vx = f.vy = 0; f.inv = 100; f.back = 100; f.move = f.ab = null; f.link = f.hitStep = -1; f.combo = f.chain = f.m1 = f.chase = f.fresh = f.chill = f.choke = f.grit = f.sinks = f.grip = f.shock = f.flat = f.v = 0; f.gone = false; f.safe = false; f.buf = {}; f.jumps = 1; f.airDash = f.climb = false; f.face = foe.x >= f.x ? 1 : -1; set(f, 'idle'); emit(w, 'back', { i: f.i, x: f.x, y: f.y });
 }
 
-const kit = { strike, hurt, nick, launch, set, emit, ignite, other, over, aloft, footing, clamp, EDGE, G, FLOORED }, magma = magmaRules(kit), sand = sandRules(kit);
+const kit = { strike, hurt, nick, launch, set, emit, ignite, other, over, aloft, footing, clamp, EDGE, G, FLOORED }, magma = magmaRules(kit), sand = sandRules(kit), lightning = lightningRules(kit), metal = metalRules(kit);
 
 export function step(w, inputs) {
   w.events.length = 0;
@@ -955,7 +958,7 @@ export function step(w, inputs) {
     if (f.chain && f.state !== 'hit' && f.state !== 'bubble' && f.state !== 'frozen' && !FLOORED.has(f.state)) { f.chain = f.m1 = 0; f.safe = false; }       // back on his feet: the next combo starts from one
   }
   const solid = f => !FLOORED.has(f.state) && f.state !== 'ult' && !f.through, [a, b] = w.f, stay = (f, x) => { if (aloft(w, f) || over(w, x) || f.state === 'idle') f.x = x; };
-  runRocks(w); runLines(w); runHills(w); runCrater(w); runWater(w); runPool(w); runFire(w); runAir(w); runIce(w); runSmoke(w); runNature(w); magma.run(w); sand.run(w);
+  runRocks(w); runLines(w); runHills(w); runCrater(w); runWater(w); runPool(w); runFire(w); runAir(w); runIce(w); runSmoke(w); runNature(w); magma.run(w); sand.run(w); lightning.run(w); metal.run(w);
   if (solid(a) && solid(b) && Math.abs(a.y - b.y) <= 1.2 && gap(a, b) < BODY) {
     const s = a.x < b.x || a.x === b.x && a.face > 0 ? 1 : -1, far = BODY - gap(a, b), was = [a.x, b.x]; stay(a, a.x - s * far / 2); stay(b, b.x + s * far / 2);
     const left = BODY - gap(a, b); if (left > .001) { if (b.x === was[1]) stay(a, a.x - s * left); else stay(b, b.x + s * left); }

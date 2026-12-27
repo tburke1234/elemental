@@ -3,6 +3,8 @@
 //   rx ry rp rr  whole body: shift, lift, tip (minus = falls on his back), roll
 //   hx hy hp ht hr  hips: forward, height, lean, twist open to the camera, roll     s* spine   c* chest   d* head
 //   nx ny nz np nw  hand: place, elbow out, wrist     nfx nfy nfz nft nfw nk  foot: place, toe pitch, toe turn, knee out
+import { ULTS } from './data.js';
+import { swordAt } from './metal-rules.js';
 export const blank = () => ({ rx: 0, ry: 0, rp: 0, rr: 0, hx: 0, hy: .9, hp: 0, ht: 0, hr: 0, sp: 0, st: 0, sr: 0, cp: 0, ct: 0, cr: 0, dp: 0, dt: 0, dr: 0, look: 1,
   nx: .08, ny: .82, nz: .66, np: 0, nw: 0, fx: .08, fy: .82, fz: -.66, fp: 0, fw: 0, nfx: 0, nfy: 0, nfz: .2, nft: 0, nfw: .2, nk: 0, ffx: 0, ffy: 0, ffz: .2, fft: 0, ffw: -.2, fk: 0 });
 const KEYS = Object.keys(blank());
@@ -166,6 +168,15 @@ const CURL = K({ hx: -.02, hy: .46, hp: .74, sp: .36, cp: .26, ht: .16, nx: .36,
 
 const E = { l: (u) => u, o: (u) => 1 - (1 - u) ** 3, i: (u) => u * u, x: (u) => u * u * (3 - 2 * u), b: (u) => 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2 };
 // anim -> [frame, pose, ease into it]. The powers' frames match sim.js; punches are stretched to fit it (fighter.js).
+// ---- the Lightning and Metal powers
+const ZAP_W = K({ hx: -.16, hy: .74, hp: .04, ht: .86, st: .2, ct: .34, nx: -.36, ny: 1.18, nz: .66, np: .5, fx: .72, fy: 1.46, fz: -.06, ffx: .34 }), ZAP_H = K({ hx: .36, hy: .66, hp: .22, sp: .04, ht: -.34, st: -.28, ct: -.50, cr: .06, nx: 1.58, ny: 1.50, nz: -.02, nw: -.3, fx: -.44, fy: 1.42, fz: -.74, fp: .5, nfx: -.52, nft: -.7, nfw: .1, ffx: .76, dp: .02 });      // one straight arm, the other thrown back
+const ZAP_A = K({ hp: .06, ht: -.30, st: -.26, ct: -.46, nx: 1.50, ny: 1.34, nz: 0, nw: -.3, fx: -.44, fy: 1.50, fz: -.72, nfx: -.34, nfy: .36, ffx: .10, ffy: .62 }, AP), TOSS = K({ hx: .26, hy: .62, hp: .44, sp: .12, ht: -.12, st: -.2, ct: -.34, nx: 1.10, ny: 1.16, nz: .08, nw: .4, fx: -.12, fy: 1.10, fz: -.62, nfx: -.44, nft: -.6, ffx: .62, dp: -.2 });
+const TO_SKY = K({ hx: .02, hy: .95, hp: -.10, sp: -.16, cp: -.14, ht: .34, ct: -.10, nx: .20, ny: 2.36, nz: .22, np: .1, fx: .06, fy: .96, fz: -.78, fp: .5, nfx: -.32, nft: -.2, ffx: .32, dp: .34 }), THUMB = K({ hx: .08, hy: .78, hp: .10, ht: .10, ct: -.16, nx: .84, ny: .92, nz: .30, np: .4, fx: -.02, fy: .96, fz: -.70, fp: .5, ffx: .40, dp: -.12 });      // one fist to the sky, and down with it
+const GOD = { ...blank(), hy: .96, hp: -.06, sp: -.12, cp: -.16, ht: .16, dp: -.10, look: .6, nx: .0, ny: 1.26, nz: 1.08, np: .3, fx: .04, fy: 1.30, fz: -1.06, fp: .3, nfx: .12, nfy: .40, nft: -.5, nk: .2, ffx: -.18, ffy: .10, fft: -1.0 }, GOD_ORB = K({ sp: -.24, cp: -.20, nx: .02, ny: 2.32, nz: .24, np: .1, fx: .02, fy: 2.32, fz: -.24, fp: .1, dp: .30 }, GOD), GOD_N = K({ ct: -.40, st: -.2, nx: .70, ny: .86, nz: .40 }, GOD), GOD_NW = K({ ct: .34, st: .16, nx: -.26, ny: 2.14, nz: .72 }, GOD), GOD_F = K({ ct: .40, st: .2, fx: .72, fy: .90, fz: -.34 }, GOD), GOD_FW = K({ ct: -.34, st: -.16, fx: -.22, fy: 2.14, fz: -.70 }, GOD);
+const SHOCK = { ...blank(), hy: .93, hp: -.12, sp: -.16, cp: -.18, ht: .30, dp: -.40, look: .3, nx: -.06, ny: 1.66, nz: 1.08, np: .2, fx: .0, fy: 1.70, fz: -1.04, fp: .2, nfx: -.30, nfy: .08, nfz: .40, nft: -.6, ffx: .28, ffy: .08, ffz: .38, fft: -.6 };
+const SAW_W = K({ hx: -.14, hy: .62, hp: .20, ht: 1.12, st: .32, ct: .50, cr: .10, nx: -.62, ny: 1.10, nz: .78, np: .5, fx: .66, fy: 1.40, fz: .02, ffx: .40, nk: .25 }), SAW_H = K({ hx: .36, hy: .62, hp: .30, sp: .08, ht: -.40, st: -.32, ct: -.54, nx: 1.46, ny: 1.14, nz: .06, nw: .4, fx: -.20, fy: 1.14, fz: -.66, fp: .3, nfx: -.48, nft: -.7, ffx: .74, dp: -.1 });
+const IRON_W = K({ hx: -.02, hy: .60, hp: .38, sp: .22, cp: .16, ht: .22, nx: .44, ny: 1.42, nz: -.12, np: .5, fx: .40, fy: 1.34, fz: .14, fp: .5, nfx: -.38, ffx: .38, nk: .3, fk: .2, dp: .20 }), IRON_H = K({ hx: .0, hy: .76, hp: -.10, sp: -.14, cp: -.20, ht: .20, nx: .04, ny: 1.20, nz: .98, np: .8, fx: .08, fy: 1.24, fz: -.94, fp: .8, nfx: -.42, nfz: .32, ffx: .40, ffz: .32, nk: .3, dp: -.06 });
+const SW_A = K({ hx: -.02, hy: .78, hp: .04, ht: .10, st: 0, ct: 0, nx: .52, ny: 1.10, nz: .10, fx: .52, fy: .86, fz: -.10, nfx: -.40, nfz: .34, ffx: .36, ffz: .32, dp: .1 }), SW_LOW = K({ hx: -.18, hy: .54, hp: .30, sp: .06, cp: -.04, ht: 0, st: 0, ct: 0, nfx: -.46, nfz: .40, nft: -.3, ffx: .40, ffz: .38, nk: .4, fk: .4, dp: -.12 }), SW_HI = K({ hx: -.14, hy: .82, hp: .02, sp: -.06, cp: -.08, ht: 0, st: 0, ct: 0, nfx: -.44, nfz: .34, ffx: .34, ffz: .34, nk: .2, fk: .2 }), SW_UP = K({ ht: 0, dp: .05 }, HEAVE), SW_DN = K({ hx: .22, hy: .48, hp: .86, sp: .30, cp: .08, ht: 0, st: 0, ct: 0, nfx: -.50, nft: -.7, ffx: .56, dp: -.45 });
 export const ANIM = {
   jab: [[0, STANCE], [3, JAB_W, "o"], [6, JAB_H, "o"], [8, K({ hx: .40, ct: .52 }, JAB_H), "o"], [11, JAB_H, "x"], [18, STANCE, "x"]],
   cross: [[0, STANCE], [3, CROSS_W, "o"], [7, CROSS_H, "o"], [10, K({ hx: .55, ct: -.62 }, CROSS_H), "o"], [13, CROSS_H, "x"], [23, STANCE, "x"]],
@@ -257,6 +268,23 @@ export const ANIM = {
   wormCall: [[0, STANCE], [12, CALL_1, "o"], [18, HEAVE, "x"], [21, HEAVE, "l"], [26, PRESS, "i"], [40, PRESS, "l"], [54, DEEP, "x"]],
   charge: [[0, STANCE], [12, CALL_3, "o"], [36, K({ hy: .40, cp: .12 }, CALL_3), "x"], [45, ROAR, "o"], [62, K({ rp: -.10 }, ROAR), "x"], [90, DRIFT, "x"], [600, DRIFT, "l"]],
   born: [[0, CURL], [14, CURL, "l"], [25, ROAR, "b"], [62, K({ hy: .84, sp: -.24 }, ROAR), "x"], [82, WIN0, "x"], [96, WIN1, "b"], [600, WIN1, "l"]],
+  zap: [[0, STANCE], [3, ZAP_W, "o"], [5, ZAP_H, "i"], [14, K({ hx: .42 }, ZAP_H), "l"], [28, STANCE, "x"]],
+  zapAir: [[0, JUMP_TUCK], [3, K({ nx: -.30, ny: 1.40, nz: .70, np: .5 }, AP), "o"], [5, ZAP_A, "i"], [15, ZAP_A, "l"], [28, JUMP_DN, "x"]],
+  sparkmine: [[0, STANCE], [8, SEED_W, "o"], [12, TOSS, "i"], [18, TOSS, "l"], [32, STANCE, "x"]],
+  sparkmineAir: [[0, JUMP_TUCK], [6, ASLASH_W, "o"], [10, ASLASH_N, "i"], [20, ASLASH_N, "l"], [32, JUMP_DN, "x"]],
+  zigzag: [[0, STANCE], [5, DASH_G, "o"], [8, DASH_H, "i"], [400, DASH_H, "l"]],
+  zigzagEnd: [[0, SKY_E], [7, SKY_E, "l"], [18, STANCE, "x"]],
+  thunderstorm: [[0, STANCE], [9, CROUCH, "o"], [12, CROUCH, "l"], [16, TO_SKY, "b"], [28, TO_SKY, "l"], [34, K({ hy: .60, nx: .80, ny: .60, nz: .30 }, POUND_H), "i"], [46, STANCE, "x"]],
+  godUp: [[0, STANCE], [9, CROUCH, "o"], [14, CROUCH, "l"], [19, JUMP_UP, "o"], [30, JUMP_UP, "l"], [50, GOD, "x"]],
+  godDown: [[0, GOD_ORB], [4, DIVE_H, "i"], [7, ULT_HIT, "i"], [26, ULT_HIT, "l"], [44, STANCE, "x"]],
+  sawblade: [[0, STANCE], [9, SAW_W, "o"], [12, SAW_H, "i"], [18, K({ hx: .46, ct: -.62 }, SAW_H), "o"], [32, STANCE, "x"]],
+  sawbladeAir: [[0, JUMP_TUCK], [6, ASLASH_W, "o"], [9, ASLASH_N, "i"], [20, ASLASH_N, "l"], [34, JUMP_DN, "x"]],
+  ironskin: [[0, STANCE], [7, IRON_W, "o"], [12, IRON_W, "l"], [16, IRON_H, "b"], [21, IRON_H, "l"], [26, STANCE, "x"]],
+  platebreak: [[0, STANCE], [6, IRON_W, "o"], [9, WIDE, "i"], [20, WIDE, "l"], [34, STANCE, "x"]],
+  steelball: [[0, STANCE], [5, CROUCH, "o"], [12, CURL, "x"], [400, CURL, "l"]],
+  ballEnd: [[0, CURL], [7, IRON_H, "b"], [15, STANCE, "x"]],
+  anvil: [[0, STANCE], [7, CROUCH, "o"], [12, TO_SKY, "o"], [19, TO_SKY, "l"], [24, THUMB, "i"], [31, THUMB, "l"], [38, STANCE, "x"]],
+  swordCall: [[0, STANCE], [9, POUND_W, "o"], [12, POUND_W, "l"], [16, POUND_H, "i"], [23, POUND_H, "l"], [40, CALL_1, "x"], [50, SW_A, "x"], [58, SW_A, "l"]],
   win: [[0, STANCE], [16, WIN0, "x"], [30, WIN1, "b"], [600, WIN1, "l"]],
 };
 const lerpInto = (o, a, b, u) => { for (const k of KEYS) o[k] = a[k] + (b[k] - a[k]) * u; return o; };
@@ -289,6 +317,15 @@ export function evalPose(o, a, t, s) {
     // stuck in the ball, or hanging out of the mouth of the worm: wriggling, and it does not help
     case "clump": { const w = Math.sin(t * .31), w2 = Math.sin(t * .31 + 1.9); Object.assign(o, CLUMP); o.ny += .22 * w; o.fy -= .22 * w; o.nz += .10 * w2; o.fz += .10 * w2; o.nfy += .16 * Math.max(0, w2); o.ffy += .16 * Math.max(0, -w2); o.hr += .10 * w; o.dr += .18 * w2; o.dt += .16 * w; return o; }
     case "dangle": { const w = Math.sin(t * .23), w2 = Math.sin(t * .23 + 1.4), w3 = Math.sin(t * .37); Object.assign(o, DANGLE); o.nx += .26 * w; o.fx -= .24 * w; o.ny += .12 * w2; o.fy -= .12 * w2; o.nz += .16 * w3; o.fz -= .12 * w3; o.hp += .12 * w2; o.sr += .12 * w; o.cr += .12 * w; o.ct += .20 * w3; o.dr += .16 * w; o.dp += .12 * w2; return o; }
+    // the current runs through him: stiff as a board, and shaking
+    case "shocked": { Object.assign(o, SHOCK); const j = (k, a) => a * Math.sin(t * 2.9 + k * 1.7); o.nx += j(1, .07); o.ny += j(2, .07); o.nz += j(3, .05); o.fx += j(4, .07); o.fy += j(5, .07); o.fz += j(6, .05); o.nfx += j(7, .05); o.ffx += j(8, .05); o.dr += j(9, .12); o.dt += j(10, .10); o.hr += j(11, .05); o.sp += j(12, .05); return o; }
+    case "flat": { Object.assign(o, SHOCK); return o; }
+    // he hangs in front of his drums and beats them, one side and then the other
+    case "thundergod": { const u = ULTS.thundergod; if (t < 52) return sample(o, "godUp", t); if (t >= u.land - 7) return sample(o, "godDown", t - u.land + 7); const last = u.land - u.last.mark; Object.assign(o, GOD); if (t < last) { const n = Math.round((t - u.first) / u.every), b = t - u.first - n * u.every, W = n % 2 ? GOD_FW : GOD_NW, H = n % 2 ? GOD_F : GOD_N; if (n >= 0 && n < u.waves) { if (b < 0) lerpInto(o, GOD, W, E.x(Math.max(0, Math.min(1, (b + 17) / 12)))); else if (b < 4) lerpInto(o, W, H, E.i(b / 4)); else lerpInto(o, H, GOD, E.x(Math.min(1, (b - 7) / 11 < 0 ? 0 : (b - 7) / 11))); } } else lerpInto(o, GOD, GOD_ORB, E.o(Math.min(1, (t - last) / 14)));
+      const w = Math.sin(t * .07), w2 = Math.sin(t * .07 + 1.2); o.nfx += .05 * w; o.ffx += .05 * w2; o.nfy += .04 * w2; o.rp += .05 * w; o.sr += .04 * w2; if (t > last) { o.nx += .03 * Math.sin(t * 2.1); o.fx += .03 * Math.sin(t * 2.3 + 1); } return o; }
+    // both hands on the hilt, wherever the sword is
+    case "giantsword": { const u = ULTS.giantsword; if (t < u.up) return sample(o, "swordCall", t); const q = swordAt(Math.min(t, u.land), 1), k = (a, b) => E.x(Math.max(0, Math.min(1, (t - a) / (b - a)))); lerpInto(o, SW_A, SW_LOW, k(u.up, u.low)); if (t > u.low + u.turn) { Object.assign(tmp, o); lerpInto(o, tmp, SW_HI, k(u.low + u.turn, u.high)); } if (t > u.lift) { Object.assign(tmp, o); lerpInto(o, tmp, SW_UP, k(u.lift, u.aim - 6)); } if (t > u.land - 12) { Object.assign(tmp, o); lerpInto(o, tmp, SW_DN, E.i(Math.min(1, (t - u.land + 12) / 12))); }
+      const c = Math.cos(q.pitch), s = Math.sin(q.pitch); o.nx = q.x - .06 * c; o.ny = q.y - .06 * s; o.nz = .07; o.np = .35; o.fx = q.x - .34 * c; o.fy = q.y - .34 * s; o.fz = -.07; o.fp = .35; if (t > u.land + 22) { Object.assign(tmp, o); lerpInto(o, tmp, STANCE, k(u.land + 22, u.total - 4)); } return o; }
     case "block": return lerpInto(o, STANCE, BLOCK, E.o(Math.min(1, t / 4)));
     case "jump": { const v = s.vy; if (v > 3) lerpInto(o, JUMP_UP, JUMP_TUCK, E.x(Math.min(1, Math.max(0, (9.6 - v) / 6.6)))); else lerpInto(o, JUMP_TUCK, JUMP_DN, E.x(Math.min(1, (3 - v) / 9))); if (Math.abs(s.flip) > .01) { const k = Math.min(1, 1.5 * Math.sin(Math.min(1, Math.abs(s.flip) / TAU) * Math.PI)); Object.assign(tmp, o); lerpInto(o, tmp, JUMP_TUCK, k); o.rp = s.flip; } return o; }
     case "air": lerpInto(o, AIR_A, AIR_B, E.x(Math.min(1, t / 22))); if (t < 4) lerpInto(o, HITH, Object.assign(tmp, o), t / 4); o.ny += .1 * Math.sin(t * .4); o.fy += .1 * Math.sin(t * .4 + 1); return o;

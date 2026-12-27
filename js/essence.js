@@ -1,13 +1,15 @@
-// The four elements as themselves, for the Mixing Lab: a ball of fire, a ball of water, a floating rock and a ball of wind.
+// The elements as themselves, for the Mixing Lab: a ball of fire, a ball of water, a floating rock, a ball of wind and a ball of lightning.
 // Each of them can also be pulled out into a stream that follows a path. mixer.js decides where they go.
 import * as THREE from 'three';
 import { ASSETS, SHARED, rockMaterial } from './golem.js';
+import { soft } from './flow.js';
 import { Skin, tube, waterSkin, windSkin, flameSkin, fireBall } from './surface.js';
 import { AIR, DROP, EMBER, FLAME, WIND } from './flow.js';
+import { Arcs, hash } from './arcs.js';
 
 const TAU = Math.PI * 2, V = THREE.Vector3, rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = u => { u = clamp(u); return u * u * (3 - 2 * u); };
 const dice = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, P = new V(), Q = new V(), O = new THREE.Object3D(), C = new THREE.Color();
-const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4' };
+const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4', lightning: '#ffe27a' };
 
 export function makeEssence({ scene, flow, dust, small }) {
   const N = small ? 30 : 46, stage = new THREE.Group(); scene.add(stage);
@@ -91,12 +93,48 @@ export function makeEssence({ scene, flow, dust, small }) {
     },
   };
 
+  // the ball is drawn as one picture: dark blue glass, a white-hot heart, and threads of light that wander from the heart to the glass
+  const PLASMA = `varying vec2 v; uniform float uT, uS; uniform sampler2D uN;
+void main(){ vec2 p = v * 1.5; float r = length(p) + 1e-4; if (r > 1.5) discard; float in1 = 1. - smoothstep(.97, 1., r), z = sqrt(max(1. - r * r, 0.)), a = atan(p.y, p.x + 1e-5);
+  vec3 L = vec3(0.); float al = 0.;
+  if (r < 1.) { float th = 0., wide = 0.; for (int i = 0; i < 3; i++) { float k = float(i), sp = (k - 1.) * .5 + .22; vec2 q = vec2(cos(a), sin(a)) * (.17 + .075 * k); vec4 n = texture2D(uN, q + vec2(uT * .05 * sp + k * .37, r * .30 - uT * .16)), m = texture2D(uN, q * 2.3 + vec2(r * .55 - uT * .21, k * .61 + uT * .07)); float x = n.x * .62 + m.y * .38 - .5 + .03 * (k - 1.), w = .010 + .007 * z; th += w * w / (x * x + w * w) * smoothstep(.30, .52, m.z); wide += .004 / (x * x + .010) * smoothstep(.30, .52, m.z); }
+    float out1 = smoothstep(1.02, .55, r); th *= .35 + .65 * smoothstep(.06, .3, r); float heart = exp(-r * r * 13.), rim = pow(clamp(1. - z, 0., 1.), 2.2);
+    L = mix(vec3(.012, .016, .085), vec3(.06, .07, .34), rim) + vec3(1.05, .74, .16) * wide * .24 * (.4 + .6 * out1) + vec3(1.5, 1.32, .62) * min(th, 1.6) + vec3(1.7, 1.45, .8) * heart + vec3(.36, .42, 1.5) * rim * .75 + vec3(1.2) * smoothstep(.93, .99, dot(vec3(p, z), normalize(vec3(-.5, .62, .6)))) * .5; al = .93 * in1; L *= in1; }
+  float g = exp(-max(r - .97, 0.) * 5.) * smoothstep(1.5, 1.05, r); L += mix(vec3(.10, .13, .62), vec3(.8, .55, .12), .35) * g * smoothstep(.95, 1.005, r) * uS;
+  gl_FragColor = vec4(min(max(L, 0.), vec3(3.)), al);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`;
+  make.lightning = () => {
+    const u = { uT: { value: rnd(0, 9) }, uS: { value: 1 }, uN: { value: soft() } }, globe = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: u, vertexShader: 'varying vec2 v; void main(){ v = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: PLASMA })); globe.renderOrder = 5; globe.frustumCulled = false; stage.add(globe);
+    const arcs = new Arcs(stage, small ? 620 : 900, { order: 6.6 }), A = new V(), B = new V(), tmp = Array.from({ length: N }, () => new V()); let t = rnd(0, 9);
+    return {
+      ball(p, r, dt) {
+        t += dt; u.uT.value = t; arcs.begin(); globe.visible = r > .02; if (!globe.visible) return; const beat = Math.floor(t * 17), fl = .8 + .35 * hash(beat); u.uS.value = fl; globe.position.copy(p); globe.scale.setScalar(r * 1.5); flow.light(p.x, p.y, p.z + r + .6, COLOR.lightning, 1.3 * r * fl); flow.shine(p.x, r * 3, '#6a70ff', .34 * r * fl);
+        // sparks that leap over the glass, a few reach out into the air
+        for (let i = 0; i < 6; i++) { const n = Math.floor(t * (6 + i) + i * 3.3), h = hash(n * 3.1 + i * 17); if (h < .28) continue; const a = hash(n + i * 7) * TAU, far = i > 3, b = a + (hash(n * 1.7 + i) - .5) * (far ? .9 : 2.2) , R = r * (far ? 1.55 + .5 * hash(n + 5) : 1.03), k = 1 - ((t * (6 + i) + i * 3.3) % 1) * .7; A.set(Math.cos(a) * r * 1.0, Math.sin(a) * r * 1.0, .14 * r).add(p); B.set(Math.cos(b) * R, Math.sin(b) * R, .2 * r).add(p); arcs.spark(A, B, { w: .016 * (.6 + r), amp: .16 * r, k, seed: n + i * 31, n: 10, glow: 7, bow: far ? 0 : r * .24, bx: Math.cos((a + b) / 2), by: Math.sin((a + b) / 2) }); }
+        for (let n = flow.many(.18 * r, dt); n--;) { const a = rnd(0, TAU); flow.add(EMBER, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, p.z, Math.cos(a) * rnd(1, 3), Math.sin(a) * rnd(1, 3), 0, rnd(.012, .026), rnd(.2, .5), { g: 3, drag: 1.5, stretch: .12 }); }
+      },
+      // the stream: three bolts that braid along the way it takes, new corners many times a second
+      flowing(pts, w, k, dt) {
+        for (let q = 0; q < 3; q++) {
+          const n = Math.floor(t * 21 + q * .33), th = (u) => [.050, .030, .022][q] * (.45 + .75 * ease(u * 2.4)) * (1 - .45 * ease((u - .85) / .15)); for (let i = 0; i < N; i++) { const u0 = i / (N - 1), a = pts[Math.max(0, i - 1)], b = pts[Math.min(N - 1, i + 1)]; let nx = -(b.y - a.y), ny = b.x - a.x; const l = Math.hypot(nx, ny) || 1, e = Math.min(1, u0 * 6, (1 - u0) * 9), s = (hash(i * 1.0 + n * 13.7 + q * 101) - .5) * 1.5 * w * (q ? 1.15 : .75) + Math.sin(u0 * 15 + t * 9 + q * 2.1) * w * .55 * (q ? 1 : .35); tmp[i].set(pts[i].x + nx / l * s * e, pts[i].y + ny / l * s * e, pts[i].z + (hash(i + n * 5.1 + q * 57) - .5) * w * .7 * e + .04 * q); }
+          arcs.strip(tmp, (u) => th(u) * 6.5, k * (q ? .5 : .85), 1, 2); arcs.strip(tmp, th, k);
+          if (!q) for (let i = 0; i < 4; i++) { const h = hash(n * 2.3 + i * 11), j = 4 + Math.floor(h * (N - 8)), g = hash(n + i * 5) * TAU; A.copy(tmp[j]); B.set(Math.cos(g), Math.sin(g), .2).multiplyScalar(w * (1.2 + 1.5 * hash(n + i))).add(A); arcs.spark(A, B, { w: .015, amp: .09, k: k * .9, seed: n + i * 7, n: 7 }); }
+        }
+        const h = pts[N - 1]; flow.light(h.x, h.y, h.z + .7, COLOR.lightning, 1.5 * k * (.7 + .5 * hash(Math.floor(t * 17))));
+        for (let n = flow.many(.7 * k, dt); n--;) { const p = pts[2 + Math.random() * (N - 3) | 0]; flow.add(EMBER, p.x, p.y, p.z + .1, rnd(-3, 3), rnd(-3, 3), 0, rnd(.012, .028), rnd(.15, .45), { g: 2, drag: 2, stretch: .14 }); }
+      },
+      still() {}, end() { arcs.done(); }, off() { globe.visible = false; arcs.begin(); arcs.done(); },
+    };
+  };
+
   const have = {}, was = [null, null], get = (k, el) => { const n = k + el; if (!have[n]) { have[n] = make[el](); have[n].off(); } return have[n]; }, api = {
     N, COLOR,
     /** Everything there is, once, so that nothing has to be prepared while it moves. */
     ready() { for (const el of Object.keys(make)) for (const k of [0, 1]) get(k, el); },
     /** One element, for this picture. k: which of the two. p: where the ball is, r: how big. pts, w, much: the stream, if there is one. */
-    show(k, el, p, r, dt, pts = null, w = 0, much = 1) { if (was[k] && was[k] !== el) get(k, was[k]).off(); was[k] = el; const b = get(k, el); b.ball(p, r, dt); if (pts) b.flowing(pts, w, much, dt); else b.still(); },
+    show(k, el, p, r, dt, pts = null, w = 0, much = 1) { if (was[k] && was[k] !== el) get(k, was[k]).off(); was[k] = el; const b = get(k, el); b.ball(p, r, dt); if (pts) b.flowing(pts, w, much, dt); else b.still(); b.end?.(); },
     hide() { for (const k of [0, 1]) if (was[k]) { get(k, was[k]).off(); was[k] = null; } },
     get on() { return !!was[0]; },
   };

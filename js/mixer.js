@@ -29,10 +29,11 @@ void main(){ float r = length(v) + 1e-3, a = atan(v.y, v.x + 1e-5); if (r > 1.) 
   L = min(max(L * uK, 0.), vec3(3.)); float al = clamp(fall * (arm * .55 + .12) * uK, 0., .85); gl_FragColor = vec4(L, al); }` }));
   pool.position.copy(MID).setZ(-.9); pool.renderOrder = 1;
   // the ball they melt into: both elements as they really look, stirred together like marble
-  const KIND = { fire: 0, water: 1, earth: 2, air: 3 }, o = { uT: u.uT, uSpin: u.uSpin, uA: u.uA, uB: u.uB, uHot: { value: 0 }, uK: { value: 1 }, uE: { value: new THREE.Vector2(0, 1) }, uM: { value: soft() }, uN: { value: noise() } };
+  const KIND = { fire: 0, water: 1, earth: 2, air: 3, lightning: 4 }, o = { uT: u.uT, uSpin: u.uSpin, uA: u.uA, uB: u.uB, uHot: { value: 0 }, uK: { value: 1 }, uE: { value: new THREE.Vector2(0, 1) }, uM: { value: soft() }, uN: { value: noise() } };
   const LOOK = `varying vec2 v; uniform float uT, uSpin, uHot, uK; uniform vec2 uE; uniform vec3 uA, uB; uniform sampler2D uM, uN; ${NOISE} ${BLAZE}`;
   const core = new THREE.Mesh(quad, new THREE.ShaderMaterial({ uniforms: o, fog: false, vertexShader: FLAT, fragmentShader: `${LOOK}
 vec3 body(float k, vec2 q, float z){ vec4 a = texture2D(uM, q * .55), b = texture2D(uN, q * .62 + a.xy * .3);
+  if (k > 3.5) { float hot = 0.; for (int i = 0; i < 3; i++) { float j = float(i); vec4 n = texture2D(uM, q * (.42 + .3 * j) + a.xy * .22 + vec2(uT * (.13 - .1 * j), j * .37 - uT * .09)); float x = n.x * .6 + n.w * .4 - .5; hot += .00022 / (x * x + .00016) * (1. - .22 * j); } return vec3(.02, .025, .16) + vec3(.10, .12, .62) * smoothstep(.35, .8, a.y) + vec3(1.35, 1.02, .30) * min(hot, 1.5); }
   if (k < .5) { float n = texture2D(uM, q * .5 + a.xy * .35 - vec2(0., uT * .5)).z * .55 + texture2D(uM, q * 1.1 + a.zw * .3 - vec2(uT * .2, uT * .9)).w * .45; return blaze(.22 + n * 1.15 + z * .15); }
   if (k < 1.5) { float w = texture2D(uM, q * .6 + a.xy * .4 + vec2(uT * .12, -uT * .2)).y, l = pow(clamp(1. - abs(w - .5) * 5., 0., 1.), 3.); return mix(vec3(.004, .07, .34), vec3(.02, .34, .86), smoothstep(.2, .8, w)) + vec3(.35, .75, 1.) * l * .8 + vec3(.9) * pow(clamp(b.x, 0., 1.), 6.) * .5; }
   if (k < 2.5) { vec2 g = q * 1.7, c = floor(g), f = fract(g); float d1 = 9., d2 = 9., id = 0.; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 o2 = vec2(float(x), float(y)), h = vec2(h2(c + o2), h2(c + o2 + 19.)); float d = length(o2 + h - f); if (d < d1) { d2 = d1; d1 = d; id = h.x; } else d2 = min(d2, d); } float gap = smoothstep(.16, .0, d2 - d1); return mix(vec3(.30, .215, .145) * (.55 + .7 * id) * (.75 + .6 * b.y), vec3(1.6, .72, .16) * (.8 + .4 * sin(uT * 5. + id * 9.)), gap); }
@@ -45,7 +46,7 @@ void main(){ vec2 p = v * 1.5; float r = length(p) + 1e-4; if (r > 1.) discard; 
   const halo = new THREE.Mesh(quad, new THREE.ShaderMaterial({ ...blend, uniforms: o, vertexShader: FLAT, fragmentShader: `${LOOK}
 void main(){ float r = length(v) * 2.4; float g = exp(-max(r - 1., 0.) * 2.6) * smoothstep(2.4, 1.2, r); vec3 c = mix(uA, uB, .5 + .5 * sin(atan(v.y, v.x + 1e-5) + uSpin)) + .12; gl_FragColor = vec4(min(c * g * (.75 + uHot), vec3(3.)) * uK, 0.); }` }));
   core.position.copy(MID); halo.position.copy(MID).setZ(-.05); core.renderOrder = 2; halo.renderOrder = 3; for (const m of [pool, core, halo]) { m.visible = false; m.frustumCulled = false; scene.add(m); }
-  let m = null; const rich = (k) => new THREE.Color(GLOW[k][0]).lerp(new THREE.Color(GLOW[k][1]), .55);      // full colour, never pale
+  let m = null; const rich = (k) => k === 'lightning' ? new THREE.Color(GLOW[k][1]) : new THREE.Color(GLOW[k][0]).lerp(new THREE.Color(GLOW[k][1]), .55);      // full colour, never pale
 
   /** Puts every stone of a golem where `at` says. at(i, home, P, turn): sets P, and gives back [turn, size]. bare: how much of his inside still shows. */
   function scatter(g, at, bare) {

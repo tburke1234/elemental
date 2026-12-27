@@ -169,6 +169,26 @@ export function play(name, o = {}) {
     case 'wormroar': { const k = o.k || 1; for (const f of [44, 67, 91]) tone(t + .04, .95 * k, .26, 'sawtooth', f * 1.5, f); tone(t + .04, .9 * k, .10, 'square', 118, 60); hiss(t + .02, 1 * k, .6, 'bandpass', 520, 1500, .8); hiss(t + .1, .8 * k, .5, 'lowpass', 900, 200); break; }
     case 'wormin': tone(t, .7, 1, 'sine', 92, 26); stone(t, 1.9, .9); hiss(t, .9, .9, 'lowpass', 2300, 130); hiss(t + .04, 1, .4, 'bandpass', 3400, 1300, .5); rumble(t, .9, .8); break;
     case 'wormmove': rumble(t, .4, .5); hiss(t, .36, .22, 'bandpass', 2400 * r, 1200, .6); for (let i = 0; i < 4; i++) stone(t + i * .07, .5, .12); break;
+    // ---- Lightning
+    case 'zap': tone(t, .13, .30, 'sawtooth', 2100 * r, 130); tone(t, .20, .22, 'square', 96 * r, 60); hiss(t, .10, .7, 'bandpass', 5200, 1200, .7); hiss(t, .035, .9, 'highpass', 3200, 5200, .5); snaps(t + .03, 7, .45, .16); break;
+    case 'buzz': { const k = o.k || 1; tone(t, .11, .16 * k, 'sawtooth', 112 * r, 98); tone(t, .11, .08 * k, 'square', 224 * r, 190); snaps(t, 4, .36 * k, .10); break; }
+    case 'zip': hiss(t, .10, .6, 'bandpass', 1100, 6200, .9); tone(t, .10, .26, 'sawtooth', 260 * r, 1900 * r); hiss(t + .06, .05, .8, 'highpass', 3000, 5000, .5); snaps(t + .04, 4, .4, .08); break;
+    case 'beep': tone(t, .055, .13, 'square', 1480, 1480); if (o.n) for (let i = 1; i < o.n; i++) tone(t + i * .075, .045, .15, 'square', 1880, 1880); break;
+    case 'thunder': { const k = o.k || 1; for (let i = 0; i < 3 + 2 * k; i++) hiss(t + i * .022 * (1 + Math.random()), .05, .9 * Math.min(1.2, k), 'highpass', 1500 + Math.random() * 1800, 3800, .5); hiss(t, .22, 1 * k, 'bandpass', 2300, 380, .5); tone(t, .5 * k, .9 * Math.min(1, k), 'sine', 105, 26); hiss(t + .05, 1.5 * k, .8 * Math.min(1.1, k), 'lowpass', 620, 60); if (k > .8) { hiss(t + .32, 1.5 * k, .45 * k, 'lowpass', 300, 55); rumble(t + .15, 1.6 * k, .7); } break; }
+    case 'faraway': rumble(t, 1.8, .42 * (o.k || 1)); hiss(t + .15, 1.5, .26 * (o.k || 1), 'lowpass', 420, 70); break;
+    case 'rain': hiss(t, .62, .11, 'highpass', 3800, 3500, .4); hiss(t, .62, .10, 'bandpass', 1500, 1400, .4); break;
+    case 'drum': { const k = o.k || 1; tone(t, .55, .95 * k, 'sine', 128, 50); tone(t, .20, .4 * k, 'triangle', 210, 80); hiss(t, .06, .5 * k, 'lowpass', 1500, 400); hiss(t, .5, .3 * k, 'lowpass', 260, 70); break; }
+    // ---- Metal
+    case 'clank': { const k = o.k || 1, f = (o.f || 880) * r; hiss(t, .03, .55 * k, 'highpass', 2600, 4600, .5); clang(t, f, .20 * k, .26 + .1 * k); tone(t, .07, .22 * k, 'triangle', 330 * r, 140); break; }
+    case 'saw': tone(t, .34, .16, 'sawtooth', 210, 560); hiss(t, .34, .4, 'bandpass', 1400, 4600, 1.4); clang(t, 1250, .12, .5); break;
+    case 'whirr': hiss(t, .13, .16, 'bandpass', 3300 * r, 2800, 2.2); tone(t, .13, .06, 'sawtooth', 330 * r, 310); break;
+    case 'cut': hiss(t, .14, .8, 'bandpass', 5200, 1700, .8); clang(t, 1500 * r, .16, .4); snaps(t, 8, .4, .14); break;
+    case 'grind': { const k = o.k || 1; hiss(t, .15, .34 * k, 'bandpass', 1500 * r, 1150, 1.1); hiss(t, .15, .30 * k, 'lowpass', 260, 120); if (Math.random() < .5) clang(t, 540 * r, .05 * k, .12); break; }
+    case 'whistle': tone(t, o.d || .62, .20, 'sine', 1750, 420); tone(t, o.d || .62, .06, 'triangle', 1760, 424); break;
+    case 'anvil': clang(t, 392, .55, 2.1); clang(t + .004, 587, .30, 1.5); hiss(t, .03, 1, 'highpass', 2400, 4800, .5); tone(t, .5, 1, 'sine', 96, 26); stone(t, 2.2, 1); rumble(t, .7, .7); clang(t + .17, 400, .16, .8); break;
+    case 'shing': [1960, 2620, 3520, 4700].forEach((f, i) => tone(t + i * .012, 1.1 - i * .15, .075, 'sine', f * r, f * r * 1.02)); hiss(t, .5, .4, 'bandpass', 2600, 8200, 2.6); break;
+    case 'swish': { const k = o.k || 1; hiss(t, .5 * k, .9, 'bandpass', 260, 1900, .7); hiss(t + .1, .4 * k, .5, 'highpass', 2600, 5600, .5); tone(t, .5 * k, .5, 'sine', 60, 130); break; }
+    case 'burstplate': clang(t, 620, .40, .9); clang(t + .02, 930, .26, .7); tone(t, .4, 1, 'sine', 110, 30); hiss(t, .3, .9, 'bandpass', 2600, 500, .6); for (let i = 0; i < 6; i++) clang(t + .15 + Math.random() * .5, 700 + Math.random() * 900, .07, .3); break;
     case 'bell': for (const d of o.n === 3 ? [0, .28, .56] : [0]) clang(t + d, 640, .22, 1.3); break;
     case 'ko': tone(t, 1.3, .9, 'sine', 120, 20); hiss(t, 1.1, .5, 'lowpass', 2400, 80); stone(t, 2, 1.1); crumble(t + .1, 18, .3, .9); break;
     case 'pick': tone(t, .06, .12, 'triangle', 300 * r, 420); hiss(t, .03, .12, 'bandpass', 1800, 900, 1); break;

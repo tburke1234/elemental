@@ -43,6 +43,12 @@ export const ELEMENTS = {
   sand: { name: 'Sand', role: 'Buries and blinds', hp: 2010, speed: 1.06, punch: 31, abilities: ['sandball', 'tunnel', 'sandtwist', 'sandstorm'], ult: 'sandworm', mix: ['earth', 'air'],
     colors: { c1: 0xb98338, c2: 0xffe9b4, spark: '#efc774', trail: '#fff0c8', dust: '#e8cf9a' },
     about: 'The same stone, worn down by the wind. The ground belongs to him: he swims through it, he drowns you in it, and something very big lives below it.' },
+  lightning: { name: 'Lightning', role: 'Zaps from far away', hp: 1900, speed: 1.16, punch: 30, abilities: ['zap', 'sparkmine', 'zigzag', 'thunderstorm'], ult: 'thundergod', mix: ['fire', 'air'],
+    colors: { c1: 0xd8a000, c2: 0xffec7a, spark: '#ffe83d', trail: '#fff9b8', dust: '#dfe3f4' },
+    about: 'The same stone, with a thunderstorm trapped inside it. Blink and he has already hit you, and when the sky goes black it is too late to run.' },
+  metal: { name: 'Metal', role: 'Armor and steel', hp: 1970, speed: .94, punch: 32, abilities: ['sawblade', 'ironskin', 'steelball', 'anvil'], ult: 'giantsword', mix: ['earth', 'lightning'],
+    colors: { c1: 0x5f6b78, c2: 0xf4f8fb, steel: true, spark: '#dfe7ee', trail: '#ffffff', dust: '#c9cdd2' },
+    about: 'The same stone, with molten steel poured into every crack. He puts on armor, rolls right over you, and owns a sword that is longer than the map.' },
 };
 // The five stones he can be made of, the same ones ELEMENT FUSION picks from.
 export const STONES = { slate: 'Slate', grey: 'Grey', sand: 'Sand', clay: 'Clay', brown: 'Brown' };
@@ -130,10 +136,33 @@ Object.assign(ABILITIES, {
   // v, from: how fast it comes in, and from how far behind the edge. time: how long until its end has gone by too. every, nip: what it costs. push: how hard it blows.
   sandstorm: { name: 'Sandstorm', low: true, text: 'A wall of sand rolls over the whole map. It hurts them all the time, and they can barely see a thing. You see a lot more', cd: sec(20), ready: sec(5), total: 46, at: 20, v: .27, from: 5, time: sec(6.4), every: 20, nip: 9, push: .007, dmg: 140, hits: '27 damage a second, and half of that behind a block', range: [0, 9] },
 });
+// Lightning, from both games: Zap, Zigzag and the storm from Elemental Arena, the Spark Mine from Elemental Fusion.
+Object.assign(ABILITIES, {
+  // reach, high: how far it finds them. chain: how far from a mine of his they may be for the bolt to jump on to it. stay: how long the bolt can be seen.
+  zap: { name: 'Zap', text: 'A bolt that hits the moment you press it, also in the air. It jumps on to his Spark Mines and sets them off', cd: sec(3.4), total: 28, at: 5, reach: 7.4, high: 3.6, dmg: 58, stun: 30, push: .075, chip: .2, guard: 26, stay: 18, range: [1.5, 7.2], air: { at: 5, float: 24 } },
+  // v, lift: how he throws it. arm: how long until it works. near: how close they must come. fuse: and then it takes this long. blast, high: how far it reaches. most: how many he can have.
+  sparkmine: { name: 'Spark Mine', low: true, text: 'He throws a mine on the ground. Whoever comes near it is caught in a ball of lightning and can\'t move for a moment. He can have two of them', cd: sec(6), total: 32, at: 12, v: .062, lift: .085, r: .26, arm: 20, near: 1.1, fuse: 9, blast: 1.8, high: 2.3, life: sec(14), most: 2, dmg: 90, stun: 54, push: .01, chip: .25, guard: 45, range: [1.2, 6], air: { at: 10, float: 18 } },
+  // first: how long the first dash takes, reach: how far it goes. passes, beat: how often he goes through them after that, and how long each time takes. wide: how far out he turns round. miss: how long he stands there if he hit nothing.
+  zigzag: { name: 'Zigzag', low: true, text: 'He turns into a bolt of lightning and bounces back and forth right through them, then slams them up in the air. Jump after them', cd: sec(8.5), total: 300, at: 7, first: 10, reach: 6.2, tall: 1.35, passes: 6, beat: 7, wide: 2.1, miss: 17, dmg: 30, cut: 15, last: 60, knock: .3, up: .172, chip: .4, guard: 46, hits: '30 damage, 15 for each pass, and 60 for the last one', range: [1.4, 6], air: { at: 7, float: 300 } },
+  // n, every: how many bolts, and how often one comes. mark: how long its circle is there first, lock: and for the last of that it no longer follows them. v: how fast the cloud goes after them.
+  thunderstorm: { name: 'Thunderstorm', low: true, text: 'A dark storm cloud rolls in, and its lightning keeps chasing them wherever they go. The last bolt is the biggest. Keep moving', cd: sec(18), ready: sec(6), total: 46, at: 20, n: 11, every: 34, mark: 34, lock: 17, v: .055, up: 5.7, fade: 54, r: .64, dmg: 34, stun: 20, push: .02, rest: 24, chip: .3, guard: 22, big: { mark: 46, r: 1.35, dmg: 95, knock: .6, up: .17 }, hits: '34 damage for each bolt, and 95 for the last one', range: [0, 9] },
+});
+// Metal: Saw Blade, Steel Ball, Anvil and the sword from Elemental Arena, the saw and Iron Skin from Elemental Fusion.
+Object.assign(ABILITIES, {
+  // out: how long until it turns back, slow: from when on it slows down for that. home: how fast it comes back.
+  sawblade: { name: 'Saw Blade', text: 'A steel saw that flies out and comes back to him. It cuts them both ways. In the air he throws it down at them', cd: sec(4.6), total: 32, at: 12, v: .235, out: 30, slow: 18, home: .27, y: .95, r: .52, dmg: 50, stun: 28, push: .05, chip: .2, guard: 26, hits: '50 damage on the way out, and 50 on the way back', range: [1.6, 6.4], air: { at: 9, total: 34, float: 26 } },
+  // time: how long he wears it. take: what is left of the damage he gets, give: how much harder he punches. thorns: what every punch costs whoever hits him. wait: how soon he can blast it off.
+  ironskin: { name: 'Iron Skin', text: 'Steel plates full of spikes clamp on to him. He takes half the damage, punches harder, and hitting him hurts. Press it again to blast the plates off', cd: sec(12), total: 26, at: 15, time: sec(5), take: .5, give: 1.2, thorns: 14, wait: 26, hits: 'Punching him costs them 14, and blasting the plates off does 85', armored: true, range: [0, 5] },
+  platebreak: { name: 'Plate Blast', low: true, text: '', cd: sec(12), total: 34, at: 9, r: 2.35, high: 2.5, dmg: 85, knock: .8, up: .14, chip: .25, guard: 50, armored: true, range: [0, 2.2] },
+  // time: how long he rolls. gain: how fast he picks up speed. rest: how soon it can hit them again, most: how often. hop: how hard it jumps. take: what is left of the damage he gets. end: how long he takes to get up.
+  steelball: { name: 'Steel Ball', low: true, text: 'He curls up into a steel ball and rolls right over them. Steer with left and right, jump with it, press again to stop. Hits don\'t stop it', cd: sec(11), total: 300, at: 13, time: 150, v: .158, gain: .0085, r: .66, dmg: 60, knock: .4, up: .158, rest: 36, most: 3, hop: .142, take: .4, chip: .3, guard: 45, end: 15, hits: '60 damage each time it hits them, up to 3 times', armored: true, range: [1.3, 7.5], air: { at: 13, float: 0 } },
+  // fall: how long from the red circle until it lands, lock: and for the last of that the circle stays where it is. high: where it comes from. flat: how long they are squashed. stays, sinks: what happens to it after that.
+  anvil: { name: 'Anvil', low: true, text: 'A giant anvil drops out of the sky and squashes them flat like in a cartoon. Get out of the red circle', cd: sec(12), ready: sec(4), total: 38, at: 12, fall: 50, lock: 21, v: .16, high: 10, r: .92, dmg: 120, flat: 66, chip: .3, guard: 80, stays: 34, sinks: 26, range: [0, 8] },
+});
 /** Smoke in their lungs: their powers come back at half the speed, and so does their block. */
 export const CHOKE = { cds: 2, dmg: 5, every: 15, behind: 2.2 };            // dmg, every: what standing in his smoke costs. behind: how far the smoke behind a ring reaches
 /** These fly straight through him while he hides in his cloud. */
-export const SHOTS = ['fireball', 'blade', 'shards', 'bubble', 'rings'];
+export const SHOTS = ['fireball', 'blade', 'shards', 'bubble', 'rings', 'zap', 'sawblade'];
 /** Ice slows people down: how fast they still walk and dash. */
 export const CHILL = { walk: .6, dash: .75 };
 export const FISTS = 45;                              // how long an uppercut or the last punch of a combo from Fire sets them on fire (steps)
@@ -174,6 +203,12 @@ export const ULTS = {
   // at: he calls it. lock: the red circle stops following them, burst: it comes out. again: if it missed, it comes out again that long after it dived in, warn: and this many steps before that the circle stops. arcs: how far and how high it leaps each time, and how long that takes. under: how long it is below the floor in between. bite: how close its mouth must come. bump: each time it drags them through the floor. drop: what the fall costs.
   sandworm: { name: 'Sandworm', low: true, text: 'He calls a giant sandworm. It bursts out under them, grabs them in its mouth, drags them in and out of the ground, then drops them from way up. If it misses, it comes back once more. Get out of the red circle', need: 1200, taken: .7, idle: .05,
     at: 26, lock: 24, burst: 46, again: 48, warn: 30, arcs: [[4.6, 4.2, 56], [4.6, 3.8, 46], [3.0, 6.9, 78]], under: 15, deep: 1.5, bite: 1.2, land: 26, total: 330, slam: 90, bump: 50, drop: 240, knock: 1, up: .13, dmg: 430, hits: '90 damage for the bite, 50 each time it drags them into the ground, and 240 for the fall', blocked: 1, drift: 0 },
+  // top: he is up there. first, waves, every: when the bolts start, how many times, and how often. mark, lock: how long the circles are there, and how long they stay in one place. apart: how far the other two of them are from the one that follows them. last: he comes down himself.
+  thundergod: { name: 'Thunder God', low: true, text: 'The sky goes black. He flies up and throws giant bolts all over the map, and then he comes down himself as the biggest bolt of all. Get out of the circles', need: 1200, taken: .7, idle: .05,
+    leap: 14, top: 52, high: 4.7, first: 60, waves: 6, every: 38, mark: 46, lock: 23, r: .88, apart: 2.75, dmg: 48, knock: .35, up: .1, stun: 24, last: { mark: 62, lock: 30, r: 2.25, dmg: 200, knock: 1, up: .17 }, land: 350, total: 388, hits: '48 damage for each bolt, and 200 when he comes down', blocked: .5, drift: 0 },
+  // up: the sword is all the way out of the ground. low, high: when the two swings start, turn, back: and how long they take. lift: he raises it over his head, aim: from now on he can't turn any more, land: it comes down. clear: how high they must jump for the first one, duck: and how low they must stay for the second. long: how long it is.
+  giantsword: { name: 'Giant Sword', low: true, text: 'He pulls a sword out of the ground that is as long as the whole map. Jump over the first swing, stay down for the second, and then get behind him before he splits the ground', need: 1200, taken: .7, idle: .05,
+    grip: 16, up: 58, low: 82, turn: 42, high: 146, back: 34, lift: 186, aim: 222, land: 262, total: 306, long: 13, clear: .62, duck: .4, dmg: 110, knock: .7, upward: .15, spikeDmg: 250, then: 'when it comes down', hits: '110 damage for each swing, and 250 when it comes down', blocked: .5, drift: 0 },
 };
 
 // The punches, with the numbers from Elemental Arena: 1, 2, 3, uppercut. The uppercut sends them up: jump after them for 1, 2, 3 and a slam back down. That is all: eight at most.
