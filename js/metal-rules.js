@@ -1,23 +1,16 @@
-// The rules of Metal: a saw that comes back, steel plates he wears, a steel ball he turns into, an anvil out of the sky, and a sword as long as the map. No graphics in here.
-// Everything lives in lists on the world, as plain numbers: saws, anvils, sword.
+// The rules of Metal: a saw that comes back, steel plates he wears, a steel ball he turns into, an anvil out of the sky, and a magnet that crushes them in a giant ball of scrap. No graphics in here.
+// Everything lives in lists on the world, as plain numbers: saws, anvils, scrap.
 // On a fighter: plate = how long he still wears his iron skin, flat = how long he is still squashed (flatN: by which hit), v = how fast the ball rolls, rest = how soon it can hit again.
 import * as Exact from './exact.js';
 import { ABILITIES, ULTS } from './data.js';
 
-const PI = Math.PI, ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k;
-/** Where the giant sword is, t steps into it. yaw: which way it points, seen from above (0 = the way he faces, a quarter turn = away from the camera), pitch: how far it points up, y: how high the hilt is, x: how far in front of him, flat: 1 = the blade lies flat, 0 = its edge points down. */
-export function swordAt(t, cut = 1) {
-  const u = ULTS.giantsword, D = PI / 180, R = o => ({ yaw: 90 * D, pitch: 0, y: .42, x: .62, flat: 1, ...o });
-  if (t < u.up) return R({ yaw: 0, pitch: 90 * D, flat: 0, x: .56, y: -u.long - 1.4 + (u.long + 2.6) * (1 - Exact.cube(1 - Math.max(0, Math.min(1, (t - u.grip) / (u.up - u.grip))))) });
-  if (t < u.low) { const k = ease((t - u.up) / (u.low - u.up)); return R({ yaw: 90 * D * ease(k * 1.4), pitch: 90 * D * (1 - k), y: mix(1.2, .42, k), flat: k, x: mix(.56, .62, k) }); }
-  if (t <= u.low + u.turn) { const k = (t - u.low) / u.turn; return R({ yaw: (90 - 360 * mix(k, ease(k), .55)) * D }); }
-  if (t < u.high) { const k = ease((t - u.low - u.turn) / (u.high - u.low - u.turn)); return R({ yaw: mix(90, 206, k) * D, y: mix(.42, 2.05, k), x: mix(.62, .40, k) }); }
-  if (t <= u.high + u.back) { const k = (t - u.high) / u.back; return R({ yaw: mix(206, -26, mix(k, ease(k), .5)) * D, y: 2.05, x: .40 }); }
-  const top = cut > 0 ? 104 : 76; if (t < u.land - 13) { const k = ease((t - u.high - u.back) / (u.aim - u.high - u.back)); return R({ yaw: -26 * D * (1 - k), pitch: mix(0, top, k) * D, y: mix(2.05, 2.12, k), x: mix(.40, cut > 0 ? -.05 : .05, k), flat: 1 - k }); }
-  const k = Math.max(0, Math.min(1, (t - u.land + 13) / 13)); return R({ yaw: 0, pitch: mix(top, cut > 0 ? 0 : 180, k * k) * D, y: mix(2.12, .34, k * k), x: mix(cut > 0 ? -.05 : .05, cut > 0 ? .74 : -.74, k), flat: 0 });
+const ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k;
+/** Where the ball of scrap is, n steps after it shut around them: up, and up, and then down like a meteor. */
+export function scrapAt(q, n) {
+  const u = ULTS.megamagnet, up = ease((n - 6) / u.lift), k = Math.max(0, Math.min(1, (n - u.throw) / u.fall)); return [mix(q.x0, q.to, ease(n / u.lift)), n < u.throw ? mix(u.low, u.top, up) + .45 * ease((n - u.throw + 13) / 13) : mix(u.top + .45, .75, k * k)];
 }
 
-export function metalRules({ strike, set, emit, other, over, aloft, footing, clamp, EDGE }) {
+export function metalRules({ strike, set, emit, other, over, aloft, footing, clamp, EDGE, G }) {
   const loose = foe => !foe.gone && !['held', 'ult', 'ko', 'bubble', 'frozen'].includes(foe.state);
   // ---------- Saw Blade ----------
   function saw(w, f, foe, a) {
@@ -66,21 +59,33 @@ export function metalRules({ strike, set, emit, other, over, aloft, footing, cla
     }
     return q.t < A.fall + A.stays + A.sinks;
   };
-  // ---------- Giant Sword ----------
-  function sword(w, f) {
-    const u = ULTS.giantsword, t = f.t, foe = other(w, f), K = { kind: 'ability', ability: 'giantsword', step: -1, ult: true, breaks: true, spin: true, chip: u.blocked }; f.vx = f.vy = 0; if (t < u.grip) { f.y = Math.max(0, f.y - .14); f.x = footing(w, f.x, .8); f.jumps = 1; f.airDash = false; }
-    if (t === u.grip) { f.y = 0; w.sword = { by: f.i, x: f.x, dir: f.face, cut: 0, t, out: 0 }; emit(w, 'swordrise', { i: f.i, x: f.x }); } const q = w.sword; if (!q || q.by !== f.i) { if (t > u.grip) { f.inv = 0; set(f, 'idle'); } return; } q.t = t;
-    if (t === u.up) emit(w, 'swordup', { i: f.i, x: f.x }); if (t === u.low) emit(w, 'swordswing', { i: f.i, x: f.x, low: true }); if (t === u.high) emit(w, 'swordswing', { i: f.i, x: f.x }); if (t === u.lift) emit(w, 'swordlift', { i: f.i, x: f.x });
-    const low = t > u.low && t <= u.low + u.turn, high = t > u.high && t <= u.high + u.back;
-    if (low || high) {                             // the moment the blade comes past the map on one side
-      const a = Math.floor(swordAt(t - 1).yaw / PI), b = Math.floor(swordAt(t).yaw / PI); if (a !== b) {
-        const side = Math.max(a, b) % 2 ? -q.dir : q.dir; emit(w, 'swordpass', { x: f.x + side * 2, low, side });
-        if (loose(foe) && (foe.x - f.x) * side > -.25 && foe.y > -1 && (low ? foe.y < u.clear : foe.y > u.duck && foe.y < 4.4)) strike(w, f, foe, { ...K, dmg: u.dmg, knock: u.knock, up: low ? u.upward : .06, guard: 70, away: side });
-      }
-    }
-    if (t < u.aim && t > u.high + u.back) { q.cut = foe.x >= f.x ? 1 : -1; f.face = q.cut; } if (t === u.aim) emit(w, 'swordaim', { x: f.x, dir: q.cut });
-    if (t === u.land) { emit(w, 'swordland', { i: f.i, x: f.x, dir: q.cut }); if (loose(foe) && (foe.x - f.x) * q.cut > .3 && foe.y > -1) strike(w, f, foe, { ...K, dmg: u.spikeDmg, knock: 1, up: .17, guard: 999, away: q.cut }); w.stop = Math.max(w.stop, 18); } if (t === u.land + 14) f.inv = 0; if (t >= u.total) set(f, 'idle');
+  // ---------- Mega Magnet ----------
+  function call(w, f) {
+    const u = ULTS.megamagnet, t = f.t, foe = other(w, f); f.vx = f.vy = 0; if (t < u.at) { f.y = Math.max(0, f.y - .14); f.x = footing(w, f.x, .5); f.jumps = 1; f.airDash = false; f.path = null; return; }
+    if (t === u.at) { f.y = 0; w.scrap = { by: f.i, t: 0, ph: 0, n: 0, x: footing(w, foe.x, .6), x0: 0, to: 0, y: u.low, tries: 0 }; emit(w, 'magnetup', { i: f.i, x: f.x }); return; }
+    const q = w.scrap; if (!q || q.by !== f.i || q.ph > 1 && q.n > u.rest) { f.inv = Math.min(f.inv, 8); set(f, 'idle'); return; } if (q.ph < 2) f.face = (q.ph ? q.to : foe.x) >= f.x ? 1 : -1;
   }
+  const scrap = (w, q) => {      // ph 0: it whirls round him and he takes aim, 1: they are in the ball, 2: it came down, 3: it fell apart
+    const u = ULTS.megamagnet, by = w.f[q.by], foe = other(w, by), K = { kind: 'ability', ability: 'megamagnet', ult: true, step: -1, grab: true, spin: true }; q.t++; q.n++;
+    if (q.ph > 1) return q.n < u.stays ? q : null;
+    const apart = ph => { q.ph = ph; q.n = 0; if (foe.grip === 4) foe.grip = 0; }; if (by.state !== 'ult' || !w.live && !q.ph) { apart(3); emit(w, 'magnetoff', { x: q.x, y: q.y, i: q.by }); return q; }
+    if (!q.ph) {
+      const shut = q.tries ? u.again : u.snap, held = q.n >= shut - u.lock; if (!held) q.x = footing(w, q.x + clamp(foe.x + clamp(foe.vx * 8, -.5, .5) - q.x, -.14, .14), .6); if (q.n === shut - u.lock) emit(w, 'magnetlock', { x: q.x, i: q.by });
+      if (held && Math.abs(foe.x - q.x) < u.reach && foe.y < .1 && loose(foe) && over(w, foe.x)) foe.x += clamp(q.x - foe.x, -u.pull, u.pull);      // it already pulls at them
+      if (q.n < shut) return q; emit(w, 'magnetsnap', { x: q.x, i: q.by });
+      const fair = !foe.gone && !['ko', 'held', 'ult'].includes(foe.state) && (foe.inv <= 0 || ['down', 'getup'].includes(foe.state) || foe.state === 'launch' && foe.t > 8);
+      if (fair && Math.abs(foe.x - q.x) < u.r && foe.y < u.high && foe.y > -.6 && strike(w, by, foe, { ...K, dmg: u.snapDmg, knock: .01, up: .05 }) === 'hit') {
+        if (foe.state !== 'launch') { apart(3); return q; } const dir = q.x >= by.x ? 1 : -1; let to = by.x + dir * u.far; if (Math.abs(to) > EDGE - 1.7) to = clamp(to, 1.7 - EDGE, EDGE - 1.7); if (Math.abs(to - by.x) < 1.9) to = by.x - dir * u.far;
+        q.ph = 1; q.n = 0; q.x0 = q.x; q.to = to; w.stop = Math.max(w.stop, 10); emit(w, 'magnetcaught', { x: q.x, i: foe.i });
+      } else if (q.tries) { apart(3); emit(w, 'magnetoff', { x: q.x, y: 1.2, i: q.by }); } else { q.tries = 1; q.n = 0; emit(w, 'magnetmiss', { x: q.x, i: q.by }); }
+      return q;
+    }
+    [q.x, q.y] = scrapAt(q, q.n); if (foe.state !== 'launch') { const [x, y] = [q.x, q.y]; apart(3); emit(w, 'magnetoff', { x, y, i: q.by }); return q; }
+    foe.x = q.x; foe.y = Math.max(.05, q.y - 1); foe.vx = 0; foe.vy = G; foe.grip = 4; const c = u.crush.indexOf(q.n);
+    if (c >= 0) { emit(w, 'crunch', { x: q.x, y: q.y, n: c }); strike(w, by, foe, { ...K, dmg: u.crushDmg, knock: .01, up: .01, small: true }); w.stop = Math.max(w.stop, 6); }
+    if (q.n === u.throw) emit(w, 'magnetthrow', { x: q.x, y: q.y }); if (q.n >= u.throw + u.fall) { apart(2); foe.y = .05; emit(w, 'magnetland', { x: q.x, i: q.by }); strike(w, by, foe, { ...K, dmg: u.landDmg, knock: 1, up: .17, away: q.x > EDGE - 3.4 ? -1 : q.x < 3.4 - EDGE ? 1 : q.x >= by.x ? 1 : -1 }); w.stop = Math.max(w.stop, 18); }
+    return q;
+  };
 
   return {
     /** He uses one of his powers. inp: what he is pressing, to steer the ball. */
@@ -88,12 +93,12 @@ export function metalRules({ strike, set, emit, other, over, aloft, footing, cla
       if (id === 'sawblade') saw(w, f, foe, a); else if (id === 'ironskin') skin(w, f, a); else if (id === 'platebreak') blast(w, f, foe, a); else if (id === 'steelball') ball(w, f, foe, a, inp);
       else if (f.t === a.at) { w.anvils.push({ by: f.i, x: footing(w, foe.x, .5), y: a.high, t: 0, on: false }); emit(w, 'anvilcall', { i: f.i, x: foe.x }); }
     },
-    ult: sword,
+    ult: call,
     /** What is left of a hit for someone in steel. */
     shield: d => d.plate > 0 ? ABILITIES.ironskin.take : d.state === 'ability' && d.ab === 'steelball' && !d.last && d.t >= ABILITIES.steelball.at ? ABILITIES.steelball.take : 1,
     run(w) {
       for (const f of w.f) { if (f.plate > 0 && (f.state === 'ko' || !--f.plate)) { f.plate = 0; f.cds[slot(f)] = ABILITIES.ironskin.cd; emit(w, 'unplated', { i: f.i, x: f.x }); } if (f.flat > 0) f.flat = f.state === 'hit' && f.hitN === f.flatN ? f.flat - 1 : 0; }
-      w.saws = w.saws.filter(q => spin(w, q)); w.anvils = w.anvils.filter(q => drop(w, q)); const q = w.sword; if (q && !(w.f[q.by].state === 'ult')) { q.t++; if (++q.out > 60) w.sword = null; }
+      w.saws = w.saws.filter(q => spin(w, q)); w.anvils = w.anvils.filter(q => drop(w, q)); if (w.scrap) w.scrap = scrap(w, w.scrap);
     },
   };
 }

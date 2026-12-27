@@ -188,6 +188,10 @@ export function play(name, o = {}) {
     case 'anvil': clang(t, 392, .55, 2.1); clang(t + .004, 587, .30, 1.5); hiss(t, .03, 1, 'highpass', 2400, 4800, .5); tone(t, .5, 1, 'sine', 96, 26); stone(t, 2.2, 1); rumble(t, .7, .7); clang(t + .17, 400, .16, .8); break;
     case 'shing': [1960, 2620, 3520, 4700].forEach((f, i) => tone(t + i * .012, 1.1 - i * .15, .075, 'sine', f * r, f * r * 1.02)); hiss(t, .5, .4, 'bandpass', 2600, 8200, 2.6); break;
     case 'swish': { const k = o.k || 1; hiss(t, .5 * k, .9, 'bandpass', 260, 1900, .7); hiss(t + .1, .4 * k, .5, 'highpass', 2600, 5600, .5); tone(t, .5 * k, .5, 'sine', 60, 130); break; }
+    case 'magnet': tone(t, 1.3, .15, 'sawtooth', 46, 96); tone(t, 1.3, .34, 'sine', 55, 118); hiss(t, 1.1, .3, 'bandpass', 260, 1500, 1.2); for (let i = 0; i < 8; i++) clang(t + .15 + i * .11 + Math.random() * .06, 380 + Math.random() * 900, .07, .35); break;
+    case 'hum': { const k = o.k || 1; tone(t, .36, .09 * k, 'sawtooth', 58 * r, 60); tone(t, .36, .16 * k, 'sine', 87 * r, 88); break; }
+    case 'scrap': { const n = o.n || 4, k = o.k || 1; for (let i = 0; i < n; i++) clang(t + Math.random() * (n > 2 ? .34 : .03), 420 + Math.random() * 1300, .09 * k, .18 + Math.random() * .3); if (n > 2) hiss(t, .3, .25 * k, 'bandpass', 3200, 900, .8); break; }
+    case 'crunch': { const k = o.k || 1; hiss(t, .30, .9 * k, 'bandpass', 1500, 240, .7); tone(t, .34, .95 * k, 'sine', 118, 34); tone(t, .22, .18 * k, 'sawtooth', 190, 60); clang(t, 260 * r, .34, .5); clang(t + .03, 410 * r, .22, .4); clang(t + .07, 333 * r, .18, .5); stone(t, 1.5, .5 * k); break; }
     case 'burstplate': clang(t, 620, .40, .9); clang(t + .02, 930, .26, .7); tone(t, .4, 1, 'sine', 110, 30); hiss(t, .3, .9, 'bandpass', 2600, 500, .6); for (let i = 0; i < 6; i++) clang(t + .15 + Math.random() * .5, 700 + Math.random() * 900, .07, .3); break;
     case 'bell': for (const d of o.n === 3 ? [0, .28, .56] : [0]) clang(t + d, 640, .22, 1.3); break;
     case 'ko': tone(t, 1.3, .9, 'sine', 120, 20); hiss(t, 1.1, .5, 'lowpass', 2400, 80); stone(t, 2, 1.1); crumble(t + .1, 18, .3, .9); break;

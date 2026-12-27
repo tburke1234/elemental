@@ -32,7 +32,7 @@ gl_FragColor=vec4(gl_FragColor.rgb*cov,al);}` }));
   begin() { this.n = 0; }
   /** One strip along these points. w: half its width, or a function of how far along (0 to 1). kind: 0 the core, 1 the glow around it. */
   strip(pts, w, k, kind = 0, soft = 0) {
-    const L = pts.length; if (L < 2 || this.n + L > this.max || !(k > .004)) return; const P = this.P.array, Q = this.T.array, S = this.S.array, f = typeof w === 'function' ? w : null, g = typeof k === 'function' ? k : null; let x0, y0, z0, a0, b0, c0, w0, k0;
+    const L = pts.length; if (L < 2 || this.n + L > this.max || typeof k !== 'function' && !(k > .004)) return; const P = this.P.array, Q = this.T.array, S = this.S.array, f = typeof w === 'function' ? w : null, g = typeof k === 'function' ? k : null; let x0, y0, z0, a0, b0, c0, w0, k0;
     for (let i = 0; i < L; i++) {
       const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(L - 1, i + 1)]; T.subVectors(b, a); let x = p.x, y = p.y, z = p.z; if (soft) { let n = 1; for (let s = 1; s <= soft; s++) { const q = pts[Math.max(0, i - s)], r = pts[Math.min(L - 1, i + s)]; x += q.x + r.x; y += q.y + r.y; z += q.z + r.z; n += 2; } x /= n; y /= n; z /= n; T.subVectors(pts[Math.min(L - 1, i + soft + 1)], pts[Math.max(0, i - soft - 1)]); }
       const u = i / (L - 1), ww = f ? f(u) : w, kk = g ? g(u) : k;

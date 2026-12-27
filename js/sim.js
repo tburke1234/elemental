@@ -18,10 +18,10 @@ export function makeFighter(spec, i, x) {
   const r = ELEMENTS[spec.id];
   return { id: spec.id, i, r, max: r.hp, hp: r.hp, x, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, state: 'idle', t: 0, inv: 0,
     move: null, ab: null, air: false, caught: false, landed: false, link: -1, stun: 0, chain: 0, m1: 0, fresh: 0, juggle: false, safe: false, float: 0, chase: 0, hitStep: -1, hitN: 0, cds: r.abilities.map(id => ABILITIES[id].ready || 0),
-    dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, hot: 0, gone: false, chill: 0, cold: 0, hold: 0, thaw: 0, cracks: 0, choke: 0, fume: 0, murk: 0, veil: false, spat: 0, sinks: 0, grit: 0, grip: 0, turn: 0, dive: false, shock: 0, plate: 0, flat: 0, flatN: 0, v: 0, rest: 0 };
+    dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, hot: 0, gone: false, chill: 0, cold: 0, hold: 0, thaw: 0, cracks: 0, choke: 0, fume: 0, murk: 0, veil: false, spat: 0, sinks: 0, grit: 0, grip: 0, turn: 0, dive: false, shock: 0, plate: 0, flat: 0, flatN: 0, v: 0, rest: 0, fists: 0, fistN: 0 };
 }
 export function makeWorld(specs) {
-  return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], pods: [], pool: null, balls: [], jets: [], suns: [], fires: [], dragons: [], blades: [], twisters: [], shards: [], prisons: [], crowns: [], storm: null, rings: [], bombs: [], clouds: [], phantoms: [], titan: null, plants: [], swings: [], vines: [], flowers: [], tree: null, apples: [], arms: [], lavas: [], ripples: [], geysers: [], showers: [], meteors: [], mount: null, lumps: [], drifts: [], moles: [], dusts: [], gales: [], worm: null, zaps: [], mines: [], zips: [], squalls: [], strikes: [], thunder: null, saws: [], anvils: [], sword: null, events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
+  return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], pods: [], pool: null, balls: [], jets: [], suns: [], fires: [], dragons: [], blades: [], twisters: [], shards: [], prisons: [], crowns: [], storm: null, rings: [], bombs: [], clouds: [], phantoms: [], titan: null, plants: [], swings: [], vines: [], flowers: [], tree: null, apples: [], arms: [], lavas: [], ripples: [], geysers: [], showers: [], meteors: [], mount: null, lumps: [], drifts: [], moles: [], dusts: [], gales: [], worm: null, zaps: [], zips: [], squalls: [], strikes: [], thunder: null, saws: [], anvils: [], scrap: null, events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
 }
 /** Is there floor under this spot? m: how far a foot may hang over the edge. */
 export const over = (w, x, m = .1) => Math.abs(x) <= EDGE + m;
@@ -106,13 +106,13 @@ export function strike(w, a, d, h) {
     if (d.state === 'guard' && d.guard <= 0) breakGuard(w, d);
     return 'blocked';
   }
-  if (punch && a.plate > 0) h = { ...h, dmg: Math.round(h.dmg * ABILITIES.ironskin.give) }; const small = !!h.small; if (!d.chain) a.combo = 0; d.chain += small ? CHAIN.small : 1; if (punch) d.m1++; else if (!small) d.m1 = 0;       // a power in between, and the punches start over
+  if (punch && a.plate > 0) h = { ...h, dmg: Math.round(h.dmg * ABILITIES.ironskin.give) }; const volts = punch ? lightning.fists(a) : 0, small = !!h.small; if (volts) h = { ...h, dmg: h.dmg + volts }; if (!d.chain) a.combo = 0; d.chain += small ? CHAIN.small : 1; if (punch) d.m1++; else if (!small) d.m1 = 0;       // a power in between, and the punches start over
   if (!h.ult) h = { ...h, dmg: Math.round(h.dmg * wane(d.chain)) }; if (d.state === 'bubble') { h = { ...h, dmg: h.dmg + ABILITIES.bubble.pop }; emit(w, 'pop', { i: d.i, x: d.x, y: d.y + 1 }); }
   const lost = d.chain >= CHAIN.most && !h.ult && !h.grab; if (lost && !h.knock) h = { ...h, knock: 1.2, up: .1, air: false, juggle: false };
   const iced = d.state === 'frozen', broke = iced && !!(h.knock || h.hard); if (broke) { const P = ABILITIES.prison; h = { ...h, dmg: Math.round(h.dmg * P.shatter) + P.burst }; d.cracks = 9; emit(w, 'shatter', { i: d.i, x: d.x, y: d.y, by: a.i }); }       // a hard hit on someone in the ice
   a.combo++; d.hitN++; d.lastHit = w.frame; d.took = h.kind;
   const final = h.step === 7, big = !!h.knock;
-  emit(w, 'hit', { x, y, dmg: h.dmg, i: d.i, by: a.i, big, final, kind: h.kind, step: h.step, ability: h.ability, small, combo: a.combo }); if (h.burn) ignite(w, d, h.burn); else if (a.id === 'fire' && punch && (final || h.kind === 'upper')) ignite(w, d, FISTS); else if (h.chill) chill(w, d, h.chill); else if (a.id === 'water' && !punch) douse(w, d); if (h.choke) smother(w, d, h.choke);
+  emit(w, 'hit', { x, y, dmg: h.dmg, i: d.i, by: a.i, big, final, kind: h.kind, step: h.step, ability: h.ability, small, combo: a.combo }); if (volts) lightning.spend(w, a, d); if (h.burn) ignite(w, d, h.burn); else if (a.id === 'fire' && punch && (final || h.kind === 'upper')) ignite(w, d, FISTS); else if (h.chill) chill(w, d, h.chill); else if (a.id === 'water' && !punch) douse(w, d); if (h.choke) smother(w, d, h.choke);
   w.stop = small ? 0 : h.hard ? 14 : final ? 13 : h.kind === 'upper' ? 9 : big ? 10 : h.step === 2 || h.step === 6 ? 6 : 4;
   if (hurt(w, d, a, h.dmg, h)) return 'hit'; if (punch && d.plate > 0) { emit(w, 'thorns', { x, y, i: a.i, by: d.i }); if (hurt(w, a, d, ABILITIES.ironskin.thorns, { knock: .6 })) return 'hit'; }
   if (armored(d) && !h.breaks) { w.stop = 4; return 'hit'; }     // he feels it, but keeps going
@@ -136,7 +136,9 @@ function hurt(w, d, by, n, h = {}) {
   return true;
 }
 function breakGuard(w, d) { d.guard = 0; set(d, 'hit'); d.stun = GUARD.broken; d.hitStep = -1; d.hitN++; emit(w, 'guardbreak', { x: d.x, i: d.i }); }
-function launch(d, dir, power, up, spin) { set(d, 'launch'); d.vx = dir * .062 * power; d.vy = up || .085 + .02 * Math.min(power, 2); d.y = Math.max(d.y, .02); d.inv = 999; d.spin = !!spin; }
+/** Nothing in the game may send anybody up faster than this: a bit higher than the highest hit there is. */
+const UP_MAX = .24;
+function launch(d, dir, power, up, spin) { set(d, 'launch'); d.vx = dir * .062 * power; d.vy = Math.min(UP_MAX, up || .085 + .02 * Math.min(power, 2)); d.y = Math.max(d.y, .02); d.inv = 999; d.spin = !!spin; }
 
 function act(w, f, inp) {                          // free to choose: move, jump, dash, attack, use a power
   const foe = other(w, f), dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0), air = aloft(w, f);
@@ -841,7 +843,7 @@ function runHills(w) {
 
 // ---------- Earthquake ----------
 function runUlt(w, f) {
-  if (f.r.ult === 'whirlpool') return runWhirl(w, f); if (f.r.ult === 'sun') return runSun(w, f); if (f.r.ult === 'skybreaker') return runSky(w, f); if (f.r.ult === 'blizzard') return runBlizzard(w, f); if (f.r.ult === 'titan') return runTitan(w, f); if (f.r.ult === 'orchard') return runOrchard(w, f); if (f.r.ult === 'eruption') return magma.ult(w, f); if (f.r.ult === 'sandworm') return sand.ult(w, f); if (f.r.ult === 'thundergod') return lightning.ult(w, f); if (f.r.ult === 'giantsword') return metal.ult(w, f); const u = ULTS[f.r.ult], t = f.t, foe = other(w, f), ease = k => 1 - Exact.cube(1 - k); f.vx = f.vy = 0;
+  if (f.r.ult === 'whirlpool') return runWhirl(w, f); if (f.r.ult === 'sun') return runSun(w, f); if (f.r.ult === 'skybreaker') return runSky(w, f); if (f.r.ult === 'blizzard') return runBlizzard(w, f); if (f.r.ult === 'titan') return runTitan(w, f); if (f.r.ult === 'orchard') return runOrchard(w, f); if (f.r.ult === 'eruption') return magma.ult(w, f); if (f.r.ult === 'sandworm') return sand.ult(w, f); if (f.r.ult === 'thundergod') return lightning.ult(w, f); if (f.r.ult === 'megamagnet') return metal.ult(w, f); const u = ULTS[f.r.ult], t = f.t, foe = other(w, f), ease = k => 1 - Exact.cube(1 - k); f.vx = f.vy = 0;
   if (t === u.leap) emit(w, 'leap', { i: f.i, x: f.x });
   if (t >= u.leap && t < u.drop) {                // up, drifting to a spot in front of them, with room for the whole crater
     const k = ease(clamp((t - u.leap) / (u.top - u.leap), 0, 1)), to = footing(w, f.from[0] + clamp(foe.x - f.face * 1.3 - f.from[0], -u.drift, u.drift), u.r);

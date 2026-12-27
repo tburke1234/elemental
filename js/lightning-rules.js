@@ -1,6 +1,6 @@
-// The rules of Lightning: a bolt that hits at once, mines on the floor, a dash that bounces through them, a storm cloud that chases them, and the thunder god. No graphics in here.
-// Everything lives in lists on the world, as plain numbers: zaps (the bolts out of his hand), mines, zips (every stretch he flies as a bolt), squalls (storm clouds), strikes (bolts out of the sky, with their circles), thunder (the black sky).
-// On a fighter: grip = 3 while he bounces through them, shock = how long the current still runs through them.
+// The rules of Lightning, the moves of Elemental Arena: a bolt that hits at once, fists that call bolts down, a dash that bounces through them, a storm over the whole map. And on top of that the thunder god. No graphics in here.
+// Everything lives in lists on the world, as plain numbers: zaps (the bolts out of his hand), zips (every stretch he flies as a bolt), squalls (storms), strikes (bolts out of the sky, with their circles), thunder (the black sky).
+// On a fighter: grip = 3 while he bounces through them, shock = how long the current still runs through them, fists = how long his fists stay charged, fistN = and for how many punches.
 import * as Exact from './exact.js';
 import { ABILITIES, ULTS } from './data.js';
 
@@ -12,20 +12,11 @@ export function lightningRules({ strike, set, emit, other, over, footing, clamp,
   const jolt = (foe, n) => { if (foe.state === 'hit' || foe.state === 'launch') foe.shock = Math.max(foe.shock, n); };
   // ---------- Zap ----------
   function zap(w, f, foe, a) {
-    if (f.t !== (f.air ? a.air.at : a.at)) return; f.face = foe.x >= f.x ? 1 : -1; const near = !foe.gone && Math.abs(foe.x - f.x) < a.reach && Math.abs(foe.y - f.y) < a.high && foe.y > -1.2 && foe.state !== 'ko', q = { by: f.i, t: 0, hit: near, x: near ? foe.x : f.x + f.face * a.reach * .8, y: near ? foe.y + 1.2 : f.y + 1.25, more: [] }; w.zaps.push(q); emit(w, 'zap', { i: f.i, x: q.x, y: q.y, hit: near, sx: f.x, sy: f.y + 1.2 });
-    for (const m of w.mines) if (m.by === f.i && m.set && !m.boom && Math.abs(m.x - f.x) < a.reach + 1.5) { q.more.push(m.x); if (!m.fuse || m.fuse > 4) m.fuse = 4; }      // and on to every mine
+    if (f.t !== (f.air ? a.air.at : a.at)) return; f.face = foe.x >= f.x ? 1 : -1; const near = !foe.gone && Math.abs(foe.x - f.x) < a.reach && Math.abs(foe.y - f.y) < a.high && foe.y > -1.2 && foe.state !== 'ko', q = { by: f.i, t: 0, hit: near, x: near ? foe.x : f.x + f.face * a.reach * .8, y: near ? foe.y + 1.2 : f.y + 1.25 }; w.zaps.push(q); emit(w, 'zap', { i: f.i, x: q.x, y: q.y, hit: near, sx: f.x, sy: f.y + 1.2 });
     if (near && loose(foe) && strike(w, f, foe, { kind: 'ability', ability: 'zap', step: -1, dmg: a.dmg, stun: a.stun, push: a.push, knock: foe.y > .15 ? .35 : 0, up: .07, chip: a.chip, guard: a.guard }) === 'hit') jolt(foe, a.stun - 6);
   }
-  // ---------- Spark Mine ----------
-  const mine = (w, q) => {
-    const M = ABILITIES.sparkmine, by = w.f[q.by], foe = other(w, by); q.t++; if (q.boom) return ++q.boom < 40;
-    if (!q.set) {                                  // on its way through the air
-      q.x += q.vx; q.vy -= G; q.y += q.vy; q.a -= q.vx * 2.2; if (q.y <= 0 && q.y > -.6 && over(w, q.x, 0)) { q.y = 0; if (q.vy < -.05) { q.vy *= -.34; q.vx *= .45; emit(w, 'mineclank', { x: q.x }); } else { q.set = 1; q.t = 0; q.vx = q.vy = 0; emit(w, 'minedown', { x: q.x, i: q.by }); } } return q.y > -7;
-    }
-    if (q.fuse) { if (--q.fuse > 0) return true; } else {
-      if (w.live && q.t > M.arm && q.t < M.life && Math.abs(foe.x - q.x) < M.near && foe.y < .95 && foe.y > -.3 && !foe.gone && !['launch', 'ko', 'held', 'bubble'].includes(foe.state)) { q.fuse = M.fuse; emit(w, 'beep', { x: q.x }); } return q.t < M.life + 24; }
-    q.boom = 1; emit(w, 'mineblast', { x: q.x, i: q.by }); if (w.live && Math.abs(foe.x - q.x) < M.blast && foe.y < M.high && foe.y > -1 && loose(foe) && strike(w, by, foe, { kind: 'ability', ability: 'sparkmine', step: -1, dmg: M.dmg, stun: M.stun, push: M.push, knock: foe.y > .15 ? .4 : 0, up: .12, chip: M.chip, guard: M.guard, away: foe.x >= q.x ? 1 : -1 }) === 'hit') jolt(foe, M.stun - 6); return true;
-  };
+  // ---------- Thunder Fists ----------
+  function charge(w, f, a) { if (f.t !== a.at) return; f.fists = a.time; f.fistN = a.n; emit(w, 'fistson', { i: f.i, x: f.x }); w.stop = Math.max(w.stop, 5); }
   // ---------- Zigzag ----------
   function zip(w, f, foe, a) {
     const at = f.air ? a.air.at : a.at, K = { kind: 'ability', ability: 'zigzag', step: -1 }; if (f.t === 1) { f.swept = false; f.path = null; f.last = 0; } if (f.t < at) return;
@@ -49,15 +40,18 @@ export function lightningRules({ strike, set, emit, other, over, footing, clamp,
     const by = w.f[q.by], foe = other(w, by); q.t++; if (!w.live && q.t < q.mark) return false;
     if (q.chase && q.t < q.mark - q.lock) q.x = footing(w, q.x + clamp(foe.x - q.x, -.2, .2), .2);
     if (q.t === q.mark) {
-      emit(w, 'strike', { x: q.x, big: q.big, god: q.god, i: q.by, r: q.r }); const D = q.god ? ULTS.thundergod : ABILITIES.thunderstorm, H = q.big ? q.god ? D.last : D.big : D;
-      if (Math.abs(foe.x - q.x) < q.r && foe.y > -1 && loose(foe) && strike(w, by, foe, { kind: 'ability', ability: q.god ? 'thundergod' : 'thunderstorm', step: -1, dmg: H.dmg, stun: D.stun, push: D.push, knock: q.big || q.god ? H.knock : foe.y > .15 ? .3 : 0, up: H.up || .06, spin: q.big, juggle: q.big && !q.god, small: !q.big && !q.god, ult: q.god, breaks: q.god && q.big, chip: q.god ? D.blocked : D.chip, guard: q.god ? q.big ? 999 : 20 : D.guard, away: away(q.x, foe) }) === 'hit') jolt(foe, D.stun);
+      emit(w, 'strike', { x: q.x, big: q.big, god: q.god, i: q.by, r: q.r }); const D = q.god ? ULTS.thundergod : ABILITIES.bigstorm, H = q.big ? q.god ? D.last : D.big : D;
+      if (Math.abs(foe.x - q.x) < q.r && foe.y > -1 && loose(foe) && strike(w, by, foe, { kind: 'ability', ability: q.god ? 'thundergod' : 'bigstorm', step: -1, dmg: H.dmg, stun: D.stun, push: D.push, knock: q.big || q.god ? H.knock : foe.y > .15 ? .3 : 0, up: q.big || q.god ? H.up : .06, spin: q.big, juggle: q.big && !q.god, small: !q.big && !q.god, ult: q.god, breaks: q.god && q.big, chip: q.god ? D.blocked : D.chip, guard: q.god ? q.big ? 999 : 20 : D.guard, away: away(q.x, foe) }) === 'hit') jolt(foe, D.stun);
     }
     return q.t < q.mark + 34;
   };
-  // ---------- Thunderstorm ----------
-  const cloud = (w, q) => {
-    const S = ABILITIES.thunderstorm, by = w.f[q.by], foe = other(w, by), end = 34 + S.n * S.every + 14; q.t++; if (!w.live) q.t = Math.max(q.t, end); q.v += (clamp((foe.x - q.x) * .06, -S.v, S.v) - q.v) * .08; q.x += q.v; q.k = Math.min(1, q.t / 40) * clamp(1 - (q.t - end) / S.fade, 0, 1);
-    if (w.live && q.t >= 34 && (q.t - 34) % S.every === 0 && q.n < S.n) { const big = ++q.n === S.n; w.strikes.push({ by: q.by, x: footing(w, foe.x, .2), t: 0, mark: big ? S.big.mark : S.mark, lock: big ? S.lock + 6 : S.lock, r: big ? S.big.r : S.r, chase: true, big, god: false, n: q.n }); emit(w, 'strikemark', { x: foe.x, big }); }
+  // ---------- Big Storm ----------
+  const storm = (w, q) => {
+    const S = ABILITIES.bigstorm, by = w.f[q.by], foe = other(w, by), end = S.first + S.n * S.every + 20; q.t++; if (!w.live) q.t = Math.max(q.t, end); q.k = Math.min(1, q.t / S.roll) * clamp(1 - (q.t - end) / S.fade, 0, 1);
+    if (w.live && q.t >= S.first && (q.t - S.first) % S.every === 0 && q.n < S.n) {      // every third one right on them, the others around them, and all of them where they are going
+      const big = ++q.n === S.n, luck = (w.frame * 7919 + q.n * 104729) % 2001 / 1000 - 1, x = foe.x + foe.vx * S.lead + luck * (q.n % 3 ? S.apart : .22) * (big ? .3 : 1);
+      w.strikes.push({ by: q.by, x: footing(w, x, .2), t: 0, mark: big ? S.big.mark : S.mark, lock: big ? S.big.lock : 0, r: big ? S.big.r : S.r, chase: big, big, god: false, n: q.n }); emit(w, 'strikemark', { x: foe.x, big });
+    }
     return q.t < end + S.fade;
   };
   // ---------- Thunder God ----------
@@ -78,16 +72,18 @@ export function lightningRules({ strike, set, emit, other, over, footing, clamp,
     /** He uses one of his powers. */
     use(w, f, foe, a, id) {
       if (id === 'zap') zap(w, f, foe, a); else if (id === 'zigzag') zip(w, f, foe, a);
-      else if (id === 'sparkmine') {
-        if (f.t !== (f.air ? a.air.at : a.at)) return; const mine = w.mines.filter(q => q.by === f.i && !q.boom && !q.fuse); if (mine.length >= a.most) mine[0].fuse = 1; f.face = foe.x >= f.x ? 1 : -1;
-        w.mines.push({ by: f.i, x: f.x + f.face * .7, y: f.y + 1.35, vx: f.face * (f.air ? a.v * .8 : a.v), vy: f.air ? .02 : a.lift, a: 0, t: 0, set: 0, fuse: 0, boom: 0 }); emit(w, 'minethrow', { i: f.i, x: f.x + f.face * .7, y: f.y + 1.35 });
-      } else if (f.t === a.at) { for (const q of w.squalls) if (q.by === f.i) { q.n = 99; q.t = Math.max(q.t, 48 + a.n * a.every); } w.squalls.push({ by: f.i, x: clamp(f.x + f.face * 1.5, 1 - EDGE, EDGE - 1), t: 0, v: 0, k: 0, n: 0 }); emit(w, 'stormcall', { i: f.i, x: f.x }); }
+      else if (id === 'thunderfists') charge(w, f, a);
+      else if (f.t === a.at) { for (const q of w.squalls) if (q.by === f.i) { q.n = 99; q.t = Math.max(q.t, a.first + a.n * a.every + 20); } w.squalls.push({ by: f.i, x: 0, t: 0, k: 0, n: 0 }); emit(w, 'stormcall', { i: f.i, x: f.x }); }
     },
     ult: god,
+    /** How much harder a punch is with charged fists. */
+    fists: a => a.fists > 0 ? ABILITIES.thunderfists.dmg : 0,
+    /** One of them has landed: a bolt comes down on them. */
+    spend(w, a, d) { d.shock = Math.max(d.shock, 16); if (--a.fistN <= 0) a.fists = a.fistN = 0; emit(w, 'fistbolt', { x: d.x, y: d.y, i: a.i, n: a.fistN }); },
     run(w) {
-      for (const f of w.f) { if (f.shock > 0) f.shock = f.state === 'hit' || f.state === 'launch' ? f.shock - 1 : 0; if (f.state === 'ability' && f.ab === 'zigzag' && f.gone && f.swept === 'hit' && w.f[1 - f.i].state === 'launch') w.f[1 - f.i].grip = 3; }
+      for (const f of w.f) { if (f.fists > 0 && (f.state === 'ko' || !--f.fists)) { f.fists = f.fistN = 0; emit(w, 'fistsoff', { i: f.i, x: f.x }); } if (f.shock > 0) f.shock = f.state === 'hit' || f.state === 'launch' ? f.shock - 1 : 0; if (f.state === 'ability' && f.ab === 'zigzag' && f.gone && f.swept === 'hit' && w.f[1 - f.i].state === 'launch') w.f[1 - f.i].grip = 3; }
       w.zaps = w.zaps.filter(q => ++q.t < ABILITIES.zap.stay); w.zips = w.zips.filter(q => { const f = w.f[q.by]; if (q.k < 1 && !(f.state === 'ability' && f.ab === 'zigzag' && f.gone && w.zips.at(-1) === q)) q.k = 1; return ++q.t < 34; });
-      w.mines = w.mines.filter(q => mine(w, q)); w.squalls = w.squalls.filter(q => cloud(w, q)); w.strikes = w.strikes.filter(q => bolt(w, q));
+      w.squalls = w.squalls.filter(q => storm(w, q)); w.strikes = w.strikes.filter(q => bolt(w, q));
       const g = w.thunder; if (g) { const f = w.f[g.by]; g.t++; if (f.state === 'ult' && f.t < ULTS.thundergod.land + 6 && w.live) g.k = Math.min(1, g.k + .028); else { g.k = Math.max(0, g.k - .03); if (++g.out > 46) w.thunder = null; } }
     },
   };

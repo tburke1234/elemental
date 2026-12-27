@@ -17,16 +17,16 @@ function show(f, o) {
       const [a, hit] = BLOWS[m.step], end = m.active + m.recovery;
       return [a, f.t < m.startup ? f.t / m.startup * hit : hit + (f.t - m.startup) / end * (last(a) - hit), 4];
     }
-    case 'ability': if (f.ab === 'zigzag' && f.last && !f.gone) return ['zigzagEnd', f.t - f.last, 2]; if (f.ab === 'steelball' && f.last) return ['ballEnd', f.t - f.last, 2]; return [f.air && (f.ab === 'sparkmine' || f.ab === 'sawblade' || f.ab === 'zap') ? f.ab + 'Air' : f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.air && f.ab === 'shards' ? 'shardsAir' : f.air && ['rings', 'bomb', 'vapor', 'lavafist'].includes(f.ab) ? f.ab + 'Air' : f.ab === 'tunnel' && f.t > 10 && !f.gone ? 'tunnelUp' : f.ab === 'tunnel' && f.dive ? 'tunnelAir' : f.ab === 'phantom' && f.swept === 'hit' ? 'phantomEnd' : f.ab === 'lavacombo' ? f.caught ? 'lavacombo' : f.swept ? 'lavamiss' : 'lavarush' : f.ab === 'grab' && f.caught ? 'slam' : f.ab === 'glacier' ? 'spikes' : f.ab === 'vine' && f.caught ? 'haul' : f.ab === 'vine' && f.swept === 'home' ? 'vineEnd' : f.ab, f.ab === 'tunnel' && f.t > 10 && !f.gone || f.ab === 'lavacombo' && f.swept && !f.caught ? f.t - (f.last || 0) : f.t, f.ab === 'tunnel' || f.ab === 'lavacombo' ? 2 : 4];
+    case 'ability': if (f.ab === 'zigzag' && f.last && !f.gone) return ['zigzagEnd', f.t - f.last, 2]; if (f.ab === 'steelball' && f.last) return ['ballEnd', f.t - f.last, 2]; return [f.air && (f.ab === 'sawblade' || f.ab === 'zap') ? f.ab + 'Air' : f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.air && f.ab === 'shards' ? 'shardsAir' : f.air && ['rings', 'bomb', 'vapor', 'lavafist'].includes(f.ab) ? f.ab + 'Air' : f.ab === 'tunnel' && f.t > 10 && !f.gone ? 'tunnelUp' : f.ab === 'tunnel' && f.dive ? 'tunnelAir' : f.ab === 'phantom' && f.swept === 'hit' ? 'phantomEnd' : f.ab === 'lavacombo' ? f.caught ? 'lavacombo' : f.swept ? 'lavamiss' : 'lavarush' : f.ab === 'grab' && f.caught ? 'slam' : f.ab === 'glacier' ? 'spikes' : f.ab === 'vine' && f.caught ? 'haul' : f.ab === 'vine' && f.swept === 'home' ? 'vineEnd' : f.ab, f.ab === 'tunnel' && f.t > 10 && !f.gone || f.ab === 'lavacombo' && f.swept && !f.caught ? f.t - (f.last || 0) : f.t, f.ab === 'tunnel' || f.ab === 'lavacombo' ? 2 : 4];
     case 'guard': return o.blocked < 14 ? ['blockHit', o.blocked, 3] : ['block', f.t, 4];
     case 'hit': if (f.flat > 0) return ['flat', f.t, 2]; if (f.shock > 0) return ['shocked', o.time * 60, 2]; if (f.tow) return ['tow', f.t, 4]; return f.stun > 40 ? ['stagger', f.t, 3] : [f.hitStep === 2 ? 'hitM' : f.hitStep === 1 ? 'hitL' : 'hitH', f.t / f.stun * 26, 3];
     case 'held': return ['held', f.t, 4];
-    case 'launch': if (f.grip) return [f.grip === 1 ? 'clump' : f.grip === 3 ? 'shocked' : 'dangle', o.time * 60, f.grip === 3 ? 2 : 6]; return f.slammed ? ['spiked', f.t, 3] : f.juggle && f.hitStep >= 0 ? ['juggle', f.t, 2] : [f.spin ? 'spin' : 'air', f.t, 4];
+    case 'launch': if (f.grip) return [f.grip === 1 || f.grip === 4 ? 'clump' : f.grip === 3 ? 'shocked' : 'dangle', o.time * 60, f.grip === 3 ? 2 : 6]; return f.slammed ? ['spiked', f.t, 3] : f.juggle && f.hitStep >= 0 ? ['juggle', f.t, 2] : [f.spin ? 'spin' : 'air', f.t, 4];
     case 'ko': return f.y > 0 || f.t < 4 ? [f.spin ? 'spin' : 'air', f.t, 4] : ['down', f.t, 3];
     case 'down': return ['down', f.t, 5];
     case 'getup': return ['getup', f.t * 26 / DOWN.rise, 4];
     case 'dash': return [f.dashDir * f.face > 0 ? f.y > 0 ? 'adash' : 'dash' : 'bdash', f.t, 2];
-    case 'ult': return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky', blizzard: 'blizzard', titan: 'titan', orchard: 'orchard', colossus: 'colossus', eruption: 'eruption', sandworm: 'sandworm', thundergod: 'thundergod', giantsword: 'giantsword' }[f.r.ult] || 'ult', f.t, 3];
+    case 'ult': return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky', blizzard: 'blizzard', titan: 'titan', orchard: 'orchard', colossus: 'colossus', eruption: 'eruption', sandworm: 'sandworm', thundergod: 'thundergod', megamagnet: 'megamagnet' }[f.r.ult] || 'ult', f.t, 3];
     case 'bubble': return ['float', f.t, 6];
     case 'frozen': return ['frozen', f.t, 3];
     case 'win': return ['win', f.t, 10];
@@ -36,7 +36,7 @@ function show(f, o) {
   if (Math.abs(f.vx) > .004) return [f.vx * f.face > 0 ? 'walkF' : 'walkB', f.t, 7];
   return ['idle', o.time * 60, 9];
 }
-const S = { walk: 0, vy: 0, flip: 0, hang: 0, sway: 0, rise: 0 }, FLYING = new Set(['launch', 'ko']);   // thrown by a mountain: drawn in front of it
+const S = { walk: 0, vy: 0, flip: 0, hang: 0, sway: 0, rise: 0, mag: null }, FLYING = new Set(['launch', 'ko']);   // thrown by a mountain: drawn in front of it
 
 export class Fighter extends Golem {
   constructor(look) {
@@ -50,7 +50,7 @@ export class Fighter extends Golem {
     const t = f.t, life = this.life; f.t = Math.max(0, t - 1 + sub); let [name, at, blend] = show(f, this); f.t = t; const calm = life.quiet(f, name, dt); if (calm) [name, at, blend] = calm;
     const key = name + (f.state === 'attack' ? f.move.step : '') + (f.state === 'hit' ? f.hitN : '') + (f.state === 'launch' ? f.hitN : '');
     if (key !== this.anim) { if (this.anim) { Object.assign(this.from, this.pose); this.from.rp = Math.atan2(Math.sin(this.from.rp), Math.cos(this.from.rp)); this.fadeT = blend / 60; this.fade = 0; } this.anim = key; }
-    S.walk = f.walk; S.rise = this.rise || 0; S.vy = f.vy * 60; if (f.path && f.path.a !== undefined) { S.hang = f.path.a; S.sway = f.path.v || 0; } else S.hang = S.sway = 0; if (f.state === 'idle' && f.y > .25 && f.vy - (this.wasVy ?? f.vy) > .05) { this.flip = 0; this.flipTo = f.vx * f.face < -.01 ? -1 : 1; } this.wasVy = f.vy; this.flip = (this.flip ?? 99) + dt * 60; { const u = this.flip / 25; S.flip = u < 1 && name === 'jump' ? this.flipTo * Math.PI * 2 * (1 - (1 - u) ** 2) : 0; }      // the second jump is a somersault
+    S.walk = f.walk; S.rise = this.rise || 0; S.mag = this.mag; S.vy = f.vy * 60; if (f.path && f.path.a !== undefined) { S.hang = f.path.a; S.sway = f.path.v || 0; } else S.hang = S.sway = 0; if (f.state === 'idle' && f.y > .25 && f.vy - (this.wasVy ?? f.vy) > .05) { this.flip = 0; this.flipTo = f.vx * f.face < -.01 ? -1 : 1; } this.wasVy = f.vy; this.flip = (this.flip ?? 99) + dt * 60; { const u = this.flip / 25; S.flip = u < 1 && name === 'jump' ? this.flipTo * Math.PI * 2 * (1 - (1 - u) ** 2) : 0; }      // the second jump is a somersault
     evalPose(this.want, name, at, S);
     this.fade += dt; const u = Math.min(1, this.fade / this.fadeT); if (u < 1) blendPose(this.pose, this.from, this.want, u * u * (3 - 2 * u)); else Object.assign(this.pose, this.want);
     // he turns through facing the camera
