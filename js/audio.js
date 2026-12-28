@@ -193,6 +193,24 @@ export function play(name, o = {}) {
     case 'scrap': { const n = o.n || 4, k = o.k || 1; for (let i = 0; i < n; i++) clang(t + Math.random() * (n > 2 ? .34 : .03), 420 + Math.random() * 1300, .09 * k, .18 + Math.random() * .3); if (n > 2) hiss(t, .3, .25 * k, 'bandpass', 3200, 900, .8); break; }
     case 'crunch': { const k = o.k || 1; hiss(t, .30, .9 * k, 'bandpass', 1500, 240, .7); tone(t, .34, .95 * k, 'sine', 118, 34); tone(t, .22, .18 * k, 'sawtooth', 190, 60); clang(t, 260 * r, .34, .5); clang(t + .03, 410 * r, .22, .4); clang(t + .07, 333 * r, .18, .5); stone(t, 1.5, .5 * k); break; }
     case 'burstplate': clang(t, 620, .40, .9); clang(t + .02, 930, .26, .7); tone(t, .4, 1, 'sine', 110, 30); hiss(t, .3, .9, 'bandpass', 2600, 500, .6); for (let i = 0; i < 6; i++) clang(t + .15 + Math.random() * .5, 700 + Math.random() * 900, .07, .3); break;
+    // ---- Robot
+    case 'rocket': { const k = o.k || 1; hiss(t, .07, 1 * k, 'highpass', 1400, 2600, .5); hiss(t, .55 * k, .9 * k, 'bandpass', 520, 1500, .6); tone(t, .30, .8 * k, 'sine', 150, 42); tone(t + .02, .5 * k, .10 * k, 'sawtooth', 88 * r, 150); break; }
+    case 'jets': { const k = o.k || 1; hiss(t, .34, .30 * k, 'bandpass', 620 * r, 760, .6); hiss(t, .34, .22 * k, 'lowpass', 240, 170); tone(t, .34, .05 * k, 'sawtooth', 74 * r, 80); break; }
+    case 'servo': { const k = o.k || 1, f = (o.f || 260) * r; tone(t, .16, .10 * k, 'sawtooth', f, f * 1.9); tone(t, .16, .06 * k, 'square', f * 2.02, f * 3.7); hiss(t, .12, .12 * k, 'bandpass', 2600, 3600, 2); clang(t + .15, 900 * r, .08 * k, .16); break; }
+    case 'motor': { const k = o.k || 1; tone(t, .20, .07 * k, 'sawtooth', 104 * r, 108); tone(t, .20, .04 * k, 'square', 208, 214); hiss(t, .20, .10 * k, 'bandpass', 900, 800, 1.2); clang(t + .09, 520 * r, .03 * k, .08); break; }
+    case 'spring': tone(t, .34, .5, 'triangle', 150, 620); tone(t, .34, .16, 'square', 152, 640); hiss(t, .12, .7, 'bandpass', 1500, 3600, .8); clang(t, 430, .24, .35); break;
+    case 'laseron': tone(t, .34, .20, 'sawtooth', 180, 1240); tone(t, .34, .10, 'square', 90, 620); hiss(t + .20, .16, .5, 'highpass', 3000, 5200, .6); tone(t + .30, .30, .14, 'sawtooth', 1240, 1180); break;
+    case 'laseroff': tone(t, .30, .14, 'sawtooth', 1100, 130); hiss(t, .14, .3, 'highpass', 4200, 2600, .6); break;
+    case 'sizzap': tone(t, .16, .32, 'sawtooth', 1500 * r, 240); tone(t, .22, .20, 'square', 120, 64); hiss(t, .20, .9, 'highpass', 2600, 4600, .5); snaps(t, 8, .5, .18); break;
+    case 'winch': { const k = o.k || 1; for (let i = 0; i < 4; i++) { hiss(t + i * .042, .02, .32 * k, 'highpass', 2100, 3200, .6); tone(t + i * .042, .03, .10 * k, 'square', 330 * r, 300); } tone(t, .18, .06 * k, 'sawtooth', 130, 140); break; }
+    case 'clawshut': clang(t, 520, .42, .7); clang(t + .02, 760, .28, .5); clang(t + .05, 1180, .16, .4); hiss(t, .06, 1, 'highpass', 1900, 3800, .5); tone(t, .24, .9, 'sine', 140, 44); break;
+    case 'clamp': { const k = o.k || 1, f = (o.f || 420) * r; clang(t, f, .26 * k, .34); clang(t + .012, f * 1.5, .14 * k, .24); hiss(t, .045, .8 * k, 'highpass', 1700, 3600, .5); tone(t, .14, .6 * k, 'sine', 170, 60); hiss(t + .07, .14, .22 * k, 'bandpass', 4200, 2200, 1); break; }
+    case 'stompbig': tone(t, .8, 1, 'sine', 100, 24); hiss(t, .10, 1, 'lowpass', 2600, 400); hiss(t, .9, .7, 'lowpass', 520, 60); clang(t, 210, .34, 1.1); clang(t + .02, 330, .20, .8); stone(t, 2, .9); rumble(t + .05, .9, .8); break;
+    case 'powerup': [0, .09, .18].forEach((d, i) => { tone(t + d, .30, .14, 'square', 220 * (1 + i * .5), 224 * (1 + i * .5)); tone(t + d, .34, .16, 'triangle', 440 * (1 + i * .5), 444 * (1 + i * .5)); }); hiss(t, .5, .3, 'bandpass', 900, 4200, 1.4); break;
+    case 'charge': tone(t, 1.0 * (o.k || 1), .16, 'sawtooth', 70, 720); tone(t, 1.0 * (o.k || 1), .20, 'sine', 140, 1440); hiss(t, 1.0 * (o.k || 1), .34, 'bandpass', 500, 5200, 1.6); break;
+    case 'megabeam': tone(t, 1.5, .34, 'sawtooth', 96, 74); tone(t, 1.5, .22, 'square', 145, 110); tone(t, 1.4, .7, 'sine', 62, 40); hiss(t, .10, 1, 'highpass', 1500, 3200, .5); hiss(t, 1.5, .75, 'bandpass', 1700, 800, .5); hiss(t, 1.5, .5, 'lowpass', 420, 160); break;
+    case 'boom': { const k = o.k || 1; hiss(t, .05, 1 * k, 'highpass', 1300, 2600, .5); hiss(t, .5 * k, 1 * k, 'lowpass', 1700, 90); tone(t, .45 * k, 1 * k, 'sine', 130 * r, 28); hiss(t + .05, .5 * k, .4 * k, 'bandpass', 700, 200, .6); break; }
+    case 'launch': hiss(t, .30, .5, 'bandpass', 700 * r, 2700, .8); tone(t, .24, .14, 'sawtooth', 160 * r, 420); hiss(t, .04, .5, 'highpass', 1800, 3000, .5); break;
     case 'bell': for (const d of o.n === 3 ? [0, .28, .56] : [0]) clang(t + d, 640, .22, 1.3); break;
     case 'ko': tone(t, 1.3, .9, 'sine', 120, 20); hiss(t, 1.1, .5, 'lowpass', 2400, 80); stone(t, 2, 1.1); crumble(t + .1, 18, .3, .9); break;
     case 'pick': tone(t, .06, .12, 'triangle', 300 * r, 420); hiss(t, .03, .12, 'bandpass', 1800, 900, 1); break;

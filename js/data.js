@@ -49,6 +49,9 @@ export const ELEMENTS = {
   metal: { name: 'Metal', role: 'Armor and steel', hp: 1880, speed: .94, punch: 32, abilities: ['sawblade', 'ironskin', 'steelball', 'anvil'], ult: 'megamagnet', mix: ['earth', 'lightning'],
     colors: { c1: 0x5f6b78, c2: 0xf4f8fb, steel: true, spark: '#dfe7ee', trail: '#ffffff', dust: '#c9cdd2' },
     about: 'The same stone, with molten steel poured into every crack. He puts on armor, rolls right over you, and every piece of scrap for miles does what his fists say.' },
+  robot: { name: 'Robot', role: 'Turns into a mech', hp: 2040, speed: .98, punch: 32, abilities: ['rocketfist', 'conveyor', 'laserfence', 'claw'], ult: 'mechsuit', mix: ['metal', 'lightning'],
+    colors: { c1: 0x0f6f96, c2: 0x7df0ff, chip: true, spark: '#2fdcff', trail: '#c8fbff', dust: '#c3cad2' },
+    about: 'The same stone, wired up from head to toe. His fists fly off, his floor moves, and when he has had enough of you he climbs into a giant mech.' },
 };
 // The five stones he can be made of, the same ones ELEMENT FUSION picks from.
 export const STONES = { slate: 'Slate', grey: 'Grey', sand: 'Sand', clay: 'Clay', brown: 'Brown' };
@@ -158,11 +161,24 @@ Object.assign(ABILITIES, {
   steelball: { name: 'Steel Ball', low: true, text: 'He curls up into a steel ball and rolls right over them. Steer with left and right, jump with it, press again to stop. Hits don\'t stop it', cd: sec(11), total: 300, at: 13, time: 150, v: .158, gain: .0085, r: .66, dmg: 60, knock: .4, up: .158, rest: 36, most: 3, hop: .142, take: .4, chip: .3, guard: 45, end: 15, hits: '60 damage each time it hits them, up to 3 times', armored: true, range: [1.3, 7.5], air: { at: 13, float: 0 } },
   // fall: how long from the red circle until it lands, lock: and for the last of that the circle stays where it is. high: where it comes from. flat: how long they are squashed. stays, sinks: what happens to it after that.
   anvil: { name: 'Anvil', low: true, text: 'A giant anvil drops out of the sky and squashes them flat like in a cartoon. Get out of the red circle', cd: sec(12), ready: sec(4), total: 38, at: 12, fall: 50, lock: 21, v: .16, high: 10, r: .92, dmg: 120, flat: 66, chip: .3, guard: 80, stays: 34, sinks: 26, range: [0, 8] },
+  // Robot. out: how long his fist flies before it turns around, home: how fast it comes back. carry, shove: how long it keeps pushing them, and how fast. pop: then it goes off.
+  rocketfist: { name: 'Rocket Fist', text: 'His fist blasts off, drives them across the floor and blows up in their face. Then it flies back on to his arm. In the air he aims it down at them', cd: sec(4.8), total: 36, at: 10, v: .27, out: 24, home: .34, reach: .62, dmg: 45, stun: 36, carry: 13, shove: .125, pop: { dmg: 60, knock: .75, up: .125 }, chip: .2, guard: 34, hits: '45 damage when it hits, and 60 when it blows up', range: [1.7, 6.6], air: { at: 8, total: 34, float: 26 } },
+  // long: how long the belt is, time: how long it runs. pull: how fast it carries them to him. bump: what the ride costs, toss: at the end of it they are thrown right over him.
+  conveyor: { name: 'Conveyor Belt', low: true, text: 'A conveyor belt comes up out of the floor. It carries them straight to him and throws them up in the air behind him. Jump off it, and keep off it', cd: sec(11), ready: sec(2), total: 28, at: 13, long: 5.6, up: 9, time: 180, down: 16, pull: .066, bump: 24, toss: { dmg: 100, knock: .55, up: .178 }, chip: .3, guard: 44, hits: '24 damage on the belt, and 100 when it throws them', range: [1.2, 6] },
+  // behind: how far behind them it comes up. high: jump over this. rest: how long until it can zap them again.
+  laserfence: { name: 'Laser Fence', low: true, text: 'Two towers shoot up behind them with lasers in between. Every time they touch the fence it burns them and throws them back. They can jump over it', cd: sec(12), ready: sec(3), total: 27, at: 13, behind: 1.3, up: 10, time: sec(6), down: 14, high: 1.05, r: .34, dmg: 68, stun: 34, back: .17, rest: 44, most: 5, chip: .25, guard: 36, hits: '68 damage each time they touch it', range: [.5, 3] },
+  // fall: the claw comes down, lock: for the last of that the circle stays where it is. lift: how long it takes them up, top: and how high. shakes, fling: and then it throws them on the floor.
+  claw: { name: 'Giant Claw', low: true, text: 'A giant arcade claw drops out of the sky, picks them up, shakes them like a toy and slams them down. A block doesn\'t stop it. Get out of the red circle', cd: sec(15), ready: sec(5), total: 36, at: 12, fall: 54, lock: 22, v: .13, r: .86, high: 2.3, grab: 26, lift: 34, top: 2.4, shakes: [44, 56, 68], shake: 14, fling: 84, drop: 9, slam: { dmg: 95, knock: .7, up: .14 }, rise: 30, hits: '26 damage when it grabs them, 14 for each shake, and 95 for the slam', range: [0, 8] },
+  // ... and in his mech. burn: what the beam does while it draws its line, boom: and the line when it blows up
+  lasereyes: { name: 'Laser Eyes', low: true, mech: true, text: 'Burns a line along the floor, and then the line blows up', cd: sec(2.8), total: 50, at: 12, sweep: 18, first: 1.5, long: 6.2, step: .78, fuse: 13, every: 2, r: .72, burn: 22, stun: 20, boom: { dmg: 58, knock: .55, up: .13 }, high: 1.0, chip: .25, guard: 34, range: [0, 7] },
+  rocketstomp: { name: 'Rocket Stomp', low: true, mech: true, text: 'Blasts off, lands on them, and a shockwave runs along the floor', cd: sec(5), ready: sec(1), total: 86, at: 12, top: 34, dive: 52, land: 60, high: 6.2, v: .2, r: 1.45, dmg: 105, knock: .7, up: .165, wave: { v: .16, far: 4.6, dmg: 46, high: .75, knock: .35, up: .11 }, chip: .3, guard: 60, range: [1.4, 9] },
+  missiles: { name: 'Missiles', low: true, mech: true, text: 'Twelve missiles fly up out of his shoulders and rain down on them', cd: sec(6.5), ready: sec(2), total: 60, at: 16, n: 12, every: 3, fly: 66, r: .84, high: 1.9, dmg: 32, knock: .22, up: .06, chip: .25, guard: 14, range: [1, 12] },
+  megalaser: { name: 'Mega Laser', low: true, mech: true, text: 'Charges up his chest and fires one giant beam', cd: sec(16), ready: sec(3), total: 142, at: 44, time: 76, every: 9, reach: 13, r: .62, slope: .42, turn: .05, dmg: 27, stun: 24, push: .05, last: { knock: 1, up: .13 }, chip: .3, guard: 7, range: [1, 12] },
 });
 /** Smoke in their lungs: their powers come back at half the speed, and so does their block. */
 export const CHOKE = { cds: 2, dmg: 5, every: 15, behind: 2.2 };            // dmg, every: what standing in his smoke costs. behind: how far the smoke behind a ring reaches
 /** These fly straight through him while he hides in his cloud. */
-export const SHOTS = ['fireball', 'blade', 'shards', 'bubble', 'rings', 'zap', 'sawblade'];
+export const SHOTS = ['fireball', 'blade', 'shards', 'bubble', 'rings', 'zap', 'sawblade', 'rocketfist'];
 /** Ice slows people down: how fast they still walk and dash. */
 export const CHILL = { walk: .6, dash: .75 };
 export const FISTS = 45;                              // how long an uppercut or the last punch of a combo from Fire sets them on fire (steps)
@@ -210,6 +226,9 @@ export const ULTS = {
   // crush: three times he squeezes it together. lift, low, top: how it goes up, far: how far from him. throw, fall: and how it comes down. rest: how long until he moves again, stays: how long the scrap lies around.
   megamagnet: { name: 'Mega Magnet', low: true, text: 'Scrap steel flies in from everywhere and whirls around him. Then it snaps shut around them, he crushes it into one giant ball, and slams it down like a meteor. If it misses, it comes once more. Get out of the circle', need: 1200, taken: .6, idle: .05,
     at: 18, snap: 106, lock: 32, again: 72, r: 1.15, high: 3.2, reach: 2.4, pull: .005, crush: [26, 50, 74], lift: 88, low: 1.3, top: 4.7, far: 2.7, throw: 106, fall: 11, rest: 26, stays: 110, land: 60, snapDmg: 40, crushDmg: 36, landDmg: 200, dmg: 348, hits: '40 damage when it shuts, 36 each time he crushes it, and 200 when it comes down', blocked: 1, drift: 0 },
+  // rise: he takes off while it is built around him, piece by piece. land: he comes down in it. time: how long he keeps it. size: how much bigger he is, wide: how close anybody can stand to him. take, give: how much of a hit gets through, and how much harder he punches. moves: his four powers as long as he is in it.
+  mechsuit: { name: 'Mech Suit', low: true, text: 'A giant mech is built around him, piece by piece. He is twice as big, hits harder, takes half the damage and nothing stops him. And he has four new moves: Laser Eyes, Rocket Stomp, Missiles and Mega Laser', need: 1200, taken: .7, idle: .05,
+    rise: 18, top: 66, high: 1.5, drop: 88, land: 96, total: 118, near: 2.6, clear: .7, slam: 80, time: sec(10), size: 1.85, wide: 1.52, take: .5, give: 1.4, reach: .75, walk: .82, moves: ['lasereyes', 'rocketstomp', 'missiles', 'megalaser'], dmg: 430, hits: '80 damage when he lands in it, and then 10 seconds of his new moves', blocked: .5, drift: 0 },
 };
 
 // The punches, with the numbers from Elemental Arena: 1, 2, 3, uppercut. The uppercut sends them up: jump after them for 1, 2, 3 and a slam back down. That is all: eight at most.
@@ -234,4 +253,11 @@ export const DOWN = { lie: 14, rise: 14, safe: 2, slam: 14 };
 
 // Hold to block. Holding it and taking hits both drain the guard; at zero it breaks.
 export const GUARD = { max: 180, least: 30, refill: .7, perHit: 24, basic: .2, broken: 48 };
+/** The punches of the mech: a left, a right, a hook, and one from below that sends them flying. */
+export const SMASH = [
+  { kind: 'punch', mech: true, startup: 8, active: 3, recovery: 14, reach: 2.35, stun: 30, link: 7, push: .04, x: 1 },
+  { kind: 'punch', mech: true, startup: 8, active: 3, recovery: 14, reach: 2.35, stun: 30, link: 7, push: .04, x: 1 },
+  { kind: 'punch', mech: true, startup: 9, active: 3, recovery: 17, reach: 2.40, stun: 34, link: 8, push: .04, x: 4 / 3 },
+  { kind: 'upper', mech: true, startup: 12, active: 4, recovery: 26, reach: 2.45, link: 4, up: .165, knock: 1, x: 2 },
+];
 export const fullCombo = r => COMBO.reduce((n, m, i) => n + Math.round(r.punch * m.x * wane(i + 1)), 0);

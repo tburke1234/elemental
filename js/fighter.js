@@ -7,26 +7,27 @@ import { ABILITIES, DOWN, ELEMENTS, RULES, ULTS } from './data.js';
 
 // The eight blows of the combo: animation and the frame it connects on.
 const BLOWS = [['jab', 6], ['cross', 7], ['hook', 9], ['upper', 9], ['ajab', 5], ['across', 5], ['ahook', 7], ['aslam', 9]];
+const SMASHED = [8, 8, 10, 12];                  // the four blows of the mech
 const last = a => ANIM[a][ANIM[a].length - 1][0], HALF = Math.PI / 2;
 
 /** Which animation a state shows, how far into it, and how fast to blend into it (steps). */
 function show(f, o) {
   switch (f.state) {
     case 'attack': {
-      const m = f.move; if (m.kind === 'dive') return ['dive', f.t, 4];
+      const m = f.move; if (m.kind === 'dive') return ['dive', f.t, 4]; if (f.mech > 0) { const a = 'smash' + m.step, hit = SMASHED[m.step]; return [a, f.t < m.startup ? f.t / m.startup * hit : hit + (f.t - m.startup) / (m.active + m.recovery) * (last(a) - hit), 4]; }
       const [a, hit] = BLOWS[m.step], end = m.active + m.recovery;
       return [a, f.t < m.startup ? f.t / m.startup * hit : hit + (f.t - m.startup) / end * (last(a) - hit), 4];
     }
-    case 'ability': if (f.ab === 'zigzag' && f.last && !f.gone) return ['zigzagEnd', f.t - f.last, 2]; if (f.ab === 'steelball' && f.last) return ['ballEnd', f.t - f.last, 2]; return [f.air && (f.ab === 'sawblade' || f.ab === 'zap') ? f.ab + 'Air' : f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.air && f.ab === 'shards' ? 'shardsAir' : f.air && ['rings', 'bomb', 'vapor', 'lavafist'].includes(f.ab) ? f.ab + 'Air' : f.ab === 'tunnel' && f.t > 10 && !f.gone ? 'tunnelUp' : f.ab === 'tunnel' && f.dive ? 'tunnelAir' : f.ab === 'phantom' && f.swept === 'hit' ? 'phantomEnd' : f.ab === 'lavacombo' ? f.caught ? 'lavacombo' : f.swept ? 'lavamiss' : 'lavarush' : f.ab === 'grab' && f.caught ? 'slam' : f.ab === 'glacier' ? 'spikes' : f.ab === 'vine' && f.caught ? 'haul' : f.ab === 'vine' && f.swept === 'home' ? 'vineEnd' : f.ab, f.ab === 'tunnel' && f.t > 10 && !f.gone || f.ab === 'lavacombo' && f.swept && !f.caught ? f.t - (f.last || 0) : f.t, f.ab === 'tunnel' || f.ab === 'lavacombo' ? 2 : 4];
+    case 'ability': if (f.ab === 'zigzag' && f.last && !f.gone) return ['zigzagEnd', f.t - f.last, 2]; if (f.ab === 'steelball' && f.last) return ['ballEnd', f.t - f.last, 2]; if (f.ab === 'rocketfist' && f.last) return ['fistback', f.t - f.last, 2]; if (f.ab === 'rocketfist' && f.t > 30) return ['fistwait', f.t, 5]; return [f.air && (f.ab === 'sawblade' || f.ab === 'zap' || f.ab === 'rocketfist') ? f.ab + 'Air' : f.air && f.ab === 'boulder' ? 'boulderAir' : f.air && f.ab === 'beam' ? 'beamAir' : f.air && f.ab === 'fireball' ? 'fireballAir' : f.air && f.ab === 'blade' ? 'bladeAir' : f.air && f.ab === 'shards' ? 'shardsAir' : f.air && ['rings', 'bomb', 'vapor', 'lavafist'].includes(f.ab) ? f.ab + 'Air' : f.ab === 'tunnel' && f.t > 10 && !f.gone ? 'tunnelUp' : f.ab === 'tunnel' && f.dive ? 'tunnelAir' : f.ab === 'phantom' && f.swept === 'hit' ? 'phantomEnd' : f.ab === 'lavacombo' ? f.caught ? 'lavacombo' : f.swept ? 'lavamiss' : 'lavarush' : f.ab === 'grab' && f.caught ? 'slam' : f.ab === 'glacier' ? 'spikes' : f.ab === 'vine' && f.caught ? 'haul' : f.ab === 'vine' && f.swept === 'home' ? 'vineEnd' : f.ab, f.ab === 'tunnel' && f.t > 10 && !f.gone || f.ab === 'lavacombo' && f.swept && !f.caught ? f.t - (f.last || 0) : f.t, f.ab === 'tunnel' || f.ab === 'lavacombo' ? 2 : 4];
     case 'guard': return o.blocked < 14 ? ['blockHit', o.blocked, 3] : ['block', f.t, 4];
     case 'hit': if (f.flat > 0) return ['flat', f.t, 2]; if (f.shock > 0) return ['shocked', o.time * 60, 2]; if (f.tow) return ['tow', f.t, 4]; return f.stun > 40 ? ['stagger', f.t, 3] : [f.hitStep === 2 ? 'hitM' : f.hitStep === 1 ? 'hitL' : 'hitH', f.t / f.stun * 26, 3];
     case 'held': return ['held', f.t, 4];
-    case 'launch': if (f.grip) return [f.grip === 1 || f.grip === 4 ? 'clump' : f.grip === 3 ? 'shocked' : 'dangle', o.time * 60, f.grip === 3 ? 2 : 6]; return f.slammed ? ['spiked', f.t, 3] : f.juggle && f.hitStep >= 0 ? ['juggle', f.t, 2] : [f.spin ? 'spin' : 'air', f.t, 4];
+    case 'launch': if (f.grip) return [f.grip === 1 || f.grip === 4 ? 'clump' : f.grip === 3 ? 'shocked' : f.grip === 5 ? 'clawed' : 'dangle', o.time * 60, f.grip === 3 ? 2 : 6]; return f.slammed ? ['spiked', f.t, 3] : f.juggle && f.hitStep >= 0 ? ['juggle', f.t, 2] : [f.spin ? 'spin' : 'air', f.t, 4];
     case 'ko': return f.y > 0 || f.t < 4 ? [f.spin ? 'spin' : 'air', f.t, 4] : ['down', f.t, 3];
     case 'down': return ['down', f.t, 5];
     case 'getup': return ['getup', f.t * 26 / DOWN.rise, 4];
     case 'dash': return [f.dashDir * f.face > 0 ? f.y > 0 ? 'adash' : 'dash' : 'bdash', f.t, 2];
-    case 'ult': return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky', blizzard: 'blizzard', titan: 'titan', orchard: 'orchard', colossus: 'colossus', eruption: 'eruption', sandworm: 'sandworm', thundergod: 'thundergod', megamagnet: 'megamagnet' }[f.r.ult] || 'ult', f.t, 3];
+    case 'ult': return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky', blizzard: 'blizzard', titan: 'titan', orchard: 'orchard', colossus: 'colossus', eruption: 'eruption', sandworm: 'sandworm', thundergod: 'thundergod', megamagnet: 'megamagnet', mechsuit: 'mechsuit' }[f.r.ult] || 'ult', f.t, 3];
     case 'bubble': return ['float', f.t, 6];
     case 'frozen': return ['frozen', f.t, 3];
     case 'win': return ['win', f.t, 10];

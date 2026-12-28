@@ -1,4 +1,4 @@
-// The elements as themselves, for the Mixing Lab: a ball of fire, a ball of water, a floating rock, a ball of wind and a ball of lightning.
+// The elements as themselves, for the Mixing Lab: a ball of fire, a ball of water, a floating rock, a ball of wind, a ball of lightning and a ball of steel in chains.
 // Each of them can also be pulled out into a stream that follows a path. mixer.js decides where they go.
 import * as THREE from 'three';
 import { ASSETS, SHARED, rockMaterial } from './golem.js';
@@ -6,10 +6,11 @@ import { soft } from './flow.js';
 import { Skin, tube, waterSkin, windSkin, flameSkin, fireBall } from './surface.js';
 import { AIR, DROP, EMBER, FLAME, WIND } from './flow.js';
 import { Arcs, hash } from './arcs.js';
+import { steel } from './steel.js';
 
 const TAU = Math.PI * 2, V = THREE.Vector3, rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = u => { u = clamp(u); return u * u * (3 - 2 * u); };
 const dice = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, P = new V(), Q = new V(), O = new THREE.Object3D(), C = new THREE.Color();
-const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4', lightning: '#ffe27a' };
+const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4', lightning: '#ffe27a', metal: '#cfe0f2' };
 
 export function makeEssence({ scene, flow, dust, small }) {
   const N = small ? 30 : 46, stage = new THREE.Group(); scene.add(stage);
@@ -126,6 +127,34 @@ void main(){ vec2 p = v * 1.5; float r = length(p) + 1e-4; if (r > 1.5) discard;
         for (let n = flow.many(.7 * k, dt); n--;) { const p = pts[2 + Math.random() * (N - 3) | 0]; flow.add(EMBER, p.x, p.y, p.z + .1, rnd(-3, 3), rnd(-3, 3), 0, rnd(.012, .028), rnd(.15, .45), { g: 2, drag: 2, stretch: .14 }); }
       },
       still() {}, end() { arcs.done(); }, off() { globe.visible = false; arcs.begin(); arcs.done(); },
+    };
+  };
+
+  // a ball of riveted plates that glows in the gaps, two chains that run around it, and splinters. The stream: three chains that wind around each other
+  make.metal = () => {
+    const uE = { value: 1 }, ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, small ? 5 : 7), steel('labball', { color: '#aebdcd', shine: .95, uniforms: { uE }, frag: `vec3 d=normalize(vO);float la=asin(clamp(d.y,-1.,1.))/3.14159*5.+.5,row=floor(la),fy=fract(la),cnt=row==0.?9.:abs(row)==1.?8.:5.,lo=(atan(d.z,d.x)/6.28318+.5)*cnt+mod(row,2.)*.5,fx=fract(lo),id=fract(sin(row*17.3+floor(lo)*7.1)*43.7);
+float wx=min(fx,1.-fx)*cos(asin(clamp(d.y,-.98,.98)))*6.28318/cnt,wy=min(fy,1.-fy)*.628,seam=min(wx,wy);base*=.62+.55*id;base=mix(vec3(.02,.018,.02),base,smoothstep(.018,.034,seam));float gap=smoothstep(.030,.0,seam);hot=vec3(1.7,.62,.10)*gap*uE*(.55+.45*sin(uTime*3.+id*20.));base*=1.+.5*smoothstep(.05,.036,seam)*step(.034,seam);
+float rv=length(vec2(wx-.085,wy-.085));base*=1.-.6*smoothstep(.040,.030,rv);base+=vec3(.55)*smoothstep(.030,.012,rv);` }));
+    ball.castShadow = true; ball.frustumCulled = false; stage.add(ball);
+    const M = small ? 22 : 30, linkG = new THREE.TorusGeometry(.5, .17, small ? 6 : 8, small ? 12 : 18), links = new THREE.InstancedMesh(linkG, steel('lablink', { color: '#c4d0dc', shine: 1 }), M * 3), chips = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), steel('labchip', { color: '#dfe8f2', shine: 1.1, flatShading: true }), small ? 24 : 40);
+    for (const m of [links, chips]) { m.castShadow = true; m.frustumCulled = false; m.visible = false; stage.add(m); } const T = new V(), X = new V(), Y = new V(), Zv = new V(), basis = new THREE.Matrix4(), S = new V(), at = new V(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), UP = new V(0, 0, 1); let t = 0, r0 = 0;
+    const along = (pts, u, out, tan) => { const f = clamp(u) * (N - 1), a = Math.min(N - 2, f | 0); out.lerpVectors(pts[a], pts[a + 1], f - a); tan.subVectors(pts[a + 1], pts[a]).normalize(); };
+    const turn = (tan, roll, out) => { X.copy(tan).normalize(); Y.crossVectors(UP, X); if (Y.lengthSq() < .01) Y.set(0, 1, 0); Y.normalize(); Zv.crossVectors(X, Y); basis.makeBasis(X, Y, Zv); return out.setFromRotationMatrix(basis).multiply(qb.setFromAxisAngle(T.set(1, 0, 0), roll)); };
+    const lay = (pts, w, k, r) => {
+      let long = 0; if (pts) for (let i = 1; i < N; i++) long += pts[i].distanceTo(pts[i - 1]);
+      for (let c = 0; c < 3; c++) for (let i = 0; i < M; i++) {
+        const n = c * M + i, R = r * [1.32, 1.5, 1.42][c], go = [1.1, -.9, .8][c], tip = [.42, -.95, 1.35][c], th = i / M * TAU + t * go, roll = i % 2 ? 1.57 : 0; let sz = R * TAU / M * .84, show = c < 2 ? 1 : 0; P.set(Math.cos(th) * R, Math.sin(th) * R * Math.sin(tip), Math.sin(th) * R * Math.cos(tip)).add(at); T.set(-Math.sin(th), Math.cos(th) * Math.sin(tip), Math.cos(th) * Math.cos(tip)); turn(T.clone(), roll, qa); O.quaternion.copy(qa); O.position.copy(P);
+        if (pts) { const u = (i / M + t * .22) % 1; along(pts, u, Q, S); const a = u * 8 + t * 3.2 + c / 3 * TAU, fat = w * .52 * Math.sin(Math.PI * clamp(.12 + u * .8)); X.set(-S.y, S.x, 0).normalize(); Q.addScaledVector(X, Math.cos(a) * fat); Q.z += Math.sin(a) * fat; S.addScaledVector(X, -Math.sin(a) * fat * 1.4); S.z += Math.cos(a) * fat * 1.4; turn(S.clone(), roll, P.set(0, 0, 0) && qa); const e = ease(k); O.position.lerp(Q, e); O.quaternion.slerp(qa, e); sz = sz + (clamp(long / M * .92, .06, .30) - sz) * e; show = show + (ease(u / .05) * ease((1 - u) / .05) - show) * e; }
+        O.scale.set(sz * 1.18, sz * .80, sz * .80).multiplyScalar(Math.max(.0001, r > .02 || pts ? show * (pts ? 1 : clamp(r / .4)) : 0)); O.updateMatrix(); links.setMatrixAt(n, O.matrix);
+      }
+      for (let i = 0; i < chips.count; i++) { const a = dice(i), b = dice(i + 40), c = dice(i + 90), th = a * TAU + t * (1 + b), R = r * (1.35 + .6 * b); P.set(Math.cos(th) * R, (c - .5) * r * 2.2 + Math.sin(t * 2 + i) * .1, Math.sin(th) * R * .8).add(at); if (pts) { const u = (a + t * (.35 + .3 * b)) % 1; along(pts, u, Q, S); Q.x += (b - .5) * w * 1.9; Q.y += (c - .5) * w * 1.9; Q.z += (dice(i + 7) - .5) * w * 1.6; P.lerp(Q, k); } const s = .018 + .040 * c * c; O.position.copy(P); O.rotation.set(t * (2 + 3 * a) + i, t * (2 + 3 * b), i); O.scale.set(s * 2.1, s, s * .5).multiplyScalar(r > .02 || pts ? 1 : .001); O.updateMatrix(); chips.setMatrixAt(i, O.matrix); }
+      for (const m of [links, chips]) { m.instanceMatrix.needsUpdate = true; m.visible = true; }
+    };
+    const spark = (x, y, z, vx, vy) => flow.add(EMBER, x, y, z, vx + rnd(-1.5, 1.5), vy + rnd(-.5, 2), 0, rnd(.010, .024), rnd(.25, .6), { g: 7, drag: .7, stretch: .12 });
+    return {
+      ball(p, r, dt) { t += dt; r0 = r; at.copy(p); ball.visible = r > .02; if (ball.visible) { ball.position.copy(p); ball.rotation.set(.22 + .1 * Math.sin(t * .7), t * .55, .1 * Math.sin(t * .9)); ball.scale.setScalar(r * .98); } uE.value = .8 + .3 * Math.sin(t * 2.3); lay(null, 0, 0, Math.max(r, .001)); flow.light(p.x, p.y, p.z + r + .8, COLOR.metal, 1.0 * r); flow.shine(p.x, r * 2.6, '#9db4cc', .20 * r); for (let n = flow.many(.16 * r, dt); n--;) { const a = rnd(0, TAU); spark(p.x + Math.cos(a) * r * 1.2, p.y + Math.sin(a) * r * .8, p.z + .3, -Math.sin(a) * 2, Math.cos(a) * 2); } },
+      flowing(pts, w, k, dt) { at.copy(pts[0]); lay(pts, w, k, Math.max(r0, .05)); const h = pts[N - 1]; flow.light(h.x, h.y, h.z + .7, COLOR.metal, 1.0 * k); for (let n = flow.many(.8 * k, dt); n--;) { const i = 2 + Math.random() * (N - 3) | 0, p = pts[i]; P.subVectors(p, pts[i - 1]).multiplyScalar(12); spark(p.x, p.y, p.z + .15, P.x, P.y); } },
+      still() {}, off() { ball.visible = links.visible = chips.visible = false; },
     };
   };
 
