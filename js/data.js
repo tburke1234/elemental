@@ -28,7 +28,7 @@ export const ELEMENTS = {
     colors: { c1: 0x2f9c7c, c2: 0xaef5da, spark: '#8df2cf', trail: '#d2fff0', dust: '#e2f5ed' },
     about: 'The same stone, with the wind inside it. He is the quickest on his feet, he is never where you left him, and he loves to blow people off the edge.' },
   // mix: the two elements that make this one in the Mixing Lab. Until then it is locked.
-  ice: { name: 'Ice', role: 'Freeze and shatter', hp: 1950, speed: 1.02, punch: 30, abilities: ['shards', 'prison', 'glacier', 'icequake'], ult: 'blizzard', mix: ['water', 'air'],
+  ice: { name: 'Ice', role: 'Freeze, shatter', hp: 1950, speed: 1.02, punch: 30, abilities: ['shards', 'prison', 'glacier', 'icequake'], ult: 'blizzard', mix: ['water', 'air'],
     colors: { c1: 0x62addf, c2: 0xe4f8ff, spark: '#c4f1ff', trail: '#eefbff', dust: '#eef8ff' },
     about: 'The same stone, frozen to the core. He slows you down, locks you in ice, and buries the whole map in snow.' },
   smoke: { name: 'Smoke', role: 'Hide and choke', hp: 1740, speed: 1.08, punch: 30, abilities: ['rings', 'bomb', 'vapor', 'phantom'], ult: 'titan', mix: ['fire', 'water'],
@@ -37,10 +37,10 @@ export const ELEMENTS = {
   nature: { name: 'Nature', role: 'Plants that fight', hp: 1850, speed: .98, punch: 30, abilities: ['chomper', 'swing', 'vine', 'flower'], ult: 'orchard', mix: ['earth', 'water'],
     colors: { c1: 0x2c7a1c, c2: 0xa8ee52, spark: '#9be24a', trail: '#d6f7a0', dust: '#d9dfae' },
     about: 'The same stone, with roots in every crack. His plants do half of the fighting: they bite, they grab, and they drink the life right out of you.' },
-  magma: { name: 'Magma', role: 'Brings the volcano', hp: 1920, speed: .94, punch: 31, abilities: ['lavafist', 'lavastomp', 'lavacombo', 'meteors'], ult: 'eruption', mix: ['earth', 'fire'],
+  magma: { name: 'Magma', role: 'Volcano power', hp: 1920, speed: .94, punch: 31, abilities: ['lavafist', 'lavastomp', 'lavacombo', 'meteors'], ult: 'eruption', mix: ['earth', 'fire'],
     colors: { c1: 0xd8380a, c2: 0xffd23f, lava: [0xb81603, 0xffc02e], spark: '#ff9a1c', trail: '#ffd98a', dust: '#b9a294' },
     about: 'The same stone, melted from the inside. His fists turn to lava, his stomps make the ground ripple, and in the end a whole mountain wakes up behind him.' },
-  sand: { name: 'Sand', role: 'Buries and blinds', hp: 2010, speed: 1.06, punch: 31, abilities: ['sandball', 'tunnel', 'sandtwist', 'sandstorm'], ult: 'sandworm', mix: ['earth', 'air'],
+  sand: { name: 'Sand', role: 'Buries, blinds', hp: 2010, speed: 1.06, punch: 31, abilities: ['sandball', 'tunnel', 'sandtwist', 'sandstorm'], ult: 'sandworm', mix: ['earth', 'air'],
     colors: { c1: 0xb98338, c2: 0xffe9b4, spark: '#efc774', trail: '#fff0c8', dust: '#e8cf9a' },
     about: 'The same stone, worn down by the wind. The ground belongs to him: he swims through it, he drowns you in it, and something very big lives below it.' },
   lightning: { name: 'Lightning', role: 'Zaps from far away', hp: 1900, speed: 1.16, punch: 30, abilities: ['zap', 'thunderfists', 'zigzag', 'bigstorm'], ult: 'thundergod', mix: ['fire', 'air'],
@@ -52,7 +52,7 @@ export const ELEMENTS = {
   robot: { name: 'Robot', role: 'Turns into a mech', hp: 2040, speed: .98, punch: 32, abilities: ['rocketfist', 'conveyor', 'laserfence', 'claw'], ult: 'mechsuit', mix: ['metal', 'lightning'],
     colors: { c1: 0x0f6f96, c2: 0x7df0ff, chip: true, spark: '#2fdcff', trail: '#c8fbff', dust: '#c3cad2' },
     about: 'The same stone, wired up from head to toe. His fists fly off, his floor moves, and when he has had enough of you he climbs into a giant mech.' },
-  shadow: { name: 'Shadow', role: 'Copies and curses', hp: 1820, speed: 1.1, punch: 30, abilities: ['sneak', 'clone', 'shadowhand', 'wisp'], ult: 'nightswarm', mix: ['smoke', 'earth'],
+  shadow: { name: 'Shadow', role: 'Copies and curses', hp: 1880, speed: 1.1, punch: 30, abilities: ['sneak', 'clone', 'shadowhand', 'wisp'], ult: 'nightswarm', mix: ['smoke', 'earth'],
     colors: { c1: 0x3b1a86, c2: 0xb68aff, lava: [0x10052c, 0x8d4dff], spark: '#a56bff', trail: '#d5bcff', dust: '#a99fbd' },
     about: 'The same stone, with the night locked inside it. He walks under you, there are two of him, and when all the lights go out it is not him you should be afraid of.' },
 };
@@ -179,9 +179,9 @@ Object.assign(ABILITIES, {
   megalaser: { name: 'Mega Laser', low: true, mech: true, text: 'Charges up his chest and fires one giant beam', cd: sec(16), ready: sec(3), total: 142, at: 44, time: 76, every: 9, reach: 13, r: .62, slope: .42, turn: .05, dmg: 27, stun: 24, push: .05, last: { knock: 1, up: .13 }, chip: .3, guard: 7, range: [1, 12] },
   // ---- Shadow
   // sink: he is in the floor. v: how fast he slides, far: how far at most, past: where he comes up behind them, boil: the floor boils this long before he does. fall: how fast he drops into it out of the air.
-  sneak: { name: 'Shadow Sneak', low: true, text: 'He sinks into the floor, slides right under them as a flat shadow and shoots up behind them with an uppercut. Nothing can touch him down there. Jump after them right away. In the air he drops into the floor first', cd: sec(6.2), total: 999, sink: 9, v: .27, most: 26, past: 1.0, boil: 9, r: 1.55, high: 1.05, after: 15, dmg: 78, knock: .25, up: .168, chip: .25, guard: 40, range: [1.3, 6.6], air: { at: 9, total: 999, float: 16, fall: .34 } },
+  sneak: { name: 'Shadow Sneak', low: true, text: 'He sinks into the floor, slides right under them as a flat shadow and shoots up behind them with an uppercut. Nothing can touch him down there. Jump after them right away. In the air he drops into the floor first', cd: sec(6.2), total: 999, sink: 9, v: .27, most: 26, past: 1.0, boil: 9, r: 1.55, high: 1.05, after: 15, dmg: 86, knock: .25, up: .168, chip: .25, guard: 40, range: [1.3, 6.6], air: { at: 9, total: 999, float: 16, fall: .34 } },
   // at: it steps out. time: how long it stays, share: how much of his damage it does, echo: this many steps after him. wait: how long until he can swap with it.
-  clone: { name: 'Shadow Clone', text: 'A see-through copy of him steps out of his shadow. It gets behind them all by itself and does every punch and every move he does. Press it again to swap places with it, so they never know which one is really him', cd: sec(17), ready: sec(2), total: 30, at: 14, time: sec(11), share: .4, echo: 2, reach: 1.8, stun: 15, wait: 40, speed: 1.35, hits: 'Every hit of the copy does 40% of his own', range: [0, 9] },
+  clone: { name: 'Shadow Clone', text: 'A see-through copy of him steps out of his shadow. It gets behind them all by itself and does every punch and every move he does. Press it again to swap places with it, so they never know which one is really him', cd: sec(17), ready: sec(2), total: 30, at: 14, time: sec(11), share: .5, echo: 2, reach: 1.8, stun: 15, wait: 40, speed: 1.35, hits: 'Every hit of the copy does half of his own', range: [0, 9] },
   cloneswap: { name: 'Swap', text: 'He and his copy change places', cd: 40, total: 13, at: 4, range: [0, 12], air: { at: 4, total: 13, float: 12 } },
   // up: the hand comes out. lock: for the last of that the pool no longer follows them, v: how fast it does. r, high: who it gets. hold, sink: it closes, and drags them down. squeeze: three times down there. out: it throws them back up.
   shadowhand: { name: 'Shadow Hand', low: true, text: 'A pool of shadow opens under them. A giant hand shoots out of it, grabs them, drags them under the floor and crushes them down there. Then it throws them back out. A block doesn\'t stop it. Get out of the pool, or jump', cd: sec(16), ready: sec(5), total: 40, at: 12, up: 47, lock: 19, v: .115, r: .95, high: 1.35, grab: 30, hold: 15, sink: 15, squeeze: [44, 58, 72], crush: 24, out: 90, throw: { dmg: 95, knock: .5, up: .2 }, twin: 1.35, fade: 40, hits: '30 damage when it grabs them, 24 for each squeeze, and 95 when it throws them out', range: [0, 8] },

@@ -1,16 +1,18 @@
-// The elements as themselves, for the Mixing Lab: a ball of fire, a ball of water, a floating rock, a ball of wind, a ball of lightning, a ball of steel in chains and a ball of smoke.
+// The elements as themselves, for the Mixing Lab: a ball of fire, a ball of water, a floating rock, a ball of wind, a ball of lightning, a ball of steel in chains, a ball of smoke, and the mixed ones.
 // Each of them can also be pulled out into a stream that follows a path. mixer.js decides where they go.
 import * as THREE from 'three';
 import { ASSETS, SHARED, rockMaterial } from './golem.js';
 import { soft } from './flow.js';
 import { Skin, tube, waterSkin, windSkin, flameSkin, fireBall } from './surface.js';
-import { AIR, DROP, EMBER, FLAME, SMOKE, WIND } from './flow.js';
+import { AIR, DROP, EMBER, FLAME, SMOKE, SNOW, WIND, noise } from './flow.js';
 import { Arcs, hash } from './arcs.js';
-import { steel } from './steel.js';
+import { block, steel } from './steel.js';
+import { iceMat, thorn } from './ice.js';
+import { ELEMENTS } from './data.js';
 
 const TAU = Math.PI * 2, V = THREE.Vector3, rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = u => { u = clamp(u); return u * u * (3 - 2 * u); };
 const dice = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, P = new V(), Q = new V(), O = new THREE.Object3D(), C = new THREE.Color();
-const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4', lightning: '#ffe27a', metal: '#cfe0f2', smoke: '#b9aee6' };
+const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4', lightning: '#ffe27a', metal: '#cfe0f2', smoke: '#b9aee6', ice: '#a5e6ff', nature: '#8fe04a', magma: '#ff6a1c', sand: '#ffcf7a', robot: '#4fe0ff', shadow: '#a56bff' };
 
 export function makeEssence({ scene, flow, dust, small }) {
   const N = small ? 30 : 46, stage = new THREE.Group(); scene.add(stage);
@@ -73,9 +75,13 @@ export function makeEssence({ scene, flow, dust, small }) {
         still() { jets.forEach(s => s.hide()); }, off() { body.hide(); heart.hide(); jets.forEach(s => s.hide()); bands.forEach(b => b.hide()); },
       };
     },
-    earth() {
-      const own = { uDamage: { value: .85 }, uFlash: { value: 0 }, uFlashC: { value: new THREE.Color('#fff') }, uGlowK: { value: 1.4 }, uCharge: { value: .5 } }, tone = { a: 0x8a7560, b: 0x66574a, c1: 0xff9a34, c2: 0xffd27a }, mat = rockMaterial(tone, 'A', own), rockM = rockMaterial({ a: 0xffffff, b: 0x6f5f52, c1: 0x9a6b3c, c2: 0xd9b27c }, 'A'), big = new THREE.Mesh(ASSETS.geos.boulder, mat); big.castShadow = true; big.frustumCulled = false; stage.add(big);
-      const COUNT = small ? 34 : 60, sets = ['rub0', 'rub1', 'rub2'].map(g => { const m = new THREE.InstancedMesh(ASSETS.geos[g], rockM, COUNT / 3 | 0); m.castShadow = true; m.frustumCulled = false; m.visible = false; stage.add(m); for (let i = 0; i < m.count; i++) m.setColorAt(i, C.setHex([0x8a7560, 0x6d5f55, 0xa19481][i % 3])); return m; }), size = sets.map(m => { m.geometry.computeBoundingSphere(); return m.geometry.boundingSphere.radius || .1; }), full = (ASSETS.geos.boulder.boundingSphere || { radius: .5 }).radius; let t = 0, r0 = 0, at = new V();
+    earth: () => rocky({ tone: { a: 0x8a7560, b: 0x66574a, c1: 0xff9a34, c2: 0xffd27a }, bits: [0x8a7560, 0x6d5f55, 0xa19481], glow: 1.4, color: COLOR.earth, shine: '#c98a3a', much: .8 }),
+    magma: () => rocky({ tone: { a: 0x2b2220, b: 0x191413, c1: 0xff4208, c2: 0xffb21e }, bits: [0x3a2d29, 0x241c1a, 0x4b3a33], glow: 5.2, torn: 1.12, color: COLOR.magma, shine: '#ff5a14', much: .8, hot: true }),
+  };
+  /** A rock that light shines out of, in a ring of stones. */
+  function rocky(o) {
+      const own = { uDamage: { value: o.torn || .85 }, uFlash: { value: 0 }, uFlashC: { value: new THREE.Color('#fff') }, uGlowK: { value: o.glow }, uCharge: { value: .5 } }, mat = rockMaterial(o.tone, 'A', own), rockM = rockMaterial({ a: 0xffffff, b: 0x6f5f52, c1: 0x9a6b3c, c2: 0xd9b27c }, 'A'), big = new THREE.Mesh(ASSETS.geos.boulder, mat); big.castShadow = true; big.frustumCulled = false; stage.add(big);
+      const COUNT = small ? 34 : 60, sets = ['rub0', 'rub1', 'rub2'].map(g => { const m = new THREE.InstancedMesh(ASSETS.geos[g], rockM, COUNT / 3 | 0); m.castShadow = true; m.frustumCulled = false; m.visible = false; stage.add(m); for (let i = 0; i < m.count; i++) m.setColorAt(i, C.setHex(o.bits[i % 3])); return m; }), size = sets.map(m => { m.geometry.computeBoundingSphere(); return m.geometry.boundingSphere.radius || .1; }), full = (ASSETS.geos.boulder.boundingSphere || { radius: .5 }).radius; let t = 0, r0 = 0, at = new V();
       // every stone is either in the ring around the rock (out 0) or on its way along the stream (out 1)
       const lay = (pts, w, k, r) => sets.forEach((m, g) => {
         for (let i = 0; i < m.count; i++) {
@@ -85,14 +91,13 @@ export function makeEssence({ scene, flow, dust, small }) {
         } m.instanceMatrix.needsUpdate = true; m.visible = true; });
       return {
         ball(p, r, dt) {
-          t += dt; r0 = r; at.copy(p); big.visible = r > .02; if (big.visible) { big.position.copy(p); big.rotation.set(.25 + .1 * Math.sin(t * .7), t * .45, .12 * Math.sin(t * .9)); big.scale.setScalar(r * 1.12 / full); } own.uCharge.value = .45 + .25 * Math.sin(t * 3); lay(null, 0, 0, Math.max(r, .001)); flow.light(p.x, p.y, p.z + r + .7, COLOR.earth, .8 * r); flow.shine(p.x, r * 2.6, '#c98a3a', .22 * r);
-          if (Math.random() < dt * 9 * r) dust(p.x + rnd(-1, 1) * r, p.y - r * .8, .4);
+          t += dt; r0 = r; at.copy(p); big.visible = r > .02; if (big.visible) { big.position.copy(p); big.rotation.set(.25 + .1 * Math.sin(t * .7), t * .45, .12 * Math.sin(t * .9)); big.scale.setScalar(r * 1.12 / full); } own.uCharge.value = .45 + .25 * Math.sin(t * 3); lay(null, 0, 0, Math.max(r, .001)); flow.light(p.x, p.y, p.z + r + .7, o.color, o.much * r); flow.shine(p.x, r * 2.6, o.shine, .28 * o.much * r);
+          if (o.hot) { for (let n = flow.many(.5 * r, dt); n--;) { const a = rnd(0, TAU); flow.add(EMBER, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, p.z + rnd(-.2, .4), Math.cos(a) * .8, Math.sin(a) * .5 + 1.4, 0, rnd(.014, .034), rnd(.6, 1.3), { g: -1, drag: .9, turb: 8, stretch: .1 }); } } else if (Math.random() < dt * 9 * r) dust(p.x + rnd(-1, 1) * r, p.y - r * .8, .4);
         },
-        flowing(pts, w, k, dt) { at.copy(pts[0]); lay(pts, w, k, Math.max(r0, .05)); flow.light(pts[N - 1].x, pts[N - 1].y, pts[N - 1].z + .7, COLOR.earth, .8 * k); for (let n = flow.many(.5 * k, dt); n--;) { const p = pts[2 + Math.random() * (N - 3) | 0]; dust(p.x + rnd(-.2, .2), p.y + rnd(-.2, .2), .45); } },
+        flowing(pts, w, k, dt) { at.copy(pts[0]); lay(pts, w, k, Math.max(r0, .05)); flow.light(pts[N - 1].x, pts[N - 1].y, pts[N - 1].z + .7, o.color, o.much * k); for (let n = flow.many(.5 * k, dt); n--;) { const p = pts[2 + Math.random() * (N - 3) | 0]; dust(p.x + rnd(-.2, .2), p.y + rnd(-.2, .2), .45); } },
         still() {}, off() { big.visible = false; sets.forEach(m => { m.visible = false; }); },
       };
-    },
-  };
+  }
 
   // the ball is drawn as one picture: dark blue glass, a white-hot heart, and threads of light that wander from the heart to the glass
   const PLASMA = `varying vec2 v; uniform float uT, uS; uniform sampler2D uN;
@@ -163,7 +168,7 @@ float rv=length(vec2(wx-.085,wy-.085));base*=1.-.6*smoothstep(.040,.030,rv);base
     const uT = { value: 0 }, uM = { value: soft() }, film = { transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
     const TONE = `vec3 tone(float l,float g){vec3 C=mix(vec3(.022,.019,.032),vec3(.100,.090,.130),smoothstep(0.,.34,l));C=mix(C,vec3(.29,.265,.36),smoothstep(.24,.66,l));C=mix(C,vec3(.72,.67,.84),smoothstep(.62,1.02,l));return C*(1.-.8*min(1.,g))+vec3(1.9,.42,.04)*g+vec3(1.4,.9,.3)*smoothstep(.7,1.2,g);}float fold(vec4 A,vec4 B){return (.42-abs(A.z*2.-1.))*.95+(.42-abs(B.x*2.-1.))*.60;}`, END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
     const ball = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...film, uniforms: { uT, uM }, vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 v;uniform sampler2D uM;uniform float uT;${TONE}
-void main(){vec2 p=v*1.5;float r=length(p),z=sqrt(max(1.-r*r*.8,.02));vec2 c=p/(1.+z)*1.5;vec4 w=texture2D(uM,c*.20+vec2(uT*.02,-uT*.04));vec2 q=c*.36+(w.xy-.5)*.30+vec2(uT*.025,-uT*.055),q1=q+vec2(-.030,.050);vec4 A=texture2D(uM,q),B=texture2D(uM,q*2.1+vec2(uT*.03,-uT*.09)),A1=texture2D(uM,q1),B1=texture2D(uM,q1*2.1+vec2(uT*.03,-uT*.09));float n=fold(A,B),n1=fold(A1,B1),e=1.-r+n*.52;
+void main(){vec2 p=v*1.5;float r=length(p),z=sqrt(max(1.-r*r*.8,.02));vec2 c=p/(1.+z)*1.5;vec4 w=texture2D(uM,c*.20+vec2(uT*.02,-uT*.04));vec2 q=c*.36+(w.xy-.5)*.30+vec2(uT*.025,-uT*.055),q1=q+vec2(-.030,.050);vec4 A=texture2D(uM,q),B=texture2D(uM,q*2.1+vec2(uT*.03,-uT*.09)),A1=texture2D(uM,q1),B1=texture2D(uM,q1*2.1+vec2(uT*.03,-uT*.09));float n=fold(A,B),n1=fold(A1,B1),e=(1.-r)*1.9+n*.52;
 float cov=smoothstep(0.,.20,e);if(cov<.006)discard;vec3 N=normalize(vec3(p,z));float l=clamp(dot(N,normalize(vec3(-.45,.75,.48)))*.40+.30+(n-n1)*1.05+n*.22,0.,1.),g=smoothstep(.02,.34,-n)*smoothstep(.45,.70,B.y*.6+A.y*.4)*smoothstep(1.,.35,r)*(.75+.25*sin(uT*2.3+A.w*20.));gl_FragColor=vec4(tone(l,g),1.);${END}gl_FragColor=vec4(gl_FragColor.rgb*cov,cov*.97);}` })); ball.renderOrder = 5; ball.frustumCulled = false; stage.add(ball);
     const band = () => new THREE.ShaderMaterial({ ...film, uniforms: { uT, uM }, vertexShader: 'attribute vec3 aF;varying vec3 vF;varying vec2 vU;void main(){vF=aF;vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 vF;varying vec2 vU;uniform sampler2D uM;uniform float uT;${TONE}
 void main(){vec2 q=vU*vec2(.34,.50)+vec2(-uT*.42,vF.z);q+=(texture2D(uM,q*.5+vec2(-uT*.10,.3)).xy-.5)*.22;vec2 q1=q+vec2(-.028,.050);vec4 A=texture2D(uM,q),B=texture2D(uM,q*2.1-vec2(uT*.30,.2)),A1=texture2D(uM,q1),B1=texture2D(uM,q1*2.1-vec2(uT*.30,.2));float n=fold(A,B),n1=fold(A1,B1),e=vF.x+n*.62,cov=smoothstep(0.,.26,e)*vF.y;if(cov<.006)discard;float l=clamp(.36+(n-n1)*1.05+n*.25+vU.y*.5,0.,1.),g=smoothstep(.02,.34,-n)*smoothstep(.45,.70,B.y*.6+A.y*.4)*smoothstep(.1,.7,vF.x);gl_FragColor=vec4(tone(l,g),1.);${END}gl_FragColor=vec4(gl_FragColor.rgb*cov,cov*.96);}` });
@@ -178,10 +183,74 @@ void main(){vec2 q=vU*vec2(.34,.50)+vec2(-uT*.42,vF.z);q+=(texture2D(uM,q*.5+vec
     };
   };
 
-  const have = {}, was = [null, null], get = (k, el) => { const n = k + el; if (!have[n]) { have[n] = make[el](); have[n].off(); } return have[n]; }, api = {
+  // ---------- the mixed ones: only as balls, until one of them is part of a mix itself ----------
+  /** The same directions all around, evenly spread. */
+  const around = n => Array.from({ length: n }, (_, i) => { const y = 1 - 2 * (i + .5) / n, a = i * 2.39996, q = Math.sqrt(1 - y * y); return new V(Math.cos(a) * q, y, Math.sin(a) * q); }), UP = new V(0, 1, 0);
+  const group = () => { const g = new THREE.Group(); g.visible = false; stage.add(g); return g; }, crowd = (g, geo, mat, n, shadow = true) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.castShadow = shadow; g.add(m); return m; };
+  const only = (ball, off) => ({ ball, flowing() {}, still() {}, off });
+  // ice: a star of crystals, with splinters that drift around it
+  make.ice = () => {
+    const g = group(), mat = iceMat({ clear: .16, glow: .10 }), D = around(26), star = [3, 8].map((s, q) => { const m = crowd(g, thorn(s), mat, 13); for (let i = 0; i < 13; i++) { const n = i * 2 + q, l = .78 + .50 * dice(n + 4) ** 1.5, w = 1.05 + .55 * dice(n + 9); O.position.set(0, 0, 0); O.quaternion.setFromUnitVectors(UP, D[n]); O.scale.set(w, l, w); O.updateMatrix(); m.setMatrixAt(i, O.matrix); } return m; }), bitsM = crowd(stage, thorn(5), mat, 16); bitsM.visible = false; let t = 0; star[0].renderOrder = 5;
+    return only((p, r, dt) => {
+      t += dt; g.visible = bitsM.visible = r > .02; if (!g.visible) return; g.position.copy(p); g.rotation.set(.25 + .1 * Math.sin(t * .6), t * .35, .1 * Math.sin(t * .8)); g.scale.setScalar(r * 1.02);
+      for (let i = 0; i < 16; i++) { const a = dice(i) * TAU + t * (.5 + .5 * dice(i + 30)), R = r * (1.35 + .35 * dice(i + 60)), tip = i % 2 ? .4 : -.3; O.position.set(Math.cos(a) * R, Math.sin(a) * R * Math.sin(tip) + (dice(i + 7) - .5) * r * .5, Math.sin(a) * R * Math.cos(tip)).add(p); O.rotation.set(t + i, t * 1.3 + i * 2, i); const s = r * (.12 + .16 * dice(i + 90)); O.scale.set(s * 1.4, s * 1.5, s * 1.4); O.updateMatrix(); bitsM.setMatrixAt(i, O.matrix); } bitsM.instanceMatrix.needsUpdate = true;
+      flow.light(p.x, p.y, p.z + r + .7, COLOR.ice, .7 * r); flow.shine(p.x, r * 2.7, '#7ad0ff', .24 * r); for (let n = flow.many(.45 * r, dt); n--;) { const a = rnd(0, TAU); flow.add(SNOW, p.x + Math.cos(a) * r * 1.1, p.y + Math.sin(a) * r * 1.1, p.z + rnd(-.2, .5), rnd(-.2, .2), rnd(-.5, .1), 0, rnd(.012, .030), rnd(.8, 1.6), { g: .3, drag: .6, turb: 1.5 }); }
+    }, () => { g.visible = bitsM.visible = false; });
+  };
+  // nature: a ball of leaves with flowers in it
+  make.nature = () => {
+    const g = group(), petal = (l, w, bend, cup) => { const P = [], rows = [[0, .0], [.22, .72], [.50, 1], [.78, .66], [1, 0]].map(([u, k]) => [-1, 0, 1].map(s => [s * w * k, bend * u * u + cup * Math.abs(s) * k, u * l])); for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const a = rows[i][j], b = rows[i][j + 1], c = rows[i + 1][j], d = rows[i + 1][j + 1]; P.push(...a, ...c, ...b, ...b, ...c, ...d); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.computeVertexNormals(); return q; };
+    const COUNT = small ? 150 : 230, mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .55, side: THREE.DoubleSide, flatShading: true }), leaves = crowd(g, petal(.52, .15, .16, .05), mat, COUNT), D = around(COUNT), X = new V(), Y = new V(), Z = new V(), M = new THREE.Matrix4(), GREEN = ['#2f7a1c', '#4a9c24', '#6fbf2e', '#9ad93f', '#24601a'];
+    const lay = (m, i, d, turn, lift, s) => { Y.copy(d); X.crossVectors(Math.abs(d.y) > .9 ? new V(1, 0, 0) : UP, Y).normalize(); Z.crossVectors(X, Y); O.position.copy(d).multiplyScalar(lift); M.makeBasis(X, Y, Z); O.quaternion.setFromRotationMatrix(M); O.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(UP, turn)).multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), -.42)); O.scale.setScalar(s); O.updateMatrix(); m.setMatrixAt(i, O.matrix); };
+    for (let i = 0; i < COUNT; i++) { lay(leaves, i, D[i], dice(i) * TAU, .74 + .14 * dice(i + 40), .75 + .55 * dice(i + 80)); leaves.setColorAt(i, C.set(GREEN[i * 7 % 5])); }
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(.80, 2), new THREE.MeshStandardMaterial({ color: '#173d12', roughness: .9 })); g.add(core);
+    const F = around(9), blooms = crowd(g, petal(.30, .13, -.02, .05), mat, 9 * 6), hearts = crowd(g, new THREE.IcosahedronGeometry(.062, 1), new THREE.MeshStandardMaterial({ color: '#ffd23a', roughness: .5, emissive: '#7a4a00' }), 9); F.forEach((d, i) => { for (let j = 0; j < 6; j++) { lay(blooms, i * 6 + j, d, j / 6 * TAU + i, 1.02, 1); blooms.setColorAt(i * 6 + j, C.set(['#ff7ab8', '#ff9ccb', '#f25a9e'][(i + j) % 3])); } O.position.copy(d).multiplyScalar(1.07); O.scale.setScalar(1); O.updateMatrix(); hearts.setMatrixAt(i, O.matrix); });
+    let t = 0; return only((p, r, dt) => {
+      t += dt; g.visible = r > .02; if (!g.visible) return; g.position.copy(p); g.rotation.set(.30 + .12 * Math.sin(t * .7), t * .38, .12 * Math.sin(t * .9)); g.scale.setScalar(r * .98 * (1 + .015 * Math.sin(t * 2.2)));
+      flow.light(p.x, p.y, p.z + r + .7, '#e8ffb8', .8 * r); flow.shine(p.x, r * 2.6, '#7bd23a', .22 * r); for (let n = flow.many(.18 * r, dt); n--;) { const a = rnd(0, TAU); flow.add(EMBER, p.x + Math.cos(a) * r * 1.1, p.y + Math.sin(a) * r, p.z + rnd(0, .4), rnd(-.2, .2), rnd(.1, .6), 0, rnd(.010, .020), rnd(1, 2), { g: -.2, drag: .6, turb: 4 }); }
+    }, () => { g.visible = false; });
+  };
+  // robot: a ball of steel blocks around something that glows. Blocks push out and slide back in
+  make.robot = () => {
+    const g = group(), cells = []; for (let x = -2; x < 3; x++) for (let y = -2; y < 3; y++) for (let z = -2; z < 3; z++) { const l = Math.hypot(x, y, z); if (l < 2.46 && l > 1.1) cells.push(new V(x, y, z)); }
+    const m = crowd(g, block(1, 1, 1, .10), steel('labcube', { color: '#ffffff', metalness: .55, roughness: .42, shine: .75 }), cells.length), core = new THREE.Mesh(new THREE.IcosahedronGeometry(.74, 3), new THREE.MeshBasicMaterial({ color: new THREE.Color(.25, 2.3, 3.0) })); g.add(core); cells.forEach((c, i) => m.setColorAt(i, C.set(i % 11 === 3 ? '#ff8a1c' : ['#4a5a6c', '#2e3946', '#64788e'][i * 5 % 3]))); let t = 0;
+    return only((p, r, dt) => {
+      t += dt; g.visible = r > .02; if (!g.visible) return; g.position.copy(p); g.rotation.set(.42 + .1 * Math.sin(t * .6), t * .42, .1 * Math.sin(t * .8)); g.scale.setScalar(r * 1.0); const cell = .405;
+      cells.forEach((c, i) => { const w = Math.sin(t * (.9 + .5 * dice(i)) + dice(i + 20) * TAU), out = ease((w - .55) / .3) * .55 * (dice(i + 50) > .45 ? 1 : 0); O.position.copy(c).multiplyScalar(cell); P.copy(c).normalize(); O.position.addScaledVector(P, out * cell); O.rotation.set(0, 0, 0); O.scale.setScalar(cell * .85); O.updateMatrix(); m.setMatrixAt(i, O.matrix); }); m.instanceMatrix.needsUpdate = true; core.material.color.setRGB(.2, 2.1 + .5 * Math.sin(t * 5), 2.8 + .5 * Math.sin(t * 5));
+      flow.light(p.x, p.y, p.z + r + .7, COLOR.robot, .9 * r); flow.shine(p.x, r * 2.7, '#28d2f6', .26 * r);
+    }, () => { g.visible = false; });
+  };
+  const PIC = (uniforms, body) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: 0 }, uM: { value: soft() }, uN: { value: noise() }, ...uniforms }, vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 v;uniform sampler2D uM,uN;uniform float uT;\n${body}` })); m.frustumCulled = false; m.visible = false; m.renderOrder = 5; stage.add(m); return m; };
+  // sand: a ball with ripples that wander over it, and a ring of blown sand around it
+  make.sand = () => {
+    const m = PIC({}, `float dune(vec3 d,float w){return sin(d.y*15.+w*5.+d.x*2.5-uT*.9);}
+void main(){vec2 p=v*1.75;float r=length(p);vec3 L=vec3(0.);float al=0.;vec2 e=vec2(p.x+p.y*.28,(p.y-p.x*.28)*3.6);float q=length(e),a=atan(e.y,e.x+1e-5);vec4 g=texture2D(uM,vec2(a*.4774+uT*.16-q*.22,q*.62)),h=texture2D(uN,vec2(a*.955+uT*.34-q*.3,q*1.9));float ring=smoothstep(1.12,1.24,q)*(1.-smoothstep(1.44,1.70,q))*smoothstep(.36,.66,g.x*.55+h.y*.45),front=step(e.y,0.);
+vec3 RC=mix(vec3(.52,.30,.10),vec3(1.05,.76,.38),clamp(g.y*.6+h.x*.6,0.,1.));
+if(r<1.){float z=sqrt(max(1.-r*r,0.));vec3 N=vec3(p,z);float c=cos(uT*.35),s=sin(uT*.35);vec3 d=vec3(N.x*c+N.z*s,N.y*.95+N.z*.18,N.z*c-N.x*s);float w=texture2D(uM,vec2(atan(d.z,d.x+1e-5)*.3183,d.y*.32)).x,w2=texture2D(uM,d.xy*.42+d.z*.31).y,k=dune(d,w),k2=dune(d+vec3(.02,.045,0.),w),l=clamp(dot(N,normalize(vec3(-.45,.72,.52)))*.55+.40+(k-k2)*.55+(w2-.5)*.35,0.,1.),gr=texture2D(uN,d.xy*2.3+d.z*1.7).z;
+L=mix(vec3(.17,.085,.030),vec3(.62,.38,.15),smoothstep(.08,.55,l));L=mix(L,vec3(1.10,.84,.47),smoothstep(.5,.98,l));L*=.82+.36*gr;L+=vec3(1.,.72,.35)*pow(clamp(1.-z,0.,1.),2.6)*.55;L*=1.-.35*smoothstep(1.02,1.12,q)*(1.-smoothstep(1.4,1.7,q))*front;al=smoothstep(1.,.975,r);L*=al;}
+float ro=ring*mix(1.-al,1.,front)*.92;L=mix(L,RC,ro);al=max(al,ro);if(al<.004)discard;gl_FragColor=vec4(L/max(al,.001),1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+gl_FragColor=vec4(gl_FragColor.rgb*al,al);}`);
+    return only((p, r, dt) => { m.material.uniforms.uT.value += dt; m.visible = r > .02; if (!m.visible) return; m.position.copy(p); m.scale.setScalar(r * 1.75); flow.light(p.x, p.y, p.z + r + .7, COLOR.sand, .7 * r); flow.shine(p.x, r * 2.7, '#e0a850', .24 * r); if (Math.random() < dt * 12 * r) dust(p.x + rnd(-1.2, 1.2) * r, p.y - r * .5, .4); }, () => { m.visible = false; });
+  };
+  // shadow: ink that rolls over itself, and something that looks out of it
+  make.shadow = () => {
+    const uE = { value: new THREE.Vector4(0, 0, 1, 0) }, m = PIC({ uE }, `uniform vec4 uE;float fold(vec4 A,vec4 B){return (.42-abs(A.z*2.-1.))*.95+(.42-abs(B.x*2.-1.))*.60;}
+void main(){vec2 p=v*1.55;float r=length(p),z=sqrt(max(1.-r*r*.8,.02));vec2 c=p/(1.+z)*1.5;vec4 w=texture2D(uM,c*.20+vec2(uT*.03,-uT*.05));float tw=(1.-min(r,1.))*1.2+uT*.12,cs=cos(tw),sn=sin(tw);vec2 k=mat2(cs,-sn,sn,cs)*c,q=k*.36+(w.xy-.5)*.42+vec2(uT*.03,-uT*.06),q1=q+vec2(-.030,.050);vec4 A=texture2D(uM,q),B=texture2D(uM,q*2.1+vec2(uT*.05,-uT*.12)),A1=texture2D(uM,q1),B1=texture2D(uM,q1*2.1+vec2(uT*.05,-uT*.12));float n=fold(A,B),n1=fold(A1,B1),e=(1.-r)*1.5+n*.62;
+float cov=smoothstep(0.,.06,e);if(cov<.006)discard;vec3 N=normalize(vec3(p,z));float l=clamp(dot(N,normalize(vec3(-.45,.75,.48)))*.40+.26+(n-n1)*1.1+n*.22,0.,1.);vec3 C=mix(vec3(.003,.0015,.007),vec3(.012,.005,.030),smoothstep(0.,.42,l));C=mix(C,vec3(.050,.021,.135),smoothstep(.38,.84,l));C=mix(C,vec3(.20,.09,.52),smoothstep(.80,1.10,l));
+C+=vec3(.70,.27,1.85)*smoothstep(.0,.06,e)*(1.-smoothstep(.07,.26,e))*(.35+.75*B.w);float g=smoothstep(.06,.36,-n)*smoothstep(.50,.72,B.y*.6+A.y*.4)*smoothstep(1.,.3,r);C+=vec3(.55,.20,1.5)*g;
+vec2 y=p-uE.xy;y.x=abs(y.x)-.25;float dd=y.y-y.x*.42,s=length(vec2(y.x*6.2,dd*11./max(uE.z,.05))),ha=exp(-dot(y,y)*22.);C+=vec3(.45,.16,1.2)*ha*.55*uE.z;C=mix(C,mix(vec3(1.5,.9,2.8),vec3(2.7,2.4,3.),1.-smoothstep(0.,.8,s)),1.-smoothstep(.85,1.05,s));gl_FragColor=vec4(C,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+gl_FragColor=vec4(gl_FragColor.rgb*cov,cov*.98);}`); let t = 0;
+    return only((p, r, dt) => { t += dt; m.material.uniforms.uT.value = t; m.visible = r > .02; if (!m.visible) return; const b = t % 3.7, lid = b < .16 ? Math.abs(b - .08) / .08 : 1; uE.value.set(.16 * Math.sin(t * .8) + .06 * Math.sin(t * 2.3), .08 + .06 * Math.sin(t * 1.1), lid, 0); m.position.copy(p); m.scale.setScalar(r * 1.62); flow.light(p.x, p.y, p.z + r + .7, COLOR.shadow, .7 * r); flow.shine(p.x, r * 2.8, '#7a3dff', .24 * r); for (let n = flow.many(.25 * r, dt); n--;) { const a = rnd(0, TAU); flow.add(EMBER, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, p.z + .2, Math.cos(a) * .5, rnd(.2, 1), 0, rnd(.012, .024), rnd(.5, 1.1), { g: -.5, drag: .9, turb: 8, stretch: .1 }); } }, () => { m.visible = false; });
+  };
+
+  const have = {}, was = [null, null], PARTS = new Set(Object.values(ELEMENTS).flatMap(e => e.mix || [])), get = (k, el) => { const n = k + el; if (!have[n]) { have[n] = make[el](); have[n].off(); } return have[n]; }, api = {
     N, COLOR,
     /** Everything there is, once, so that nothing has to be prepared while it moves. */
-    ready() { for (const el of Object.keys(make)) for (const k of [0, 1]) get(k, el); },
+    ready() { for (const el of PARTS) for (const k of [0, 1]) get(k, el); },
     /** One element, for this picture. k: which of the two. p: where the ball is, r: how big. pts, w, much: the stream, if there is one. */
     show(k, el, p, r, dt, pts = null, w = 0, much = 1) { if (was[k] && was[k] !== el) get(k, was[k]).off(); was[k] = el; const b = get(k, el); b.ball(p, r, dt); if (pts) b.flowing(pts, w, much, dt); else b.still(); b.end?.(); },
     hide() { for (const k of [0, 1]) if (was[k]) { get(k, was[k]).off(); was[k] = null; } },

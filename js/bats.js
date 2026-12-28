@@ -30,8 +30,8 @@ vO=position;vS=vec2(aP.z,aW);vec4 w=modelMatrix*instanceMatrix*vec4(p,1.);vP=w.x
       fragmentShader: `varying vec3 vP,vO;varying vec2 vS;uniform float uBolt;
 void main(){if(vS.x<.02)discard;vec3 q=cross(dFdx(vP),dFdy(vP)),E=normalize(cameraPosition-vP);float l=length(q);vec3 n=l>1e-9?q/l:E;if(dot(n,E)<0.)n=-n;float f=1.-clamp(dot(n,E),0.,1.);f*=f;
 float d=abs(vO.x),rib=vS.y*smoothstep(.5,.9,abs(fract(atan(vO.z-.145,max(d-.175,.001))*2.2)-.5)*2.)*smoothstep(.17,.24,d);
-vec3 C=mix(vec3(.012,.007,.020),vec3(.034,.014,.052),vS.y)+vec3(.20,.09,.42)*f*.55-vec3(.012,.006,.018)*rib;
-C+=uBolt*(vec3(.30,.33,.48)*(.10+.62*smoothstep(-.15,.9,n.y))+vS.y*vec3(.20,.045,.15)*(1.-.6*rib)+vec3(.50,.52,.78)*f*.6);
+vec3 C=mix(vec3(.006,.004,.011),vec3(.013,.006,.024),vS.y)+vec3(.20,.09,.44)*f*f*.8-vec3(.005,.003,.009)*rib;
+C+=uBolt*(vec3(.022,.023,.050)*(.10+.70*smoothstep(-.15,.9,n.y))+vS.y*vec3(.020,.003,.018)*(1.-.7*rib)+vec3(.34,.30,.70)*f*f*.6);
 gl_FragColor=vec4(max(C,0.),clamp(vS.x,0.,1.));
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -65,16 +65,16 @@ gl_FragColor.a=c*k;}` });
   const STAGE = [1, 3, 7, 14, 26, 48, 90, 160, 300, 9999];
   /** The night at step n (it may lie between two steps). foe: { x, y } of the one they are after. bolt: how bright the lightning is. */
   function night(n, foe, bolt, dt) {
-    if (!K?.hang) return; const u = ULTS.nightswarm, L = K.hang; K.on = true; K.uBolt.value = bolt; const dive = n - u.dive, gone = n - u.finish; K.uWide.value = mix(1.9, 1.15, ease((n - u.flash[0]) / 40)); K.uGlow.value = 1; K.eye.depthTest = n > u.flash[0]; const top = u.lift + 1.1;
+    if (!K?.hang) return; const u = ULTS.nightswarm, L = K.hang; K.on = true; K.uBolt.value = bolt; const dive = n - u.dive, gone = n - u.finish; K.uWide.value = mix(1.9, 1.15, ease((n - u.flash[0]) / 40)); K.uGlow.value = mix(1, .30, ease((n - u.flash[0]) / 40)); K.eye.depthTest = n > u.flash[0]; const top = u.lift + 1.1;
     for (let i = 0; i < L.length; i++) {
       const b = L[i], j = i + LOOSE; let st = 0; while (i >= STAGE[st]) st++; const from = u.eyes[Math.min(st, u.eyes.length - 1)] + (st ? hash(i + 41) * 7 : 0); let open = clamp((n - from) / 5); if (open <= 0) { put(j, 0, -50, 0, 0, 0, 1, .001, 0, 0); continue; }
       const c = ((n - from) * (i ? .012 : .020) + b.a) % 1; if (i === 0) { if (n > from + 14 && n < from + 20 || n > from + 23 && n < from + 28) open *= Math.abs(n - (n < from + 21.5 ? from + 17 : from + 25.5)) / 3; } else if (c > .95) open *= Math.abs(c - .975) / .025;      // they blink
       const T = n / 60, bob = Math.sin(T * 3 + b.a) * .06; let x = b.x + Math.sin(T * 1.3 + b.a) * .05, y = b.y + bob, z = b.z, s = b.s, k = 1;
       const go = dive - b.late * 26 * (b.late > .8 ? 1.7 : 1), m = ease(go / 26); if (m > 0) {
-        const q = b.a + T * b.w * (b.up > .85 ? -1 : 1), hh = b.up, tall = .15 + hh * (top + 1.0) + .22 * Math.sin(T * 4 + b.a), R = b.r * (.45 + .30 * tall) * (1 + .18 * Math.sin(T * 5 + b.a * 3)), pull = 1 - .55 * Math.max(0, Math.sin(T * 2.6 + b.a * 7)) ** 6; const ox = foe.x + Math.cos(q) * R * pull, oy = tall + foe.y * .25, oz = Math.sin(q) * R * .85 * pull;
+        const q = b.a + T * b.w * (b.up > .85 ? -1 : 1), hh = b.up, tall = .15 + hh * (top + 1.0) + .22 * Math.sin(T * 4 + b.a), R = b.r * (.45 + .30 * tall) * (1 + .18 * Math.sin(T * 5 + b.a * 3)), pull = 1 - .55 * Math.max(0, Math.sin(T * 2.6 + b.a * 7)) ** 6; const front = Math.max(0, Math.sin(q)), off = tall + foe.y * .25 - foe.y - 1.15, ox = foe.x + Math.cos(q) * R * pull, oy = tall + foe.y * .25 + front * (off < 0 ? -1 : 1) * Math.max(0, .95 - Math.abs(off)) * .9, oz = Math.sin(q) * R * .85 * pull;      // on the side of the camera they part around the body, so that you see who is in there
         x = mix(x, ox, m); y = mix(y, oy, m) + Math.sin(Math.PI * m) * mix(-.8, 1.4, b.h); z = mix(z, oz, m); s = mix(s, .82 + .5 * b.h, m);
       }
-      if (gone > 0) { const l = gone / 60, a = b.a * 1.7, near = b.h > .62, v = 7 + 9 * b.late, dx = Math.cos(a), dy = .15 + .85 * Math.abs(Math.sin(a * 1.3)), dz = near ? 1.15 : (b.late - .5) * .9; if (!b.go) b.go = [x, y, z]; const e = 1 - Math.exp(-2.2 * l); x = b.go[0] + dx * v * e * (near ? .55 : 1); y = b.go[1] + dy * v * .75 * e; z = b.go[2] + dz * v * .9 * e; k = 1 - ease((gone - 24) / 22); s *= 1 + .25 * e; }
+      if (gone > 0) { const l = gone / 60, a = b.a * 1.7, near = b.h > .62, v = 7 + 9 * b.late, dx = Math.cos(a), dy = .15 + .85 * Math.abs(Math.sin(a * 1.3)), dz = near ? 1.15 : (b.late - .5) * .9; if (!b.go) b.go = [x, y, z]; const e = 1 - Math.exp(-4.6 * l); x = b.go[0] + dx * v * e * (near ? .55 : 1); y = b.go[1] + dy * v * .75 * e; z = b.go[2] + dz * v * .9 * e; k = 1 - ease((gone - 24) / 22); s *= 1 + .25 * e; }
       const p = j * 3, W = K.was, F = K.dir, hold = m <= 0 && gone <= 0; if (W[p] === W[p] && dt > 0 && !hold) { const f = 1 - Math.exp(-16 * dt); F[p] += ((x - W[p]) / dt - F[p]) * f; F[p + 1] += ((y - W[p + 1]) / dt - F[p + 1]) * f; F[p + 2] += ((z - W[p + 2]) / dt - F[p + 2]) * f; } if (hold) { F[p] = (hash(i + 51) - .5) * .5; F[p + 1] = (hash(i + 52) - .5) * .3; F[p + 2] = 1; } W[p] = x; W[p + 1] = y; W[p + 2] = z;
       put(j, x, y, z, F[p], F[p + 1], F[p + 2], s, open, n < u.flash[0] ? .03 : k, hold ? 0 : Math.sin(b.a + T * 6) * .5);
     }
