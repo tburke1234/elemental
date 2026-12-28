@@ -1,16 +1,16 @@
-// The elements as themselves, for the Mixing Lab: a ball of fire, a ball of water, a floating rock, a ball of wind, a ball of lightning and a ball of steel in chains.
+// The elements as themselves, for the Mixing Lab: a ball of fire, a ball of water, a floating rock, a ball of wind, a ball of lightning, a ball of steel in chains and a ball of smoke.
 // Each of them can also be pulled out into a stream that follows a path. mixer.js decides where they go.
 import * as THREE from 'three';
 import { ASSETS, SHARED, rockMaterial } from './golem.js';
 import { soft } from './flow.js';
 import { Skin, tube, waterSkin, windSkin, flameSkin, fireBall } from './surface.js';
-import { AIR, DROP, EMBER, FLAME, WIND } from './flow.js';
+import { AIR, DROP, EMBER, FLAME, SMOKE, WIND } from './flow.js';
 import { Arcs, hash } from './arcs.js';
 import { steel } from './steel.js';
 
 const TAU = Math.PI * 2, V = THREE.Vector3, rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = u => { u = clamp(u); return u * u * (3 - 2 * u); };
 const dice = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, P = new V(), Q = new V(), O = new THREE.Object3D(), C = new THREE.Color();
-const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4', lightning: '#ffe27a', metal: '#cfe0f2' };
+const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4', lightning: '#ffe27a', metal: '#cfe0f2', smoke: '#b9aee6' };
 
 export function makeEssence({ scene, flow, dust, small }) {
   const N = small ? 30 : 46, stage = new THREE.Group(); scene.add(stage);
@@ -155,6 +155,26 @@ float rv=length(vec2(wx-.085,wy-.085));base*=1.-.6*smoothstep(.040,.030,rv);base
       ball(p, r, dt) { t += dt; r0 = r; at.copy(p); ball.visible = r > .02; if (ball.visible) { ball.position.copy(p); ball.rotation.set(.22 + .1 * Math.sin(t * .7), t * .55, .1 * Math.sin(t * .9)); ball.scale.setScalar(r * .98); } uE.value = .8 + .3 * Math.sin(t * 2.3); lay(null, 0, 0, Math.max(r, .001)); flow.light(p.x, p.y, p.z + r + .8, COLOR.metal, 1.0 * r); flow.shine(p.x, r * 2.6, '#9db4cc', .20 * r); for (let n = flow.many(.16 * r, dt); n--;) { const a = rnd(0, TAU); spark(p.x + Math.cos(a) * r * 1.2, p.y + Math.sin(a) * r * .8, p.z + .3, -Math.sin(a) * 2, Math.cos(a) * 2); } },
       flowing(pts, w, k, dt) { at.copy(pts[0]); lay(pts, w, k, Math.max(r0, .05)); const h = pts[N - 1]; flow.light(h.x, h.y, h.z + .7, COLOR.metal, 1.0 * k); for (let n = flow.many(.8 * k, dt); n--;) { const i = 2 + Math.random() * (N - 3) | 0, p = pts[i]; P.subVectors(p, pts[i - 1]).multiplyScalar(12); spark(p.x, p.y, p.z + .15, P.x, P.y); } },
       still() {}, off() { ball.visible = links.visible = chips.visible = false; },
+    };
+  };
+
+  // a ball of rolling smoke with embers deep inside, and puffs that come loose from it. The stream: two bands of it, one in front of the other
+  make.smoke = () => {
+    const uT = { value: 0 }, uM = { value: soft() }, film = { transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+    const TONE = `vec3 tone(float l,float g){vec3 C=mix(vec3(.022,.019,.032),vec3(.100,.090,.130),smoothstep(0.,.34,l));C=mix(C,vec3(.29,.265,.36),smoothstep(.24,.66,l));C=mix(C,vec3(.72,.67,.84),smoothstep(.62,1.02,l));return C*(1.-.8*min(1.,g))+vec3(1.9,.42,.04)*g+vec3(1.4,.9,.3)*smoothstep(.7,1.2,g);}float fold(vec4 A,vec4 B){return (.42-abs(A.z*2.-1.))*.95+(.42-abs(B.x*2.-1.))*.60;}`, END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
+    const ball = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...film, uniforms: { uT, uM }, vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 v;uniform sampler2D uM;uniform float uT;${TONE}
+void main(){vec2 p=v*1.5;float r=length(p),z=sqrt(max(1.-r*r*.8,.02));vec2 c=p/(1.+z)*1.5;vec4 w=texture2D(uM,c*.20+vec2(uT*.02,-uT*.04));vec2 q=c*.36+(w.xy-.5)*.30+vec2(uT*.025,-uT*.055),q1=q+vec2(-.030,.050);vec4 A=texture2D(uM,q),B=texture2D(uM,q*2.1+vec2(uT*.03,-uT*.09)),A1=texture2D(uM,q1),B1=texture2D(uM,q1*2.1+vec2(uT*.03,-uT*.09));float n=fold(A,B),n1=fold(A1,B1),e=1.-r+n*.52;
+float cov=smoothstep(0.,.20,e);if(cov<.006)discard;vec3 N=normalize(vec3(p,z));float l=clamp(dot(N,normalize(vec3(-.45,.75,.48)))*.40+.30+(n-n1)*1.05+n*.22,0.,1.),g=smoothstep(.02,.34,-n)*smoothstep(.45,.70,B.y*.6+A.y*.4)*smoothstep(1.,.35,r)*(.75+.25*sin(uT*2.3+A.w*20.));gl_FragColor=vec4(tone(l,g),1.);${END}gl_FragColor=vec4(gl_FragColor.rgb*cov,cov*.97);}` })); ball.renderOrder = 5; ball.frustumCulled = false; stage.add(ball);
+    const band = () => new THREE.ShaderMaterial({ ...film, uniforms: { uT, uM }, vertexShader: 'attribute vec3 aF;varying vec3 vF;varying vec2 vU;void main(){vF=aF;vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 vF;varying vec2 vU;uniform sampler2D uM;uniform float uT;${TONE}
+void main(){vec2 q=vU*vec2(.34,.50)+vec2(-uT*.42,vF.z);q+=(texture2D(uM,q*.5+vec2(-uT*.10,.3)).xy-.5)*.22;vec2 q1=q+vec2(-.028,.050);vec4 A=texture2D(uM,q),B=texture2D(uM,q*2.1-vec2(uT*.30,.2)),A1=texture2D(uM,q1),B1=texture2D(uM,q1*2.1-vec2(uT*.30,.2));float n=fold(A,B),n1=fold(A1,B1),e=vF.x+n*.62,cov=smoothstep(0.,.26,e)*vF.y;if(cov<.006)discard;float l=clamp(.36+(n-n1)*1.05+n*.25+vU.y*.5,0.,1.),g=smoothstep(.02,.34,-n)*smoothstep(.45,.70,B.y*.6+A.y*.4)*smoothstep(.1,.7,vF.x);gl_FragColor=vec4(tone(l,g),1.);${END}gl_FragColor=vec4(gl_FragColor.rgb*cov,cov*.96);}` });
+    const rib = [1, 0].map(i => new Skin(stage, N, 9, band(), { order: 5 + i })), puff = (x, y, z, vx, vy, s) => flow.add(SMOKE, x, y, z, vx, vy, 0, s, rnd(.7, 1.3), { g: -.6, drag: 1.1, grow: 2.4, alpha: .46, hue: 1, spin: rnd(-.6, .6) }), ember = (x, y, z, vx, vy) => flow.add(EMBER, x, y, z, vx, vy, 0, rnd(.012, .026), rnd(.5, 1.1), { g: -.8, drag: .9, turb: 8, stretch: .1 });
+    return {
+      ball(p, r, dt) { uT.value += dt; ball.visible = r > .02; if (!ball.visible) return; ball.position.copy(p); ball.scale.setScalar(r * 1.62); flow.light(p.x, p.y, p.z + r + .7, COLOR.smoke, .55 * r); flow.shine(p.x, r * 2.8, '#8f84b8', .20 * r); for (let n = flow.many(.20 * r, dt); n--;) { const a = rnd(0, TAU); puff(p.x + Math.cos(a) * r * .85, p.y + Math.sin(a) * r * .8, p.z - .15, Math.cos(a) * .35, .5 + rnd(0, .4), rnd(.16, .26) * r); } for (let n = flow.many(.22 * r, dt); n--;) { const a = rnd(0, TAU); ember(p.x + Math.cos(a) * r * .8, p.y + Math.sin(a) * r * .8, p.z + .2, Math.cos(a) * .5, rnd(.4, 1.4)); } },
+      flowing(pts, w, k, dt) {
+        uT.value += dt * .5; rib.forEach((s, q) => { let far = 0; for (let i = 0; i < N; i++) { const u = i / (N - 1), a = pts[Math.max(0, i - 1)], b = pts[Math.min(N - 1, i + 1)], p = pts[i]; if (i) far += p.distanceTo(pts[i - 1]); let nx = -(b.y - a.y), ny = b.x - a.x; const l = Math.hypot(nx, ny) || 1, fat = w * (q ? .80 : 1.35) * (.35 + .65 * ease(u * 2)), end = ease(u / .12) * ease((1 - u) / .10); nx /= l; ny /= l; for (let j = 0; j < 9; j++) { const v = j / 4 - 1; s.put(i, j, p.x + nx * v * fat, p.y + ny * v * fat, p.z + (q ? .06 : -.02)); s.look(i, j, (.78 - 1.15 * Math.abs(v) ** 1.8) - (1 - end) * 1.4, k, q * .37); s.uv(i, j, far, v * fat); } } s.done(); });
+        const h = pts[N - 1]; flow.light(h.x, h.y, h.z + .7, COLOR.smoke, .7 * k); for (let n = flow.many(.5 * k, dt); n--;) { const i = 2 + Math.random() * (N - 3) | 0, p = pts[i]; P.subVectors(p, pts[i - 1]).multiplyScalar(6); if (Math.random() < .5) puff(p.x, p.y, p.z - .1, P.x * .4, P.y * .4 + .3, rnd(.10, .20)); else ember(p.x, p.y, p.z + .15, P.x + rnd(-1, 1), P.y + rnd(-1, 1)); }
+      },
+      still() { rib.forEach(s => s.hide()); }, off() { ball.visible = false; rib.forEach(s => s.hide()); },
     };
   };
 

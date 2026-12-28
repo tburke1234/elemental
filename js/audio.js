@@ -19,6 +19,8 @@ function hiss(t, dur, vol, type, f0, f1 = f0, q = 1, to = sfx) {
 function tone(t, dur, vol, type, f0, f1 = f0, to = sfx) {
   const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); env(g, t, vol, dur); o.connect(g).connect(to); o.start(t); o.stop(t + dur);
 }
+/** Many wings. */
+const flutter = (t, dur, vol) => { for (let i = 0; i < dur * 34; i++) hiss(t + i / 34 + Math.random() * .02, .030, vol * (.4 + .6 * Math.random()), 'bandpass', 420 + Math.random() * 700, 240, .9); };
 const clang = (t, f, vol, dur) => [1, 1.48, 2.13, 2.76, 3.81].forEach((k, i) => tone(t, dur / (1 + i * .35), vol / (1 + i * .7), 'sine', f * k * (1 + Math.random() * .03)));
 /** Stone on stone: a dry crack, a hollow knock and a little grit. k: how heavy. */
 function stone(t, k = 1, vol = 1) {
@@ -202,6 +204,25 @@ export function play(name, o = {}) {
     case 'laseron': tone(t, .34, .20, 'sawtooth', 180, 1240); tone(t, .34, .10, 'square', 90, 620); hiss(t + .20, .16, .5, 'highpass', 3000, 5200, .6); tone(t + .30, .30, .14, 'sawtooth', 1240, 1180); break;
     case 'laseroff': tone(t, .30, .14, 'sawtooth', 1100, 130); hiss(t, .14, .3, 'highpass', 4200, 2600, .6); break;
     case 'sizzap': tone(t, .16, .32, 'sawtooth', 1500 * r, 240); tone(t, .22, .20, 'square', 120, 64); hiss(t, .20, .9, 'highpass', 2600, 4600, .5); snaps(t, 8, .5, .18); break;
+    case 'sink': { const k = o.k || 1; tone(t, .34, .5 * k, 'sine', 210 * r, 38); hiss(t, .34, .55 * k, 'lowpass', 1300, 120); hiss(t, .20, .22 * k, 'bandpass', 700, 180, 1.4); break; }
+    case 'slither': { const k = o.k || 1; hiss(t, .20, .34 * k, 'bandpass', 420 * r, 760, 1.8); hiss(t + .05, .16, .16 * k, 'highpass', 3200, 1800); tone(t, .20, .16 * k, 'sine', 62, 84); break; }
+    case 'boil': { const k = o.k || 1; for (let i = 0; i < 4; i++) tone(t + i * .035, .06, .24 * k, 'sine', (120 + i * 46) * r, 250 + i * 50); hiss(t, .20, .30 * k, 'lowpass', 300, 1100); break; }
+    case 'eruptink': { const k = o.k || 1; hiss(t, .10, .9 * k, 'bandpass', 380, 1900, .8); hiss(t + .02, .38, .8 * k, 'lowpass', 1700, 160); tone(t, .30, .8 * k, 'sine', 130 * r, 36); tone(t, .12, .16 * k, 'sawtooth', 90, 420); break; }
+    case 'weave': tone(t, .34, .16, 'sine', 180 * r, 520); tone(t + .02, .32, .10, 'triangle', 272 * r, 790); hiss(t, .30, .22, 'bandpass', 500, 2400, 1.6); break;
+    case 'ghost': { const k = o.k || 1; for (const [f, d] of [[196, 0], [207, .02], [294, .06]]) tone(t + d, .62, .11 * k, 'sine', f * r, f * .5); hiss(t, .55, .30 * k, 'bandpass', 1500, 320, 2.4); tone(t, .22, .4 * k, 'sine', 120, 46); break; }
+    case 'swapit': tone(t, .10, .26, 'triangle', 900 * r, 170); tone(t + .09, .13, .26, 'triangle', 170, 980 * r); hiss(t, .20, .5, 'bandpass', 2600, 500, 1.2); tone(t + .08, .2, .4, 'sine', 150, 50); break;
+    case 'growl': { const k = o.k || 1; for (const f of [46, 58, 71]) tone(t, .62, .20 * k, 'sawtooth', f * r, f * .62); hiss(t, .5, .5 * k, 'lowpass', 420, 120, 2.4); break; }
+    case 'crush': { const k = o.k || 1; hiss(t, .05, .9 * k, 'bandpass', 900 * r, 300, 1.2); for (let i = 0; i < 3; i++) hiss(t + .03 + i * .028 * r, .035, .55 * k, 'highpass', 1500 + 500 * i, 2600, .8); tone(t, .24, .8 * k, 'sine', 118, 34); break; }
+    case 'drag': tone(t, .5, .4, 'sawtooth', 120, 30); hiss(t, .5, .8, 'lowpass', 900, 90); for (let i = 0; i < 6; i++) hiss(t + i * .07, .05, .35, 'bandpass', 700 - i * 70, 260, 1.4); break;
+    case 'wisp': { const k = o.k || 1, f = 900 * r + Math.random() * 500; tone(t, .16, .10 * k, 'sine', f, f * (Math.random() < .5 ? 1.7 : .6)); tone(t + .05, .18, .07 * k, 'sine', f * 1.5, f * .9); hiss(t, .20, .22 * k, 'bandpass', 1300, 4200, 2.2); break; }
+    case 'curse': for (const [f, d] of [[220, 0], [233, .0], [311, .08], [330, .16]]) tone(t + d, .7, .13, 'triangle', f, f * .94); tone(t, .5, .5, 'sine', 90, 42); hiss(t, .5, .4, 'bandpass', 3000, 400, 1.6); break;
+    case 'curseboom': { const k = o.k || 1; hiss(t, .05, .9, 'highpass', 1800, 4200, .6); hiss(t, .55 * k, 1.0 * Math.min(1.2, k), 'lowpass', 2400, 90); tone(t, .60 * k, 1.0 * Math.min(1.1, k), 'sine', 150, 28); for (const f of [311, 330, 466]) tone(t, .45, .10 * k, 'sawtooth', f, f * .45); break; }
+    case 'nightcall': for (const [f, d] of [[55, 0], [58.3, .02], [82, .1], [110, .2]]) tone(t + d, 1.5, .24, 'sawtooth', f, f * .7); hiss(t, 1.2, .5, 'lowpass', 300, 1200, 1.4); break;
+    case 'heart': { const k = o.k || 1; tone(t, .16, .9 * k, 'sine', 64, 36); hiss(t, .05, .25 * k, 'lowpass', 260, 90); tone(t + .19, .18, .7 * k, 'sine', 56, 32); break; }
+    case 'eyes': { const n = o.n || 0; tone(t, .5, .13, 'sine', 740 - n * 24, 690 - n * 24); tone(t, .5, .10, 'sine', 784 - n * 24, 700); hiss(t, .12, .14, 'highpass', 5000, 3000); break; }
+    case 'bats': { const k = o.k || 1; for (let i = 0; i < 5 + 5 * k; i++) { const f = 3400 + Math.random() * 2600, d = Math.random() * .5; tone(t + d, .035 + Math.random() * .03, .07 * k, 'square', f, f * (1.1 + Math.random() * .3)); } flutter(t, .5, .5 * k); break; }
+    case 'swarm': flutter(t, .30, .55 * (o.k || 1)); hiss(t, .32, .30 * (o.k || 1), 'bandpass', 500 * r, 800, .8); break;
+    case 'bite': { const f = 3800 * r; tone(t, .05, .09, 'square', f, f * 1.35); hiss(t, .05, .6, 'bandpass', 2200, 900, 1); tone(t, .07, .3, 'sine', 210, 80); break; }
     case 'winch': { const k = o.k || 1; for (let i = 0; i < 4; i++) { hiss(t + i * .042, .02, .32 * k, 'highpass', 2100, 3200, .6); tone(t + i * .042, .03, .10 * k, 'square', 330 * r, 300); } tone(t, .18, .06 * k, 'sawtooth', 130, 140); break; }
     case 'clawshut': clang(t, 520, .42, .7); clang(t + .02, 760, .28, .5); clang(t + .05, 1180, .16, .4); hiss(t, .06, 1, 'highpass', 1900, 3800, .5); tone(t, .24, .9, 'sine', 140, 44); break;
     case 'clamp': { const k = o.k || 1, f = (o.f || 420) * r; clang(t, f, .26 * k, .34); clang(t + .012, f * 1.5, .14 * k, .24); hiss(t, .045, .8 * k, 'highpass', 1700, 3600, .5); tone(t, .14, .6 * k, 'sine', 170, 60); hiss(t + .07, .14, .22 * k, 'bandpass', 4200, 2200, 1); break; }

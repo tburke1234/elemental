@@ -120,7 +120,7 @@ float al=uK*smoothstep(-.012,.060,d.y+(n-.5)*.05);if(al<.004)discard;gl_FragColo
     K.boom = K.boom.filter(q => { q.t += dt * 60; const k = 1 - q.t / q.life; if (k <= 0) return false; for (let n = 0; n < q.n; n++) { const a = (n + hash(q.seed + n) * .8) / q.n * TAU + .2 * Math.sin(q.t * .1 + n), r = q.r * (.35 + .65 * out3(q.t / 10)) * (.55 + .45 * hash(q.seed + n * 3 + step)), r0 = q.r * .12; A.set(q.x + Math.cos(a) * r0, .04, Math.sin(a) * r0 * .7 + .1); B.set(clamp(q.x + Math.cos(a) * r, -RULES.edge, RULES.edge), .05, clamp(Math.sin(a) * r * .7 + .1, -STAGE.back, STAGE.front - .1)); big(A, B, { w: q.w * (.4 + .6 * k), amp: .20, k: Math.min(1, k * 1.6), seed: S + n * 23, fork: 0, tip: .3 }); } return true; });
 
     // ---- the thunder god: a black sky that flashes, and drums that turn behind him
-    const g = w.thunder, k = g ? g.k : 0; if (g) dark = Math.max(dark, ease(k)); K.sky.visible = k > .01; if (k > .01) {
+    const g = w.thunder, k = Math.max(g ? g.k : 0, api.force); if (k) dark = Math.max(dark, ease(k)); K.sky.visible = k > .01; if (k > .01) {
       const u = K.sky.material.uniforms; u.uK.value = ease(k); K.wait = (K.wait ?? .4) - dt; if (K.wait < 0) { K.wait = rnd(.35, 1.1); u.uF.value.set(rnd(-30, 30), rnd(11, 26), 0, 0); K.flare = rnd(.5, 1.1) * (api.calm ? .5 : 1); if (Math.random() < .75) K.far.push({ x: u.uF.value.x * .8, y: rnd(19, 23), to: rnd(3, 8), dx: rnd(-6, 6), t: 0, seed: Math.random() * 99, big: Math.random() < .35 }); } K.flare = (K.flare || 0) * Math.exp(-5 * dt); u.uF.value.z = K.flare * (.7 + .3 * hash(step)) + api.kick * .4;
     } else K.flare = 0;
     K.far = K.far.filter(q => { q.t += dt * 60; const e = flicker(q.t, 17); if (q.t > 17 || k < .05) return false; A.set(q.x, q.y, -19); B.set(q.x + q.dx, q.to, -19); big(A, B, { w: q.big ? .15 : .085, amp: 2.1, k: e * k, seed: q.seed + Math.floor(q.t / 4) * 7, n: 26, fork: 5, tip: .25, reach: .4 }); return true; });
@@ -139,7 +139,7 @@ float al=uK*smoothstep(-.012,.060,d.y+(n-.5)*.05);if(al<.004)discard;gl_FragColo
   const C2 = new THREE.Color(), q0 = new WeakMap();
 
   const api = {
-    dark: 0, night: 0, kick: 0, calm: false, ready, draw, sparks, ball, crawl, get arcs() { return K?.arcs; },
+    dark: 0, night: 0, kick: 0, force: 0, calm: false, ready, draw, sparks, ball, crawl, get arcs() { return K?.arcs; },
     /** Where a bolt lands. */
     hit(x, y, k = 1) { if (!K) return; sparks(x, y, 8 * k, 6 * k); K.cubes.pop(x, y, .25, Math.ceil(24 * k * (small ? .6 : 1)), { size: .10 + .05 * k, speed: 3.5 + 2.5 * k }); puff(x, y, HOT, 1.1 * k, .12, 0, 0, true, .3); ring(x, y, HOT, .9 * k, .18); },
     strike(x, big_, god, r) { if (!K) return; const k = big_ ? god ? 2.4 : 1.5 : god ? 1.15 : .85; sparks(x, .15, 12 * k, 7 + 2 * k, { dir: Math.PI / 2, spread: 2.6 }); K.cubes.pop(x, .3, .1, Math.ceil(20 * k * (small ? .6 : 1)), { size: .11 + .06 * k, speed: 4.5 + 2.2 * k, dir: Math.PI / 2, spread: 3.2, wide: r * .3, life: .5 + .12 * k }); crawl(x, r * (big_ ? 2.1 : 1.8), big_ ? 40 : 24, big_ ? 9 : 5, big_ ? .030 : .017); flash(x, .7, HOT, 16 + 12 * k); ring(x, .06, HOT, r * 1.7, .3, true); if (big_) { ring(x, .06, BLUE, r * 3.2, .6, true); } dust(x, Math.ceil(3 * k), r * .8, .7 + .2 * k, 1.2, '#b9b6cc'); rubble(x, .1, Math.ceil(4 * k), 4 + 2 * k, { size: .45 + .2 * k, wide: r * .5 }); for (let i = 0; i < 2 + 3 * k; i++) puff(x + rnd(-1, 1) * r * .5, .15, '#6d6a78', .7 + .3 * k, rnd(.7, 1.3), rnd(-.2, .2), rnd(.6, 1.4), false, rnd(-.3, .4)); kick(big_ ? 1 : god ? .8 : .45); if (!god && K.cloud.k > .1) { K.cloud.glow = 1; K.cloud.gx = x; K.cloud.gy = .1; } },
@@ -149,7 +149,7 @@ float al=uK*smoothstep(-.012,.060,d.y+(n-.5)*.05);if(al<.004)discard;gl_FragColo
     punch(x, y) { if (!K) return; drop(x, y + 1, { w: .085, size: .22, n: 30, life: 15 }); crawl(x, 1.3, 20, 4, .026); flash(x, y + 1, HOT, 22); ring(x, .06, GOLD, 1.6, .3, true); kick(.4); },
     cubes: (x, y, n, o) => K?.cubes.pop(x, y, .15, Math.ceil(n * (small ? .6 : 1)), o),
     drums(n) { if (K) for (let i = 0; i < 8; i++) if (n < 0 || (i + n) % 3 === 0) K.lit[i] = 1; },
-    reset() { if (!K) return; K.boom.length = K.far.length = 0; for (const q of K.balls) { q.life = 0; q.m.visible = false; } K.cloud.m.visible = K.rain.visible = false; K.cloud.k = 0; K.cubes.clear(); K.drops.length = 0; for (const c of K.marks) c.g.visible = false; K.sky.visible = K.drums.visible = K.gloom.visible = false; nightU.value = 0; K.orb = null; K.arcs.begin(); K.arcs.done(); K.lit.fill(0); api.dark = api.night = api.kick = bolt = 0; },
+    reset() { if (!K) return; K.boom.length = K.far.length = 0; for (const q of K.balls) { q.life = 0; q.m.visible = false; } K.cloud.m.visible = K.rain.visible = false; K.cloud.k = 0; K.cubes.clear(); K.drops.length = 0; for (const c of K.marks) c.g.visible = false; K.sky.visible = K.drums.visible = K.gloom.visible = false; nightU.value = 0; K.orb = null; K.arcs.begin(); K.arcs.done(); K.lit.fill(0); api.dark = api.night = api.kick = api.force = bolt = 0; },
   };
   return api;
 }

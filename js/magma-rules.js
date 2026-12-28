@@ -108,7 +108,7 @@ export function magmaRules({ strike, hurt, set, emit, ignite, other, over, aloft
     if (t === u.at + 10) f.inv = 0; if (t >= u.total) set(f, 'idle');
   }
   /** What the volcano throws comes from way behind the map. to: where it lands, fly: how long that takes. kind: 0 = a rock, 1 = lava, 2 = a giant boulder. */
-  const hurl = (w, q, to, kind, fly) => { q.bombs.push({ to: clamp(to, .4 - EDGE, EDGE - .4), t: 0, fly, kind, n: q.n++, h: 9 + 9 * roll(q), w: (roll(q) - .5) * 10 }); emit(w, 'hurl', { kind }); };
+  const hurl = (w, q, to, kind, fly) => { q.bombs.push({ to: clamp(to, .4 - EDGE, EDGE - .4), t: 0, fly, kind, n: q.n++, h: 9 + 9 * roll(q), w: (roll(q) - .5) * 10 }); emit(w, 'lavahurl', { kind }); };
   const erupt = (w, q) => {
     const u = ULTS.eruption, by = w.f[q.by], foe = other(w, by); q.t++; if (!w.live) q.t = Math.max(q.t, u.time - u.fade); q.k = Math.min(1, q.t / u.rise) * clamp((u.time - q.t) / u.fade, 0, 1);
     if (q.t === u.blast) emit(w, 'volcanoup', {}); const T = q.t - u.blast;
