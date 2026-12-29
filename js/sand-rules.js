@@ -122,7 +122,7 @@ export function sandRules({ strike, hurt, set, emit, other, over, footing, clamp
     /** How much slower someone gets who wades through loose sand (n: how much of it counts). */
     drag: (f, n = 1) => f.sinks > 0 ? 1 - ABILITIES.sandball.slow * n : 1,
     run(w) {
-      for (const f of w.f) { f.grip = 0; if (f.grit > 0) f.grit--; if (f.sinks > 0) f.sinks--; }
+      for (const f of w.f) { if (f.grit > 0) f.grit--; if (f.sinks > 0) f.sinks--; }
       w.lumps = w.lumps.filter(q => ball(w, q)); w.drifts = w.drifts.filter(q => { const foe = w.f[1 - q.by]; if (++q.t > 14 && q.t < ABILITIES.sandball.lies && foe.y < .04 && Math.abs(foe.x - q.x) < q.r) foe.sinks = 2; return q.t < ABILITIES.sandball.lies + 40; });
       w.moles = w.moles.filter(m => { m.t++; if (m.ph < 3 && !busy(w, m.by, 'tunnel')) m.ph = 3; return m.ph < 3 || ++m.n < 40; });
       w.dusts = w.dusts.filter(q => whirl(w, q)); w.gales = w.gales.filter(q => gale(w, q)); if (w.worm) w.worm = worm(w, w.worm);

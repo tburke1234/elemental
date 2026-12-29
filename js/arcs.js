@@ -13,16 +13,16 @@ export function jag(a, b, n, amp, seed, off = 0) {
 }
 
 export class Arcs {
-  /** max: how many pieces at most. colors: core, rim, glow near, glow far. */
+  /** max: how many pieces at most. colors: core, rim, glow near, glow far. body: 0 = the glow only adds light, up to 1 = it also covers what is behind it, so that it keeps its colour on a bright day. */
   constructor(scene, max = 1500, o = {}) {
     this.max = max; const n = max * 4, g = this.g = new THREE.BufferGeometry(), at = (k, s) => { const a = new THREE.BufferAttribute(new Float32Array(n * s), s).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }, I = new Uint32Array(max * 6);
     this.P = at('position', 3); this.T = at('aT', 3); this.S = at('aS', 4); for (let i = 0; i < max; i++) I.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6); g.setIndex(new THREE.BufferAttribute(I, 1));
     const c = (o.colors || [[2.1, 2.0, 1.55], [1.45, .92, .05], [1.05, .78, .30], [.16, .26, 1.05]]).map(q => new THREE.Vector3(...q));
-    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { c0: { value: c[0] }, c1: { value: c[1] }, c2: { value: c[2] }, c3: { value: c[3] } },
+    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { c0: { value: c[0] }, c1: { value: c[1] }, c2: { value: c[2] }, c3: { value: c[3] }, uBody: { value: o.body || 0 } },
       vertexShader: 'attribute vec3 aT;attribute vec4 aS;varying vec3 v;void main(){vec4 p=viewMatrix*vec4(position,1.);vec2 d=(viewMatrix*vec4(aT,0.)).xy;float l=length(d);d=l>1e-5?d/l:vec2(1.,0.);p.xy+=vec2(-d.y,d.x)*aS.x*aS.y;v=vec3(aS.x,aS.z,aS.w);gl_Position=projectionMatrix*p;}',
-      fragmentShader: `varying vec3 v;uniform vec3 c0,c1,c2,c3;void main(){float y=abs(v.x),k=clamp(v.y,0.,1.),cov,al;vec3 C;
+      fragmentShader: `varying vec3 v;uniform vec3 c0,c1,c2,c3;uniform float uBody;void main(){float y=abs(v.x),k=clamp(v.y,0.,1.),cov,al;vec3 C;
 if(v.z<.5){float a=1.-smoothstep(.74,1.,y);C=mix(c1,c0,1.-smoothstep(.36,.66,y));cov=a*k;al=cov;}
-else{float g=max(0.,1.-y);g*=g;C=mix(c3,c2,g*g);cov=g*.62*k;al=0.;}
+else{float g=max(0.,1.-y);g*=g;C=mix(c3,c2,g*g);cov=g*.62*k;al=cov*uBody;}
 if(cov<.003)discard;gl_FragColor=vec4(C,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>

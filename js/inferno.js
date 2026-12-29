@@ -9,10 +9,11 @@ import { soft, BLAZE } from './flow.js';
 const X0 = -9.6, Y0 = -1.6, W = 19.2, H = 9.6, E = RULES.edge, MAX = 260, f = x => { const s = x.toFixed(4); return s; };
 const AREA = `const vec2 O=vec2(${f(X0)},${f(Y0)}),D=vec2(${f(W)},${f(H)});const float EDGE=${f(E)};`, FULL = 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
 
+// The stench of Poison is smoke too ('stink'): green where the light falls on it, and purple underneath.
 // Shadow is smoke that is heavy ('shadow'): it clings to the floor, tears into strands and is gone sooner. Black, with light only along its edges.
 // Wind is the same thing once more ('wind'): there and gone, hardly to be seen, only thin pale threads that lie along the way it blows.
 export function makeInferno(scene, renderer, small, kind = '') {
-  const inky = kind === 'shadow', smoky = kind === 'smoke' || inky, airy = kind === 'wind', slim = smoky || airy;
+  const inky = kind === 'shadow', stink = kind === 'stink', smoky = kind === 'smoke' || inky || stink, airy = kind === 'wind', slim = smoky || airy;
   const able = !!renderer && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')), VW = small ? slim ? 160 : 192 : slim ? 256 : 320, VH = VW / 2, DW = small ? slim ? 640 : 768 : slim ? 1024 : 1152, DH = DW / 2, ROUNDS = small ? 10 : 16, cell = W / VW;
   const target = (w, h) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false }), pair = (w, h) => ({ a: target(w, h), b: target(w, h), swap() { [this.a, this.b] = [this.b, this.a]; } });
   let thrift = 1, wind, heat, press, curl, div, ready = false, alive = 0, clock = 0; const cam = new THREE.Camera(), tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -67,7 +68,8 @@ float n1=(.42-abs(A1.z*2.-1.))*.95+(.42-abs(B1.x*2.-1.))*.60,h1=dot(texture2D(tD
 float l=clamp(exp(-(h1*.35+h2*.75+h3*.55))*.62+(n-n1)*.62+(h-h1)*.42+n*.20+.06,0.,1.);
 ${inky ? `vec3 C=mix(vec3(.003,.0015,.007),vec3(.010,.0045,.026),smoothstep(0.,.42,l));C=mix(C,vec3(.034,.014,.092),smoothstep(.38,.84,l));C=mix(C,vec3(.120,.052,.330),smoothstep(.80,1.10,l));
 C+=vec3(.66,.25,1.75)*smoothstep(.05,.11,e)*(1.-smoothstep(.12,.30,e))*(.25+.75*B.w);
-float g=min(1.6,d.a)*(1.-smoothstep(-.08,.28,n+(n-n1)*.5))*smoothstep(.15,.7,e);g*=.35+1.35*smoothstep(.30,.68,B.y*.6+A.y*.4);C=C*(1.-.6*min(1.,g*1.3))+mix(vec3(.10,.015,.34),vec3(1.05,.42,2.5),smoothstep(.22,.95,g))*min(1.,g*1.6)+vec3(1.2,.95,1.5)*smoothstep(.85,1.6,g);` : `vec3 C=mix(vec3(.025,.022,.034),vec3(.079,.072,.100),smoothstep(0.,.34,l));C=mix(C,vec3(.208,.194,.252),smoothstep(.24,.66,l));C=mix(C,vec3(.48,.452,.56),smoothstep(.62,1.05,l));
+float g=min(1.6,d.a)*(1.-smoothstep(-.08,.28,n+(n-n1)*.5))*smoothstep(.15,.7,e);g*=.35+1.35*smoothstep(.30,.68,B.y*.6+A.y*.4);C=C*(1.-.6*min(1.,g*1.3))+mix(vec3(.10,.015,.34),vec3(1.05,.42,2.5),smoothstep(.22,.95,g))*min(1.,g*1.6)+vec3(1.2,.95,1.5)*smoothstep(.85,1.6,g);` : stink ? `vec3 C=mix(vec3(.030,.014,.046),vec3(.040,.066,.016),smoothstep(0.,.34,l));C=mix(C,vec3(.150,.285,.022),smoothstep(.24,.66,l));C=mix(C,vec3(.50,.74,.10),smoothstep(.62,1.05,l));
+float g=min(1.6,d.a)*(1.-smoothstep(-.08,.28,n+(n-n1)*.5))*smoothstep(.15,.7,e);g*=.35+1.35*smoothstep(.30,.68,B.y*.6+A.y*.4);C=C*(1.-.6*min(1.,g*1.3))+mix(vec3(.16,.34,.008),vec3(.95,1.75,.08),smoothstep(.22,.95,g))*min(1.,g*1.6)+vec3(.9,1.2,.35)*smoothstep(.85,1.6,g);` : `vec3 C=mix(vec3(.025,.022,.034),vec3(.079,.072,.100),smoothstep(0.,.34,l));C=mix(C,vec3(.208,.194,.252),smoothstep(.24,.66,l));C=mix(C,vec3(.48,.452,.56),smoothstep(.62,1.05,l));
 float g=min(1.6,d.a)*(1.-smoothstep(-.08,.28,n+(n-n1)*.5))*smoothstep(.15,.7,e);g*=.35+1.35*smoothstep(.30,.68,B.y*.6+A.y*.4);C=C*(1.-.8*min(1.,g*1.3))+mix(vec3(.26,.024,.006),vec3(2.1,.50,.05),smoothstep(.22,.95,g))*min(1.,g*1.6)+vec3(1.6,1.0,.35)*smoothstep(.85,1.6,g);`}gl_FragColor=vec4(C,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>

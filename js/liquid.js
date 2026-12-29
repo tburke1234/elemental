@@ -8,7 +8,11 @@ import { noise, soft } from './flow.js';
 const X0 = -9.6, Y0 = -1.6, W = 19.2, H = 9.6, E = RULES.edge, MAX = 260, LIFE = 2.6, f = x => x.toFixed(4);
 const AREA = `const vec2 O=vec2(${f(X0)},${f(Y0)}),D=vec2(${f(W)},${f(H)});const float EDGE=${f(E)};`, FULL = 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}', NONE = [99, 99, -99, -99];
 
-export function makeLiquid(scene, renderer, small) {
+/** What colour it is: deep, deeper, where it runs, a vein, a bright vein, from above, its skin, and the foam. thick: how sticky it is (1 = water). */
+const KINDS = { water: [[.018, .29, .74], [.003, .075, .38], [.012, .28, .84], [.07, .52, 1], [.40, .84, 1], [.20, .66, 1], [.50, .86, 1], [.86, .96, 1], 1], slime: [[.150, .350, .008], [.040, .110, .010], [.230, .510, .010], [.420, .800, .020], [.640, .960, .080], [.480, .900, .050], [.700, .980, .130], [.880, 1, .420], 3.2] };
+
+export function makeLiquid(scene, renderer, small, kind = 'water') {
+  const TINT = KINDS[kind], tint = i => `vec3(${TINT[i].map(f).join(',')})`;
   const able = !!renderer && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')), VW = small ? 160 : 256, VH = VW / 2, DW = small ? 768 : 1152, DH = DW / 2, BW = DW / 4, BH = BW / 2, ROUNDS = small ? 10 : 16, cell = W / VW;
   const target = (w, h) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false }), pair = (w, h) => ({ a: target(w, h), b: target(w, h), swap() { [this.a, this.b] = [this.b, this.a]; } });
   let thrift = 1, wind, body, press, thick, curl, div, ready = false, alive = 0, clock = 0; const cam = new THREE.Camera(), tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -20,7 +24,7 @@ export function makeLiquid(scene, renderer, small) {
   const FLOOR = `bool rock(vec2 w){return w.y<0.&&abs(w.x)<EDGE;}`;
   const pCurl = shader({ tV, px }, `uniform sampler2D tV;uniform vec2 px;void main(){float l=texture2D(tV,u-vec2(px.x,0.)).y,r=texture2D(tV,u+vec2(px.x,0.)).y,b=texture2D(tV,u-vec2(0.,px.y)).x,t=texture2D(tV,u+vec2(0.,px.y)).x;gl_FragColor=vec4((r-l-t+b)*.5,0.,0.,1.);}`);
   const pWind = shader({ tV, tD, tC, uM, px, dt, time, who }, `uniform sampler2D tV,tD,tC,uM;uniform vec2 px;uniform float dt,time;uniform vec4 who[2];${FLOOR}
-void main(){vec2 w=O+u*D,v=texture2D(tV,u-dt*texture2D(tV,u).xy/D).xy;vec4 d=texture2D(tD,u);float T=smoothstep(.15,.6,max(d.r,max(d.g,d.b)));v*=exp(-dt*mix(3.2,.5,T));
+void main(){vec2 w=O+u*D,v=texture2D(tV,u-dt*texture2D(tV,u).xy/D).xy;vec4 d=texture2D(tD,u);float T=smoothstep(.15,.6,max(d.r,max(d.g,d.b)));v*=exp(-dt*mix(3.2,${f(.5 * TINT[8])},T));
 v.y-=dt*15.*T;
 float l=abs(texture2D(tC,u-vec2(px.x,0.)).x),r=abs(texture2D(tC,u+vec2(px.x,0.)).x),b=abs(texture2D(tC,u-vec2(0.,px.y)).x),t=abs(texture2D(tC,u+vec2(0.,px.y)).x),c=texture2D(tC,u).x;vec2 g=vec2(t-b,l-r);g/=length(g)+1e-3;v+=g*c*dt*5.;
 vec4 n=texture2D(uM,w*.12+vec2(time*.05,-time*.07));v+=dt*T*(n.xy-.5)*vec2(22.,18.);
@@ -68,11 +72,11 @@ vec2 e=.055/D,e2=.024/D;float t=B(w);vec2 g=vec2(B(w+vec2(e.x,0.))-B(w-vec2(e.x,
 float n1=N.x*3.0,n2=N.y*3.0,vein=exp(-n2*n2*26.),vein2=exp(-(n1-.32)*(n1-.32)*40.);vec2 side=vec2(-go.y,go.x);
 vec3 n=normalize(vec3(-g*3.4+side*(n1*1.1+n2*.5)+N.zw*.50,.80));
 float dome=smoothstep(.30,.98,t),up=n.y*.5+.5,rim=1.-n.z;
-vec3 C=mix(vec3(.018,.29,.74),vec3(.003,.075,.38),dome);C=mix(C,vec3(.012,.28,.84),smoothstep(-.15,.55,n1)*.60);C=mix(C,vec3(.07,.52,1.),vein*(.28+.30*smoothstep(1.,6.,s)));C=mix(C,vec3(.40,.84,1.),vein2*.42*smoothstep(1.5,7.,s));
-C*=.62+.62*smoothstep(.12,.85,up);C=mix(C,vec3(.20,.66,1.),smoothstep(.66,1.,up)*rim*.80);
+vec3 C=mix(${tint(0)},${tint(1)},dome);C=mix(C,${tint(2)},smoothstep(-.15,.55,n1)*.60);C=mix(C,${tint(3)},vein*(.28+.30*smoothstep(1.,6.,s)));C=mix(C,${tint(4)},vein2*.42*smoothstep(1.5,7.,s));
+C*=.62+.62*smoothstep(.12,.85,up);C=mix(C,${tint(5)},smoothstep(.66,1.,up)*rim*.80);
 vec3 h1=normalize(vec3(-.36,.62,1.15)),h2=normalize(vec3(.55,.25,1.1));float s1=pow(max(0.,dot(n,h1)),70.),s2=pow(max(0.,dot(n,h2)),40.);
-float skin=1.-smoothstep(.62,.99,d),fast=smoothstep(2.,8.,s);C=mix(C,vec3(.50,.86,1.),skin*(.28+.42*fast));
-float crest=smoothstep(.30,.62,n2*.8+fast*.22-dome*.12)*fast;C=mix(C,vec3(.86,.96,1.),crest*.8);C+=vec3(1.)*(s1*1.25+s2*.35);
+float skin=1.-smoothstep(.62,.99,d),fast=smoothstep(2.,8.,s);C=mix(C,${tint(6)},skin*(.28+.42*fast));
+float crest=smoothstep(.30,.62,n2*.8+fast*.22-dome*.12)*fast;C=mix(C,${tint(7)},crest*.8);C+=vec3(1.)*(s1*1.25+s2*.35);
 float al=cov*clamp(mix(.80,.93,dome)+s1*.4+crest*.2,0.,1.)*uL.w;gl_FragColor=vec4(C,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>

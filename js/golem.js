@@ -38,19 +38,23 @@ vec3 trueColor(vec3 c){ vec3 k = clamp(c, 0., .9), over = max(c - .9, 0.);
   vec3 A = 1. - .983729 * y, B = .0245786 - .4329510 * y, C = -.000090537 - .238081 * y, v = (-B + sqrt(max(B * B - 4. * A * C, 0.))) / (2. * A);
   return max(mat3(${inv3([.59719, .35458, .04823, .076, .90834, .01566, .0284, .13383, .83777])}) * v, 0.) * ${(0.6 / 1.05).toFixed(5)} + over * 1.6; }`;
 const paintTrue = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>" + TRUE_COLOR).replace("#include <opaque_fragment>", "outgoingLight = trueColor(outgoingLight);\n#include <opaque_fragment>"); };
-const ownUniforms = () => ({ uDamage: { value: 0 }, uFlash: { value: 0 }, uFlashC: { value: c(0xffffff) }, uGlowK: { value: 1 }, uCharge: { value: 0 } });
+const ownUniforms = () => ({ uDamage: { value: 0 }, uFlash: { value: 0 }, uFlashC: { value: c(0xffffff) }, uGlowK: { value: 1 }, uCharge: { value: 0 }, uSide: { value: 1 } });
 const glowOf = (L) => c(L.c1).lerp(c(L.c2), .25).multiplyScalar(1.15 * (L.k || 1));
+
+/** Two colours in one: the half of him nearer the camera glows in his own colour, the other half in the colour of the other pole. */
+const twin = (s) => { s.fragmentShader = s.fragmentShader.replace(/uniform vec3 (uGlow[^;]*);/, (_, list) => `uniform vec3 ${list.replace(/\buGlow\b/, "uGlowA").replace(/\buLow\b/, "uLowA").replace(/\buHigh\b/, "uHighA")}, uPole${list.includes("uLow") ? ", uLowB, uHighB" : ""}; uniform float uSide; varying float vSide;`); for (const n of ["uGlow", "uLow", "uHigh"]) if (s.uniforms[n]) s.uniforms[n + "A"] = s.uniforms[n]; };
 
 // flat stone, as in the original, plus light grain. slot A = the lighter stones, B = the darker ones
 export function rockMaterial(L, slot, own = ownUniforms(), grain = 1) {
   const m = new THREE.MeshStandardMaterial({ color: slot === "B" ? L.b : L.a, roughness: .95, metalness: 0, normalMap: ASSETS.sn, normalScale: new THREE.Vector2(.55 * grain, .55 * grain) });
-  const u = Object.assign({ uM: { value: ASSETS.sm }, uGlow: { value: glowOf(L) }, uGrain: { value: grain } }, own, SHARED); m.userData.u = u;
+  const two = !!L.poles, u = Object.assign({ uM: { value: ASSETS.sm }, uGlow: { value: glowOf(L) }, uGrain: { value: grain } }, two ? { uPole: { value: glowOf({ c1: L.poles[0], c2: L.poles[1], k: L.k }) } } : {}, own, SHARED); m.userData.u = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aMask; varying vec3 vMask;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = aMask;");
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aMask; varying vec3 vMask;" + (two ? "attribute float aSide; varying float vSide;" : "")).replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = aMask;" + (two ? "vSide = aSide;" : ""));
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
 varying vec3 vMask; uniform sampler2D uM; uniform vec3 uGlow, uFlashC, uRim, uRimDir; uniform float uDamage, uFlash, uGlowK, uRimAmt, uTime, uCharge, uGrain; vec3 gM;`)
       .replace("#include <map_fragment>", `gM = texture2D(uM, vNormalMapUv).rgb;
+        ${two ? "vec3 uGlow = mix(uPole, uGlowA, smoothstep(-.035, .035, vSide * uSide));" : ""}
         float edgeW = 1. - smoothstep(.0, .011, vMask.x + (gM.r - .55) * .016);
         diffuseColor.rgb *= 1. + ((gM.r - .5) * .62 + gM.g * .22 + edgeW * .26) * uGrain;
         diffuseColor.rgb *= mix(.62, 1.04, smoothstep(.15, .95, vMask.y));`)
@@ -64,27 +68,27 @@ varying vec3 vMask; uniform sampler2D uM; uniform vec3 uGlow, uFlashC, uRim, uRi
         totalEmissiveRadiance = mix(totalEmissiveRadiance, uFlashC, uFlash);`)
       .replace("#include <aomap_fragment>", "float sh = mix(.5, 1., vMask.y); reflectedLight.indirectDiffuse *= sh; reflectedLight.indirectSpecular *= sh;");
   };
-  const f = m.onBeforeCompile; m.onBeforeCompile = (s) => { f(s); paintTrue(s); };
-  m.customProgramCacheKey = () => "flatrock2"; return m;
+  const f = m.onBeforeCompile; m.onBeforeCompile = (s) => { f(s); if (two) twin(s); paintTrue(s); };
+  m.customProgramCacheKey = () => "flatrock2" + two; return m;
 }
 // the amber core that shows between the stones: same colour and finish as the original, with a little life in it
 export function coreMaterial(L, own = ownUniforms()) {
-  const m = new THREE.MeshStandardMaterial({ color: L.c1, roughness: .6 }), [low, high] = L.lava || (L.chip ? [L.c1, L.c2] : [0, 0]), u = Object.assign({ uGlow: { value: glowOf(L) }, uLow: { value: c(low) }, uHigh: { value: c(high).multiplyScalar(1.25) }, uMolten: { value: L.lava ? 1 : L.steel ? 2 : L.chip ? 3 : 0 } }, own, SHARED);
+  const m = new THREE.MeshStandardMaterial({ color: L.c1, roughness: .6 }), [low, high] = L.lava || (L.chip ? [L.c1, L.c2] : [0, 0]), u = Object.assign({ uGlow: { value: glowOf(L) }, uLow: { value: c(low) }, uHigh: { value: c(high).multiplyScalar(1.25) }, uMolten: { value: L.lava ? 1 : L.steel ? 2 : L.chip ? 3 : 0 } }, L.poles ? { uPole: { value: glowOf({ c1: L.poles[0], c2: L.poles[1], k: L.k }) }, uLowB: { value: c(L.cold[0]) }, uHighB: { value: c(L.cold[1]).multiplyScalar(1.25) } } : {}, own, SHARED), two = !!L.poles;
   m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vOP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvOP = position;");
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vOP;" + (two ? "attribute float aSide; varying float vSide;" : "")).replace("#include <begin_vertex>", "#include <begin_vertex>\nvOP = position;" + (two ? "vSide = aSide;" : ""));
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
 varying vec3 vOP; uniform vec3 uGlow, uFlashC, uLow, uHigh; uniform float uMolten, uTime, uFlash, uGlowK, uCharge, uDamage;
 float h1(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float n1(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
-      .replace("#include <emissivemap_fragment>", `vec3 q = vOP * 15.; float w = n1(q + vec3(0., -uTime * .35, 0.)) * .6 + n1(q * 2.3 + 4. + uTime * .2) * .4; float vein = pow(1. - abs(w - .5) * 2., 6.);
+      .replace("#include <emissivemap_fragment>", `${two ? "float half1 = smoothstep(-.035, .035, vSide * uSide); vec3 uGlow = mix(uPole, uGlowA, half1), uLow = mix(uLowB, uLowA, half1), uHigh = mix(uHighB, uHighA, half1); diffuseColor.rgb = mix(uPole * .7, diffuseColor.rgb, half1);" : ""}vec3 q = vOP * 15.; float w = n1(q + vec3(0., -uTime * .35, 0.)) * .6 + n1(q * 2.3 + 4. + uTime * .2) * .4; float vein = pow(1. - abs(w - .5) * 2., 6.);
         diffuseColor.rgb *= .82 + .36 * w; vec3 lit = mix(uGlow * (.80 + .30 * w + .22 * vein), mix(uLow, uHigh, smoothstep(.40, .66, w * .72 + n1(vOP * 6. - uTime * .12) * .28)), clamp(uMolten, 0., 1.));
         if (uMolten > 2.5) { vec3 p = vOP * 24. + 3., i = floor(p), f = abs(fract(p) - .5); float r = h1(i), r2 = h1(i + 7.), d = r < .38 ? f.y : r < .74 ? f.x : f.z, run = fract(r2 - uTime * .55 + dot(p, vec3(.11, .17, .07))), line = smoothstep(.17, .07, d), pad = smoothstep(.30, .22, max(f.x, f.y)) * step(.80, r2), on = max(line, pad); // a circuit board: dark, with light running along the lines
           diffuseColor.rgb = vec3(.02, .035, .05); lit = uGlow * (.30 + .16 * w) + uHigh * on * (.62 + .85 * smoothstep(.72, 1., run)) + uGlow * smoothstep(.5, .1, d) * .55; }
         else if (uMolten > 1.5) { vec3 e = normalize(vViewPosition), r = reflect(-e, normalize(normal + (vec3(n1(vOP * 9. + uTime * .5), n1(vOP * 9. - uTime * .4 + 7.), .5) - .5) * .55)); float y = r.y + .10 * sin(r.x * 4. + uTime * .8), f = 1. - clamp(dot(e, normal), 0., 1.); // liquid steel: a sky, a dark horizon and two lamps mirrored in it
           lit = mix(vec3(.20, .22, .26), vec3(.46, .49, .54), smoothstep(-1., -.15, y)); lit = mix(lit, vec3(.045, .055, .080), smoothstep(-.22, -.04, y)); lit = mix(lit, vec3(.34, .44, .58), smoothstep(.06, .30, y)); lit = mix(lit, vec3(.86, .94, 1.04), smoothstep(.36, .74, y)); lit += vec3(1.25, 1.2, 1.08) * smoothstep(.84, .95, dot(r, normalize(vec3(-.52, .62, .58)))) + vec3(.62, .74, .92) * smoothstep(.88, .96, dot(r, normalize(vec3(.80, .30, .52)))) + vec3(.30, .38, .50) * f * f; diffuseColor.rgb *= .35; }
         totalEmissiveRadiance = lit * uGlowK * (1. + uCharge * .9 + uDamage * .15); totalEmissiveRadiance = mix(totalEmissiveRadiance, uFlashC, uFlash);`); };
-  const f = m.onBeforeCompile; m.onBeforeCompile = (s) => { f(s); paintTrue(s); };
-  m.customProgramCacheKey = () => "flatcore4"; return m;
+  const f = m.onBeforeCompile; m.onBeforeCompile = (s) => { f(s); if (two) twin(s); paintTrue(s); };
+  m.customProgramCacheKey = () => "flatcore4" + two; return m;
 }
 
 // ------------------------------------------------------------------ what is attached where
@@ -109,17 +113,17 @@ function body() {
   for (const [j, p, r] of CORES) for (const k of j.endsWith("*") ? ["R", "L"] : [""]) put("core", "core", j.replace("*", "") + k, p, ball, 0, false, typeof r === "number" ? [r, r, r] : r);
   BODY = {};
   for (const k in sets) {
-    const list = sets[k], n = list.reduce((s, q) => s + q.geo.attributes.position.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), K = new Float32Array(n * 3), I = new Uint16Array(n * 4), W = new Float32Array(n * 4); let o = 0;
+    const list = sets[k], n = list.reduce((s, q) => s + q.geo.attributes.position.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), K = new Float32Array(n * 3), I = new Uint16Array(n * 4), W = new Float32Array(n * 4), SD = new Float32Array(n); let o = 0;
     list.forEach((q, bone) => {
       const a = q.geo.attributes, m = a.position.count, f = q.mirror ? -1 : 1, r = q.rad || [1, 1, 1];
       for (let i = 0; i < m; i++) {
         const j = q.mirror ? (i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1) : i, t = o + i;          // a mirrored stone has its triangles wound the other way
         P.set([a.position.getX(j) * f * r[0], a.position.getY(j) * r[1], a.position.getZ(j) * r[2]], t * 3); A.set(a.normal.getX(j) * f / r[0], a.normal.getY(j) / r[1], a.normal.getZ(j) / r[2]).normalize(); N.set([A.x, A.y, A.z], t * 3);
-        U.set([a.uv.getX(j), a.uv.getY(j)], t * 2); if (a.aMask) K.set([a.aMask.getX(j), a.aMask.getY(j), a.aMask.getZ(j)], t * 3); I[t * 4] = bone; W[t * 4] = 1;
+        U.set([a.uv.getX(j), a.uv.getY(j)], t * 2); if (a.aMask) K.set([a.aMask.getX(j), a.aMask.getY(j), a.aMask.getZ(j)], t * 3); I[t * 4] = bone; W[t * 4] = 1; SD[t] = SIDED[q.joint.slice(0, -1)] ? q.joint.endsWith("R") ? 1 : -1 : q.pos[0] + P[t * 3];
       }
       o += m;
     });
-    const g = new THREE.BufferGeometry(); for (const [name, arr, s] of [["position", P, 3], ["normal", N, 3], ["uv", U, 2], ["aMask", K, 3], ["skinIndex", I, 4], ["skinWeight", W, 4]]) g.setAttribute(name, new THREE.BufferAttribute(arr, s));
+    const g = new THREE.BufferGeometry(); for (const [name, arr, s] of [["position", P, 3], ["normal", N, 3], ["uv", U, 2], ["aMask", K, 3], ["skinIndex", I, 4], ["skinWeight", W, 4], ["aSide", SD, 1]]) g.setAttribute(name, new THREE.BufferAttribute(arr, s));
     BODY[k] = { list, geo: g };
   }
   return BODY;
@@ -128,7 +132,7 @@ function body() {
 export class Golem {
   /** colors: what glows between his stones, from his element (data.js) */
   constructor(stone = "slate", colors = CORE) {
-    const [a, b] = STONE[stone] || STONE.slate; this.L = { a, b, c1: colors.c1, c2: colors.c2, k: colors.k, lava: colors.lava, steel: colors.steel, chip: colors.chip }; this.own = ownUniforms();
+    const [a, b] = STONE[stone] || STONE.slate; this.L = { a, b, c1: colors.c1, c2: colors.c2, k: colors.k, lava: colors.lava, steel: colors.steel, chip: colors.chip, poles: colors.poles, cold: colors.cold }; this.own = ownUniforms();
     this.matA = rockMaterial(this.L, "A", this.own); this.matB = rockMaterial(this.L, "B", this.own); this.matCore = coreMaterial(this.L, this.own); this.mats = [this.matA, this.matB, this.matCore];
     this.root = new THREE.Group();                  // feet on the floor; faces -z like the original, the game turns it
     this.tilt = new THREE.Group(); this.root.add(this.tilt);
@@ -149,16 +153,16 @@ export class Golem {
       mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4()); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = k !== "core"; this.root.add(mesh); this.skins[k] = mesh;
     }
     // eyes: the two slanted glowing blocks
-    this.matEye = new THREE.MeshBasicMaterial({ color: glowOf(this.L).lerp(c(this.L.c2), .45).multiplyScalar(1.7) }); this.eyeBase = this.matEye.color.clone(); this.eyes = [];
-    for (const g of [1, -1]) { const e = new THREE.Mesh(eyeGeo, this.matEye); e.position.set(g * .062, .122, -.172); e.rotation.z = g * -.18; J.head.add(e); this.eyes.push(e); }
+    this.matEye = new THREE.MeshBasicMaterial({ color: glowOf(this.L).lerp(c(this.L.c2), .45).multiplyScalar(1.7) }); this.eyeBase = this.matEye.color.clone(); this.eyes = []; if (this.L.poles) { const P = { c1: this.L.poles[0], c2: this.L.poles[1], k: this.L.k }; this.matEye2 = new THREE.MeshBasicMaterial({ color: glowOf(P).lerp(c(P.c2), .45).multiplyScalar(1.7) }); this.eyeBase2 = this.matEye2.color.clone(); }
+    for (const g of [1, -1]) { const e = new THREE.Mesh(eyeGeo, g < 0 && this.matEye2 || this.matEye); e.position.set(g * .062, .122, -.172); e.rotation.z = g * -.18; J.head.add(e); this.eyes.push(e); }
     // the soft glow behind him
     this.matAura = new THREE.ShaderMaterial({ ...AURA, uniforms: { uColor: { value: c(this.L.c1).lerp(c(this.L.c2), .25) }, uAlpha: { value: .2 } }, transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending });
     this.aura = new THREE.Mesh(sphere, this.matAura); this.aura.scale.set(.78, 1.0, .56); this.aura.position.set(0, .04, 0); this.aura.renderOrder = 2; J.hips.add(this.aura);
     this.rattle = 0; this.t = Math.random() * 9;
   }
   /** Without the glow of the big graphics the dark of a storm would make his light grey. Then he is drawn after the dark is, on top of it. */
-  before(on) { if (on === !!this.ahead) return; this.ahead = on; for (const m of [...this.mats, this.matEye]) m.transparent = on; for (const m of [...Object.values(this.skins), ...this.eyes]) m.renderOrder = on ? -39 : 0; }
-  setGlow(k) { this.own.uGlowK.value = k; this.matEye.color.copy(this.eyeBase).multiplyScalar(k); }
+  before(on) { if (on === !!this.ahead) return; this.ahead = on; for (const m of [...this.mats, this.matEye]) m.transparent = on; if (this.matEye2) this.matEye2.transparent = on; for (const m of [...Object.values(this.skins), ...this.eyes]) m.renderOrder = on ? -39 : 0; }
+  setGlow(k) { this.own.uGlowK.value = k; this.matEye.color.copy(this.eyeBase).multiplyScalar(k); this.matEye2?.color.copy(this.eyeBase2).multiplyScalar(k); }
 
   // p: see poses.js. near = the side toward the camera. sg = 1 when that is the right side
   apply(p, sg) {
@@ -225,7 +229,7 @@ export class Golem {
     });
     this.mirror?.forEach((m) => { m.visible = !!k; m.material.opacity = k; });
   }
-  dispose() { this.root.removeFromParent(); for (const b of this.bits) b.m.removeFromParent(); for (const k in this.skins) this.skins[k].skeleton.dispose(); for (const m of [...this.mats, this.matEye, this.matAura, ...(this.mirror || []).map((m) => m.material)]) m.dispose(); }
+  dispose() { this.root.removeFromParent(); for (const b of this.bits) b.m.removeFromParent(); for (const k in this.skins) this.skins[k].skeleton.dispose(); for (const m of [...this.mats, this.matEye, this.matAura, ...(this.mirror || []).map((m) => m.material)]) m.dispose(); this.matEye2?.dispose(); }
 }
 
 const eyeGeo = new THREE.BoxGeometry(.06, .03, .03);
