@@ -200,6 +200,20 @@ function toMenu() { touch.clear(); phase = 'menu'; inMenu = true; M = D = old = 
 function setPaused(p) { if (p && phase !== 'fight' && phase !== 'intro') return; const far = !!M?.net; paused = p && !far; veil = p && far; if (veil) { keys.clear(); touch.clear(); } $('pausehead').textContent = far ? 'Menu' : 'Paused'; $('pausetext').hidden = far; $('pausetext').textContent = HELP; $('quit').textContent = far ? 'Leave the fight' : 'Quit to menu'; $('pause').hidden = !p; snd.pauseMusic(paused); if (p) $('resume').focus(); else $('view').focus(); }
 const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); };
 
+// ---------- a newer version ----------
+// The page can stay open for days, above all from the Home Screen of an iPad. Every time it comes back into sight, and now and then, it looks whether the website has a newer one, and gets it as soon as nobody is playing. The version is in this script's own address; without one (the artifact) nothing happens here.
+const MINE = new URL(import.meta.url).searchParams.get('v'); let newer = '', looked = 0;
+async function lookForNew() {
+  if (!MINE || document.hidden || Date.now() - looked < 20000) return; looked = Date.now();
+  try { const r = await fetch(location.pathname, { cache: 'reload' }), v = r.ok && /main\.js\?v=([0-9a-f]+)/.exec(await r.text())?.[1]; if (v && v !== MINE) newer = v; } catch { /* no connection: next time */ } renew();
+}
+function renew() {
+  if (!newer || document.hidden || phase !== 'menu' || UI.now() !== 'home' || location.hash) return;
+  try { if (sessionStorage.getItem('bb-new') === newer) return; sessionStorage.setItem('bb-new', newer); } catch { return; }       // only one try for each version, so that it can never go round and round
+  location.replace(location.pathname + '?new=' + newer);
+}
+if (MINE) { document.addEventListener('visibilitychange', lookForNew); addEventListener('pageshow', lookForNew); setInterval(lookForNew, 180000); setInterval(renew, 2000); }
+
 /** The jump button lights up: now! */
 const cue = () => { const b = document.querySelector('#pad [data-b=jump]'); b.classList.remove('now'); void b.offsetWidth; b.classList.add('now'); };
 /** What each thing that happens in the rules looks and sounds like. */
@@ -861,6 +875,7 @@ try {
   await Promise.all([rocks, loadAssets(renderer, opts.small, k => bar(k * .6)), Promise.race([document.fonts.load('800 40px "Saira Extra Condensed"'), new Promise(r => setTimeout(r, 1500))]).catch(() => {})]);
   fx = makeFx(scene, opts.small, renderer); fx.magnet.clack = (n, k) => { if (W && !inMenu) snd.play('clank', { k: .25 + .3 * (k || 1), f: 420 + Math.random() * 700 }); }; fx.magnet.clank = i => { if (W && !inMenu) { snd.play('carcrash', { n: i }); shake = Math.max(shake, .16 + .10 * i); } }; crater = new Crater(scene); trails = [0, 1].map(() => new Trail(scene, ELEMENTS.earth.colors.trail)); realm = new Realm(renderer, scene, camera, opts.small); essence = makeEssence({ scene, flow: fx.flow, dust: (x, y, k) => fx.puff(x, y, '#cdb18a', k, .7, 0, .2, false, -.1), small: opts.small }); mixer = makeMixer({ scene, fx, realm, swirl, snd, small: opts.small, essence }); { const r = new RoomEnvironment(); menuEnv = pmrem.fromScene(r, .04).texture; r.dispose?.(); } resize(); bar(.8); dress(); phase = 'menu'; document.body.className = 'menu'; UI.show('home', false); bar(1); document.fonts.ready.then(() => { realm.places = null; if (phase === 'menu' && UI.now() === 'home') UI.draw(); });
   const code = /^#([a-z]{5})$/i.exec(location.hash)?.[1]; if (code) { history.replaceState(null, '', location.pathname + location.search); if (net.here) { UI.show('multi'); UI.joinRoom(code); } }       // a friend's link
+  if (new URLSearchParams(location.search).has('new')) { history.replaceState(null, '', location.pathname + location.hash); if (MINE) toast('You have the newest version.'); } lookForNew();
   // ?try=smoke: straight into practice with an element, also one you have not mixed yet. ?try=earth&vs=smoke: a fight against one. It unlocks nothing
   const ask = k => { const id = new URLSearchParams(location.search).get(k); return id && Object.hasOwn(ELEMENTS, id) ? id : null; }, test = ask('try'), against = ask('vs');
   if (test) { const m = plan('test'), [a, b] = m.players; a.id = test; b.id = against || (test === 'earth' ? 'water' : 'earth'); if (b.stone === a.stone) b.stone = a.stone === 'clay' ? 'slate' : 'clay'; if (against) b.ctl = 'bot'; startMatch(m); }
