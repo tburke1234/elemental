@@ -73,7 +73,7 @@ varying vec3 vMask; uniform sampler2D uM; uniform vec3 uGlow, uFlashC, uRim, uRi
 }
 // the amber core that shows between the stones: same colour and finish as the original, with a little life in it
 export function coreMaterial(L, own = ownUniforms()) {
-  const m = new THREE.MeshStandardMaterial({ color: L.c1, roughness: .6 }), [low, high] = L.lava || (L.chip ? [L.c1, L.c2] : [0, 0]), u = Object.assign({ uGlow: { value: glowOf(L) }, uLow: { value: c(low) }, uHigh: { value: c(high).multiplyScalar(1.25) }, uMolten: { value: L.lava ? 1 : L.steel ? 2 : L.chip ? 3 : 0 } }, L.poles ? { uPole: { value: glowOf({ c1: L.poles[0], c2: L.poles[1], k: L.k }) }, uLowB: { value: c(L.cold[0]) }, uHighB: { value: c(L.cold[1]).multiplyScalar(1.25) } } : {}, own, SHARED), two = !!L.poles;
+  const m = new THREE.MeshStandardMaterial({ color: L.c1, roughness: .6 }), [low, high] = L.lava || (L.chip ? [L.c1, L.c2] : [0, 0]), u = Object.assign({ uGlow: { value: glowOf(L) }, uLow: { value: c(low) }, uHigh: { value: c(high).multiplyScalar(1.25) }, uMolten: { value: L.glass ? 4 : L.lava ? 1 : L.steel ? 2 : L.chip ? 3 : 0 } }, L.poles ? { uPole: { value: glowOf({ c1: L.poles[0], c2: L.poles[1], k: L.k }) }, uLowB: { value: c(L.cold[0]) }, uHighB: { value: c(L.cold[1]).multiplyScalar(1.25) } } : {}, own, SHARED), two = !!L.poles;
   m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vOP;" + (two ? "attribute float aSide; varying float vSide;" : "")).replace("#include <begin_vertex>", "#include <begin_vertex>\nvOP = position;" + (two ? "vSide = aSide;" : ""));
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
@@ -82,13 +82,15 @@ float h1(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y
 float n1(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace("#include <emissivemap_fragment>", `${two ? "float half1 = smoothstep(-.035, .035, vSide * uSide); vec3 uGlow = mix(uPole, uGlowA, half1), uLow = mix(uLowB, uLowA, half1), uHigh = mix(uHighB, uHighA, half1); diffuseColor.rgb = mix(uPole * .7, diffuseColor.rgb, half1);" : ""}vec3 q = vOP * 15.; float w = n1(q + vec3(0., -uTime * .35, 0.)) * .6 + n1(q * 2.3 + 4. + uTime * .2) * .4; float vein = pow(1. - abs(w - .5) * 2., 6.);
         diffuseColor.rgb *= .82 + .36 * w; vec3 lit = mix(uGlow * (.80 + .30 * w + .22 * vein), mix(uLow, uHigh, smoothstep(.40, .66, w * .72 + n1(vOP * 6. - uTime * .12) * .28)), clamp(uMolten, 0., 1.));
-        if (uMolten > 2.5) { vec3 p = vOP * 24. + 3., i = floor(p), f = abs(fract(p) - .5); float r = h1(i), r2 = h1(i + 7.), d = r < .38 ? f.y : r < .74 ? f.x : f.z, run = fract(r2 - uTime * .55 + dot(p, vec3(.11, .17, .07))), line = smoothstep(.17, .07, d), pad = smoothstep(.30, .22, max(f.x, f.y)) * step(.80, r2), on = max(line, pad); // a circuit board: dark, with light running along the lines
+        if (uMolten > 3.5) { vec3 e = normalize(vViewPosition), ip = floor(vOP * 13.), jt = vec3(h1(ip), h1(ip + 5.), h1(ip + 9.)) - .5, r = reflect(-e, normalize(normal + jt * .85)); float f = 1. - clamp(dot(e, normal), 0., 1.), y = r.y + .25 * r.x, sh = r.x * .7 + r.y * .55 + h1(ip + 2.) * .22 + uTime * .06; // cut glass: every little face looks somewhere else, and the light comes apart in it
+          vec3 rb = clamp(abs(fract(sh + vec3(0., .667, .333)) * 6. - 3.) - 1., 0., 1.); lit = mix(uLow * .30, uGlow * .62, smoothstep(-.9, .1, y)); lit = mix(lit, uHigh * .85, smoothstep(.12, .75, y)); lit = mix(lit, lit * .45 + rb * .85, .30 + .30 * f); vec3 cd = abs(fract(vOP * 13.) - .5); lit += vec3(.75, .6, .8) * smoothstep(.455, .5, max(cd.x, max(cd.y, cd.z))) * .30; lit += vec3(1.5, 1.35, 1.6) * smoothstep(.80, .95, dot(r, normalize(vec3(-.5, .62, .6)))) + vec3(.6, .8, 1.4) * smoothstep(.86, .96, dot(r, normalize(vec3(.8, .2, .55)))) + rb * f * f * .4; diffuseColor.rgb *= .4; }
+        else if (uMolten > 2.5) { vec3 p = vOP * 24. + 3., i = floor(p), f = abs(fract(p) - .5); float r = h1(i), r2 = h1(i + 7.), d = r < .38 ? f.y : r < .74 ? f.x : f.z, run = fract(r2 - uTime * .55 + dot(p, vec3(.11, .17, .07))), line = smoothstep(.17, .07, d), pad = smoothstep(.30, .22, max(f.x, f.y)) * step(.80, r2), on = max(line, pad); // a circuit board: dark, with light running along the lines
           diffuseColor.rgb = vec3(.02, .035, .05); lit = uGlow * (.30 + .16 * w) + uHigh * on * (.62 + .85 * smoothstep(.72, 1., run)) + uGlow * smoothstep(.5, .1, d) * .55; }
         else if (uMolten > 1.5) { vec3 e = normalize(vViewPosition), r = reflect(-e, normalize(normal + (vec3(n1(vOP * 9. + uTime * .5), n1(vOP * 9. - uTime * .4 + 7.), .5) - .5) * .55)); float y = r.y + .10 * sin(r.x * 4. + uTime * .8), f = 1. - clamp(dot(e, normal), 0., 1.); // liquid steel: a sky, a dark horizon and two lamps mirrored in it
           lit = mix(vec3(.20, .22, .26), vec3(.46, .49, .54), smoothstep(-1., -.15, y)); lit = mix(lit, vec3(.045, .055, .080), smoothstep(-.22, -.04, y)); lit = mix(lit, vec3(.34, .44, .58), smoothstep(.06, .30, y)); lit = mix(lit, vec3(.86, .94, 1.04), smoothstep(.36, .74, y)); lit += vec3(1.25, 1.2, 1.08) * smoothstep(.84, .95, dot(r, normalize(vec3(-.52, .62, .58)))) + vec3(.62, .74, .92) * smoothstep(.88, .96, dot(r, normalize(vec3(.80, .30, .52)))) + vec3(.30, .38, .50) * f * f; diffuseColor.rgb *= .35; }
         totalEmissiveRadiance = lit * uGlowK * (1. + uCharge * .9 + uDamage * .15); totalEmissiveRadiance = mix(totalEmissiveRadiance, uFlashC, uFlash);`); };
   const f = m.onBeforeCompile; m.onBeforeCompile = (s) => { f(s); if (two) twin(s); paintTrue(s); };
-  m.customProgramCacheKey = () => "flatcore4" + two; return m;
+  m.customProgramCacheKey = () => "flatcore5" + two; return m;
 }
 
 // ------------------------------------------------------------------ what is attached where
@@ -132,7 +134,7 @@ function body() {
 export class Golem {
   /** colors: what glows between his stones, from his element (data.js) */
   constructor(stone = "slate", colors = CORE) {
-    const [a, b] = STONE[stone] || STONE.slate; this.L = { a, b, c1: colors.c1, c2: colors.c2, k: colors.k, lava: colors.lava, steel: colors.steel, chip: colors.chip, poles: colors.poles, cold: colors.cold }; this.own = ownUniforms();
+    const [a, b] = STONE[stone] || STONE.slate; this.L = { a, b, c1: colors.c1, c2: colors.c2, k: colors.k, lava: colors.lava, steel: colors.steel, chip: colors.chip, glass: colors.glass, poles: colors.poles, cold: colors.cold }; this.own = ownUniforms();
     this.matA = rockMaterial(this.L, "A", this.own); this.matB = rockMaterial(this.L, "B", this.own); this.matCore = coreMaterial(this.L, this.own); this.mats = [this.matA, this.matB, this.matCore];
     this.root = new THREE.Group();                  // feet on the floor; faces -z like the original, the game turns it
     this.tilt = new THREE.Group(); this.root.add(this.tilt);

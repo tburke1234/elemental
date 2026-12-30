@@ -12,7 +12,7 @@ import { ELEMENTS } from './data.js';
 
 const TAU = Math.PI * 2, V = THREE.Vector3, rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = u => { u = clamp(u); return u * u * (3 - 2 * u); };
 const dice = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, P = new V(), Q = new V(), O = new THREE.Object3D(), C = new THREE.Color();
-const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4', lightning: '#ffe27a', metal: '#cfe0f2', smoke: '#b9aee6', ice: '#a5e6ff', nature: '#8fe04a', magma: '#ff6a1c', sand: '#ffcf7a', robot: '#4fe0ff', shadow: '#a56bff', magnet: '#ff6a90', poison: '#b6f02a' };
+const COLOR = { fire: '#ff8a2a', water: '#48b8ff', earth: '#ffb060', air: '#a8ffe4', lightning: '#ffe27a', metal: '#cfe0f2', smoke: '#b9aee6', ice: '#a5e6ff', nature: '#8fe04a', magma: '#ff6a1c', sand: '#ffcf7a', robot: '#4fe0ff', shadow: '#a56bff', magnet: '#ff6a90', poison: '#b6f02a', mirror: '#ff9fe6' };
 
 export function makeEssence({ scene, flow, dust, small }) {
   const N = small ? 30 : 46, stage = new THREE.Group(); scene.add(stage);
@@ -284,6 +284,17 @@ float f=1.-z;C+=vec3(.45,.82,.05)*f*f*1.05;C+=vec3(1.,1.,.85)*(pow(max(0.,dot(N,
 #include <colorspace_fragment>
 al*=.96;gl_FragColor=vec4(gl_FragColor.rgb*al,al);}`); let t = 0;
     return only((p, r, dt) => { t += dt; m.material.uniforms.uT.value = t; m.visible = r > .02; if (!m.visible) return; m.position.copy(p); m.scale.set(r * 1.75 * (1 + .03 * Math.sin(t * 3.1)), r * 1.75 * (1 - .03 * Math.sin(t * 3.1)), r * 1.75); flow.light(p.x, p.y, p.z + r + .7, COLOR.poison, .8 * r); flow.shine(p.x, r * 2.8, '#9fe01c', .26 * r); for (let n = flow.many(.10 * r, dt); n--;) { const a = rnd(0, TAU); flow.add(SMOKE, p.x + Math.cos(a) * r * .8, p.y + r * rnd(.3, .9), p.z - .2, rnd(-.2, .2), rnd(.4, .9), 0, rnd(.14, .24) * r, rnd(.8, 1.5), { g: -.5, drag: 1, grow: 2.2, alpha: .22, hue: 1, spin: rnd(-.6, .6) }); } for (let n = flow.many(.3 * r, dt); n--;) { const a = rnd(0, TAU); flow.add(EMBER, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * .9, p.z + .2, Math.cos(a) * .4, rnd(.3, 1.1), 0, rnd(.012, .026), rnd(.5, 1.2), { g: -.5, drag: .9, turb: 6, stretch: .05 }); } }, () => { m.visible = false; });
+  };
+
+  // mirror: a ball of cut glass that turns, every little face with a light of its own
+  make.mirror = () => {
+    const m = PIC({}, `float h(vec3 p){return fract(sin(dot(p,vec3(41.3,17.9,29.7)))*4375.5);}
+void main(){vec2 p=v*1.6;float r=length(p);if(r>1.)discard;vec3 N=vec3(p,sqrt(max(0.,1.-r*r)));float a=uT*.45,c=cos(a),s=sin(a);vec3 q=N;q.xz=mat2(c,s,-s,c)*q.xz;q.xy=mat2(.92,.39,-.39,.92)*q.xy;vec3 g=q*3.3,i=floor(g),f=abs(fract(g)-.5);vec3 j=vec3(h(i),h(i+5.),h(i+9.))-.5,M=normalize(N+j*.9);float y=M.y+.3*M.x,sh=M.x*.7+M.y*.6+h(i+2.)*.3+uT*.05;
+vec3 rb=clamp(abs(fract(sh+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.),C=mix(vec3(.10,.02,.20),vec3(.62,.16,.66),smoothstep(-.8,.1,y));C=mix(C,vec3(1.,.80,.98),smoothstep(.15,.85,y));C=mix(C,C*.5+rb*.7,.35);C+=vec3(.8,.65,.85)*smoothstep(.44,.5,max(f.x,max(f.y,f.z)))*.35+vec3(1.5)*smoothstep(.86,.97,dot(M,normalize(vec3(-.45,.6,.65))));C+=rb*pow(r,6.)*.5;gl_FragColor=vec4(C,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+float al=smoothstep(1.,.975,r);gl_FragColor=vec4(gl_FragColor.rgb*al,al);}`); let t = 0;
+    return only((p, r, dt) => { t += dt; m.material.uniforms.uT.value = t; m.visible = r > .02; if (!m.visible) return; m.position.copy(p); m.scale.setScalar(r * 1.6); flow.light(p.x, p.y, p.z + r + .7, COLOR.mirror, .8 * r); flow.shine(p.x, r * 2.8, '#ff9fe6', .26 * r); for (let n = flow.many(.3 * r, dt); n--;) { const a = rnd(0, TAU); flow.add(EMBER, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * .9, p.z + .2, Math.cos(a) * .4, rnd(.3, 1.1), 0, rnd(.012, .026), rnd(.5, 1.2), { g: -.3, drag: .9, turb: 5, stretch: .05 }); } }, () => { m.visible = false; });
   };
 
   const have = {}, was = [null, null], PARTS = new Set(Object.values(ELEMENTS).flatMap(e => e.mix || [])), get = (k, el) => { const n = k + el; if (!have[n]) { have[n] = make[el](); have[n].off(); } return have[n]; }, api = {

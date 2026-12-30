@@ -9,6 +9,7 @@ import { robotRules } from './robot-rules.js';
 import { shadowRules } from './shadow-rules.js';
 import { polarRules } from './polar-rules.js';
 import { venomRules } from './venom-rules.js';
+import { mirrorRules } from './mirror-rules.js';
 import { ELEMENTS, ABILITIES, ULTS, BURN, FISTS, TOUCH, CHILL, CHOKE, SHOTS, COMBO, SMASH, DIVE, CHAIN, DOWN, wane, ESCAPE_STEPS, RULES, GUARD, JUMP, DASH } from './data.js';
 
 export const BUTTONS = ['jump', 'punch', 'dash', 'a1', 'a2', 'a3', 'a4', 'ult'];
@@ -22,10 +23,10 @@ export function makeFighter(spec, i, x) {
   const r = ELEMENTS[spec.id];
   return { id: spec.id, i, r, max: r.hp, hp: r.hp, x, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, state: 'idle', t: 0, inv: 0,
     move: null, ab: null, air: false, caught: false, landed: false, link: -1, stun: 0, chain: 0, m1: 0, fresh: 0, juggle: false, safe: false, float: 0, chase: 0, hitStep: -1, hitN: 0, cds: r.abilities.map(id => ABILITIES[id].ready || 0),
-    dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, hot: 0, gone: false, chill: 0, cold: 0, hold: 0, thaw: 0, cracks: 0, choke: 0, fume: 0, murk: 0, veil: false, spat: 0, sinks: 0, grit: 0, grip: 0, turn: 0, dive: false, shock: 0, plate: 0, flat: 0, flatN: 0, v: 0, rest: 0, fists: 0, fistN: 0, mech: 0, kept: [], curse: 0, debt: 0, scare: false, flip: 0, venom: 0, dose: 0, pulse: 0, goo: 0, mire: 0, reek: 0 };
+    dashCd: 0, escapeCd: 0, jumps: 1, airDash: false, climb: false, back: 0, falls: 0, ult: 0, guard: GUARD.max, buf: {}, prev: {}, walk: 0, dir: 0, combo: 0, dealt: 0, spin: false, took: '', burn: 0, hot: 0, gone: false, chill: 0, cold: 0, hold: 0, thaw: 0, cracks: 0, choke: 0, fume: 0, murk: 0, veil: false, spat: 0, sinks: 0, grit: 0, grip: 0, turn: 0, dive: false, shock: 0, plate: 0, flat: 0, flatN: 0, v: 0, rest: 0, fists: 0, fistN: 0, mech: 0, kept: [], curse: 0, debt: 0, scare: false, flip: 0, venom: 0, dose: 0, pulse: 0, goo: 0, mire: 0, reek: 0, brace: 0 };
 }
 export function makeWorld(specs) {
-  return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], pods: [], pool: null, balls: [], jets: [], suns: [], fires: [], dragons: [], blades: [], twisters: [], shards: [], prisons: [], crowns: [], storm: null, rings: [], bombs: [], clouds: [], phantoms: [], titan: null, plants: [], swings: [], vines: [], flowers: [], tree: null, apples: [], arms: [], lavas: [], ripples: [], geysers: [], showers: [], meteors: [], mount: null, lumps: [], drifts: [], moles: [], dusts: [], gales: [], worm: null, zaps: [], zips: [], squalls: [], strikes: [], thunder: null, saws: [], anvils: [], scrap: null, knuckles: [], belts: [], fences: [], claws: [], burns: [], waves: [], missiles: [], lasers: [], clones: [], palms: [], wisps: [], night: null, halos: [], junk: [], minds: [], hoards: [], wreck: null, slimes: [], cobras: [], globs: [], puddles: [], stinks: [], vipers: null, events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
+  return { f: specs.map((s, i) => makeFighter(s, i, i ? 2.1 : -2.1)), glints: [], echoes: [], panes: [], gates: [], rays: [], dim: null, rocks: [], lines: [], hills: [], crater: null, beams: [], bubbles: [], whips: [], pods: [], pool: null, balls: [], jets: [], suns: [], fires: [], dragons: [], blades: [], twisters: [], shards: [], prisons: [], crowns: [], storm: null, rings: [], bombs: [], clouds: [], phantoms: [], titan: null, plants: [], swings: [], vines: [], flowers: [], tree: null, apples: [], arms: [], lavas: [], ripples: [], geysers: [], showers: [], meteors: [], mount: null, lumps: [], drifts: [], moles: [], dusts: [], gales: [], worm: null, zaps: [], zips: [], squalls: [], strikes: [], thunder: null, saws: [], anvils: [], scrap: null, knuckles: [], belts: [], fences: [], claws: [], burns: [], waves: [], missiles: [], lasers: [], clones: [], palms: [], wisps: [], night: null, halos: [], junk: [], minds: [], hoards: [], wreck: null, slimes: [], cobras: [], globs: [], puddles: [], stinks: [], vipers: null, events: [], stop: 0, frame: 0, clock: RULES.roundTime * 60, live: true, winner: null };
 }
 /** Is there floor under this spot? m: how far a foot may hang over the edge. */
 export const over = (w, x, m = .1) => Math.abs(x) <= EDGE + m;
@@ -88,7 +89,7 @@ function leap(w, f, foe) {
   f.vy = clamp((foe.y + Math.max(0, foe.vy) * 4 - f.y) / 13 + G * 6.5, JUMP.first, .3); f.vx = clamp((foe.x - f.face * 1.15 - f.x) / 13, -.2, .2); emit(w, 'jump', { i: f.i, x: f.x, y: f.y, after: true });
 }
 export function tryAbility(w, f, n) {
-  let id = powers(f)[n]; if (id === 'ironskin' && f.plate > 0) id = 'platebreak'; if (f.mech === 1) return false; if (f.id === 'shadow') id = shadow.which(w, f, id); else if (f.id === 'magnet') id = polar.which(w, f, id); const a = ABILITIES[id], air = aloft(w, f);
+  let id = powers(f)[n]; if (id === 'ironskin' && f.plate > 0) id = 'platebreak'; if (f.mech === 1) return false; if (f.id === 'shadow') id = shadow.which(w, f, id); else if (f.id === 'magnet') id = polar.which(w, f, id); else if (f.id === 'mirror') id = mirror.which(w, f, id); const a = ABILITIES[id], air = aloft(w, f);
   if (!id || f.cds[n] > 0 || air && !a.air) return false;
   const foe = other(w, f); f.face = foe.x >= f.x ? 1 : -1;
   f.ab = id; f.air = air; f.caught = false; f.buf = {}; f.link = -1; f.cds[n] = a.cd;
@@ -108,6 +109,7 @@ function tryUlt(w, f) {
 export function strike(w, a, d, h) {
   const punch = h.kind !== 'ability'; if (!h.grab && !(punch ? open(d) || h.air && d.juggle && !d.safe : can(d, h.ability)) || punch && (d.m1 >= 8 || d.fresh > 0)) return 'miss';
   const x = d.x - (h.away || a.face) * .25, y = d.y + (h.kind === 'upper' ? 1.7 : 1.32);
+  if (d.id === 'mirror' && mirror.guards(w, a, d, h)) return 'blocked';       // the wall of mirrors sends it back
   if (d.state === 'guard' && !h.grab && !h.hard) {
     d.guard -= h.guard || GUARD.perHit; d.vx = (h.away || a.face) * .05; if (punch) a.vx = -a.face * .03;
     emit(w, 'block', { x, y, i: d.i, big: !punch, small: !!h.small }); w.stop = h.small ? 0 : 4;
@@ -291,7 +293,7 @@ function runAbility(w, f, inp) {
   else if (id === 'flower' && t === a.at) { for (const q of w.flowers) if (q.by === f.i) q.t = Math.max(q.t, a.open + a.time); w.flowers.push({ by: f.i, x: footing(w, foe.x + clamp(foe.vx * 10, -.6, .6), 1), t: 0, lit: 0 }); emit(w, 'sprout', { i: f.i, x: w.flowers.at(-1).x, from: f.x + f.face * .5 }); }
   else if (f.id === 'magma') { magma.use(w, f, foe, a, id); if (f.state !== 'ability') return; } else if (f.id === 'sand') { sand.use(w, f, foe, a, id); if (f.state !== 'ability') return; }
   else if (f.id === 'lightning') { lightning.use(w, f, foe, a, id); if (f.state !== 'ability') return; } else if (f.id === 'metal') { metal.use(w, f, foe, a, id, inp); if (f.state !== 'ability') return; } else if (f.id === 'robot') { robot.use(w, f, foe, a, id); total = robot.total(w, f, a, id); } else if (f.id === 'shadow') { shadow.use(w, f, foe, a, id); if (f.state !== 'ability') return; total = shadow.total(f, a, id); }
-  else if (f.id === 'magnet') { polar.use(w, f, foe, a, id); if (f.state !== 'ability') return; total = polar.total(f, ABILITIES[f.ab], f.ab); } else if (f.id === 'poison') { venom.use(w, f, foe, a, id); if (f.state !== 'ability') return; total = venom.total(f, a, id); }
+  else if (f.id === 'magnet') { polar.use(w, f, foe, a, id); if (f.state !== 'ability') return; total = polar.total(f, ABILITIES[f.ab], f.ab); } else if (f.id === 'poison') { venom.use(w, f, foe, a, id); if (f.state !== 'ability') return; total = venom.total(f, a, id); } else if (f.id === 'mirror') { mirror.use(w, f, foe, a, id); if (f.state !== 'ability') return; total = mirror.total(f, a, id); }
   if (id === 'tunnel' && w.moles.some(m => m.by === f.i && m.ph < 3)) total = 999;
   if (f.t >= total && f.state === 'ability') { set(f, 'idle'); f.ab = null; }
 }
@@ -445,14 +447,20 @@ function runFire(w) {
   for (const f of w.f) { if (f.hot > 0) f.hot--; if (f.fresh > 0) f.fresh--; if (f.burn > 0) { f.burn--; if (w.live && f.hp > 1) { const n = Math.min(f.hp - 1, BURN / 60), by = other(w, f); f.hp -= n; by.dealt += n; charge(w, by, n); } if (f.state === 'bubble' || f.y < -2) douse(w, f); } }
 }
 // ---------- Air ----------
+/** Shots right in front of him go back to where they came from. Returns how many. */
+function turnBack(w, f, reach) {
+  const mine = o => { const d = (o.x - f.x) * f.face; if (o.by === f.i || o.held || d < -.3 || d > reach || Math.abs(o.y - f.y - 1) > 1.9) return false; o.by = f.i; o.t = 0; back++; return true; }; let back = 0;
+  for (const r of w.rocks) if (mine(r)) { r.vx = f.face * Math.max(.16, Math.abs(r.vx)); if (r.air) r.vy = .012; }
+  for (const b of [...w.balls, ...w.blades, ...w.shards]) if (mine(b)) { b.vx = f.face * Exact.hypot(b.vx, b.vy); b.vy = 0; } for (const b of w.knuckles) if (b.ph === 0 && b.by !== f.i && (b.x - f.x) * f.face > -.3 && (b.x - f.x) * f.face < reach && Math.abs(b.y - f.y - 1) < 1.9) { b.ph = 2; b.n = 0; b.v = .1; back++; } for (const b of w.saws) if (mine(b)) { b.leg = 0; b.hit = false; b.vx = f.face * ABILITIES.sawblade.v; b.vy = 0; }
+  for (const b of w.bubbles) if (mine(b)) b.dir = f.face; for (const b of w.rings) if (mine(b)) { b.vx = f.face * Exact.hypot(b.vx, b.vy); b.vy = 0; b.hit = false; } for (const b of w.bombs) if (mine(b)) { b.vx = f.face * .13; b.vy = .04; }
+  for (const b of w.glints) if (mine(b)) { b.leg = b.n = 0; b.vx = f.face * ABILITIES.mirrorshards.v; b.vy *= .3; } for (const b of w.slimes) if (mine(b)) { b.vx = f.face * Math.abs(b.vx); b.vy = .05; }
+  return back;
+}
 /** Everything in front of him is blown away, and shots go back to where they came from. */
 function runGust(w, f, foe, a) {
   emit(w, 'gust', { i: f.i, x: f.x, y: f.y }); const q = (foe.x - f.x) * f.face;
   if (q > -.2 && q < a.reach && Math.abs(foe.y - f.y) < 1.7 && strike(w, f, foe, { dmg: a.dmg, kind: 'ability', ability: 'gust', step: -1, knock: a.knock, up: a.up, chip: a.chip, guard: a.guard }) === 'blocked') foe.vx = f.face * a.slide;
-  const mine = o => { const d = (o.x - f.x) * f.face; if (o.by === f.i || o.held || d < -.3 || d > a.reach + .7 || Math.abs(o.y - f.y - 1) > 1.9) return false; o.by = f.i; o.t = 0; back = true; return true; }; let back = false;
-  for (const r of w.rocks) if (mine(r)) { r.vx = f.face * Math.max(.16, Math.abs(r.vx)); if (r.air) r.vy = .012; }
-  for (const b of [...w.balls, ...w.blades, ...w.shards]) if (mine(b)) { b.vx = f.face * Exact.hypot(b.vx, b.vy); b.vy = 0; } for (const b of w.knuckles) if (b.ph === 0 && b.by !== f.i && (b.x - f.x) * f.face > -.3 && (b.x - f.x) * f.face < a.reach + .7 && Math.abs(b.y - f.y - 1) < 1.9) { b.ph = 2; b.n = 0; b.v = .1; back = true; } for (const b of w.saws) if (mine(b)) { b.leg = 0; b.hit = false; b.vx = f.face * ABILITIES.sawblade.v; b.vy = 0; }
-  for (const b of w.bubbles) if (mine(b)) b.dir = f.face; for (const b of w.rings) if (mine(b)) { b.vx = f.face * Exact.hypot(b.vx, b.vy); b.vy = 0; b.hit = false; } for (const b of w.bombs) if (mine(b)) { b.vx = f.face * .13; b.vy = .04; }
+  const back = turnBack(w, f, a.reach + .7);
   for (const c of w.clouds) if (c.by !== f.i && c.t < c.time && (c.x - f.x) * f.face > -1 && (c.x - f.x) * f.face < a.reach + 2.4) { c.time = c.t; c.wind = f.face; emit(w, 'blown', { x: c.x, dir: f.face }); }       // and so is smoke
   if (back) emit(w, 'sentback', { i: f.i, x: f.x + f.face * 1.4, y: f.y + 1.2 });
 }
@@ -853,7 +861,7 @@ function runHills(w) {
 
 // ---------- Earthquake ----------
 function runUlt(w, f) {
-  if (f.r.ult === 'whirlpool') return runWhirl(w, f); if (f.r.ult === 'sun') return runSun(w, f); if (f.r.ult === 'skybreaker') return runSky(w, f); if (f.r.ult === 'blizzard') return runBlizzard(w, f); if (f.r.ult === 'titan') return runTitan(w, f); if (f.r.ult === 'orchard') return runOrchard(w, f); if (f.r.ult === 'eruption') return magma.ult(w, f); if (f.r.ult === 'sandworm') return sand.ult(w, f); if (f.r.ult === 'thundergod') return lightning.ult(w, f); if (f.r.ult === 'megamagnet') return metal.magnet(w, f); if (f.r.ult === 'wreckingball') return metal.ult(w, f); if (f.r.ult === 'mechsuit') return robot.ult(w, f); if (f.r.ult === 'nightswarm') return shadow.ult(w, f); if (f.r.ult === 'twinserpents') return venom.ult(w, f); const u = ULTS[f.r.ult], t = f.t, foe = other(w, f), ease = k => 1 - Exact.cube(1 - k); f.vx = f.vy = 0;
+  if (f.r.ult === 'mirrordimension') return mirror.ult(w, f); if (f.r.ult === 'whirlpool') return runWhirl(w, f); if (f.r.ult === 'sun') return runSun(w, f); if (f.r.ult === 'skybreaker') return runSky(w, f); if (f.r.ult === 'blizzard') return runBlizzard(w, f); if (f.r.ult === 'titan') return runTitan(w, f); if (f.r.ult === 'orchard') return runOrchard(w, f); if (f.r.ult === 'eruption') return magma.ult(w, f); if (f.r.ult === 'sandworm') return sand.ult(w, f); if (f.r.ult === 'thundergod') return lightning.ult(w, f); if (f.r.ult === 'megamagnet') return metal.magnet(w, f); if (f.r.ult === 'wreckingball') return metal.ult(w, f); if (f.r.ult === 'mechsuit') return robot.ult(w, f); if (f.r.ult === 'nightswarm') return shadow.ult(w, f); if (f.r.ult === 'twinserpents') return venom.ult(w, f); const u = ULTS[f.r.ult], t = f.t, foe = other(w, f), ease = k => 1 - Exact.cube(1 - k); f.vx = f.vy = 0;
   if (t === u.leap) emit(w, 'leap', { i: f.i, x: f.x });
   if (t >= u.leap && t < u.drop) {                // up, drifting to a spot in front of them, with room for the whole crater
     const k = ease(clamp((t - u.leap) / (u.top - u.leap), 0, 1)), to = footing(w, f.from[0] + clamp(foe.x - f.face * 1.3 - f.from[0], -u.drift, u.drift), u.r);
@@ -914,7 +922,7 @@ function drop(w, f) {
   f.x = footing(w, foe.x > 0 ? -2.4 : 2.4, .8); f.y = 4.6; f.vx = f.vy = 0; f.inv = 100; f.back = 100; f.move = f.ab = null; f.link = f.hitStep = -1; f.combo = f.chain = f.m1 = f.chase = f.fresh = f.chill = f.choke = f.grit = f.sinks = f.grip = f.shock = f.flat = f.v = f.venom = f.dose = f.goo = f.mire = f.reek = 0; f.gone = false; f.safe = false; f.buf = {}; f.jumps = 1; f.airDash = f.climb = false; f.face = foe.x >= f.x ? 1 : -1; set(f, 'idle'); emit(w, 'back', { i: f.i, x: f.x, y: f.y });
 }
 
-const kit = { strike, hurt, nick, launch, set, emit, ignite, other, over, aloft, footing, clamp, armored, EDGE, G, FLOORED }, magma = magmaRules(kit), sand = sandRules(kit), lightning = lightningRules(kit), metal = metalRules(kit), robot = robotRules(kit), shadow = shadowRules(kit), polar = polarRules(kit), venom = venomRules(kit);
+const kit = { strike, hurt, nick, launch, set, emit, ignite, other, over, aloft, footing, clamp, armored, EDGE, G, FLOORED }, magma = magmaRules(kit), sand = sandRules(kit), lightning = lightningRules(kit), metal = metalRules(kit), robot = robotRules(kit), shadow = shadowRules(kit), polar = polarRules(kit), venom = venomRules(kit), mirror = mirrorRules({ ...kit, turnBack });
 
 export function step(w, inputs) {
   w.events.length = 0;
@@ -930,7 +938,7 @@ export function step(w, inputs) {
     charge(w, f, ULTS[f.r.ult].idle);
     if (f.state !== 'guard') f.guard = Math.min(GUARD.max, f.guard + GUARD.refill / (f.choke > 0 ? CHOKE.cds : 1));
     const slow = f.choke > 0 && w.frame % CHOKE.cds; if (!slow) f.cds = f.cds.map(c => c > 0 ? c - 1 : 0);
-    const inp = w.live ? inputs[i] || {} : {}; if (!w.live) f.buf = {}; f.want = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+    const inp = w.live ? inputs[i] || {} : {}; if (!w.live) f.buf = {}; f.want = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); f.brace = inp.block ? f.brace + 1 : 0;
     switch (f.state) {
       case 'idle': act(w, f, inp); break;
       case 'guard':
@@ -970,7 +978,7 @@ export function step(w, inputs) {
     if (f.chain && f.state !== 'hit' && f.state !== 'bubble' && f.state !== 'frozen' && !FLOORED.has(f.state)) { f.chain = f.m1 = 0; f.safe = false; }       // back on his feet: the next combo starts from one
   }
   const solid = f => !FLOORED.has(f.state) && f.state !== 'ult' && !f.through, [a, b] = w.f, stay = (f, x) => { if (aloft(w, f) || over(w, x) || f.state === 'idle') f.x = x; };
-  runRocks(w); runLines(w); runHills(w); runCrater(w); runWater(w); runPool(w); runFire(w); runAir(w); runIce(w); runSmoke(w); runNature(w); magma.run(w); sand.run(w); lightning.run(w); metal.run(w); robot.run(w); shadow.run(w); polar.run(w); venom.run(w);
+  runRocks(w); runLines(w); runHills(w); runCrater(w); runWater(w); runPool(w); runFire(w); runAir(w); runIce(w); runSmoke(w); runNature(w); magma.run(w); sand.run(w); lightning.run(w); metal.run(w); robot.run(w); shadow.run(w); polar.run(w); venom.run(w); mirror.run(w);
   if (solid(a) && solid(b) && Math.abs(a.y - b.y) <= 1.2 && gap(a, b) < body(a, b)) {
     const s = a.x < b.x || a.x === b.x && a.face > 0 ? 1 : -1, far = body(a, b) - gap(a, b), was = [a.x, b.x]; stay(a, a.x - s * far / 2); stay(b, b.x + s * far / 2);
     const left = body(a, b) - gap(a, b); if (left > .001) { if (b.x === was[1]) stay(a, a.x - s * left); else stay(b, b.x + s * left); }
