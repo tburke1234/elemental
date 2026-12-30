@@ -8,7 +8,7 @@ import { ABILITIES, DOWN, ELEMENTS, RULES, ULTS } from './data.js';
 // The eight blows of the combo: animation and the frame it connects on.
 const BLOWS = [['jab', 6], ['cross', 7], ['hook', 9], ['upper', 9], ['ajab', 5], ['across', 5], ['ahook', 7], ['aslam', 9]];
 const SMASHED = [8, 8, 10, 12];                  // the four blows of the mech
-const AIRS = new Set(['scrapring', 'scrapshot', 'polarpull', 'polarpush', 'mindgrab', 'slimehat', 'poisonpool', 'stinkcloud']);
+const AIRS = new Set(['scrapring', 'scrapshot', 'polarpull', 'polarpush', 'mindgrab', 'slimehat', 'poisonpool', 'poisoncloud']);
 const last = a => ANIM[a][ANIM[a].length - 1][0], HALF = Math.PI / 2;
 
 /** Which animation a state shows, how far into it, and how fast to blend into it (steps). */
@@ -28,7 +28,7 @@ function show(f, o) {
     case 'down': return ['down', f.t, 5];
     case 'getup': return ['getup', f.t * 26 / DOWN.rise, 4];
     case 'dash': return [f.dashDir * f.face > 0 ? f.y > 0 ? 'adash' : 'dash' : 'bdash', f.t, 2];
-    case 'ult': if (f.r.ult === 'nightswarm') return o.nightN >= 0 ? ['nightend', o.nightN, 1] : ['nightcall', f.t, 3]; if (f.r.ult === 'junkplanet') return o.orbN >= 0 ? ['orb', o.orbN, 6] : ['orbcall', f.t, 3]; if (f.r.ult === 'kingslime') return [['kingcall', 'kinghop', 'kingleap', 'kingchew', 'kingend'][o.ride?.ph || 0], o.ride ? o.ride.n : f.t, 5]; return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky', blizzard: 'blizzard', titan: 'titan', orchard: 'orchard', colossus: 'colossus', eruption: 'eruption', sandworm: 'sandworm', thundergod: 'thundergod', megamagnet: 'megamagnet', mechsuit: 'mechsuit' }[f.r.ult] || 'ult', f.t, 3];
+    case 'ult': if (f.r.ult === 'nightswarm') return o.nightN >= 0 ? ['nightend', o.nightN, 1] : ['nightcall', f.t, 3]; if (f.r.ult === 'junkplanet') return o.orbN >= 0 ? ['orb', o.orbN, 6] : ['orbcall', f.t, 3]; if (f.r.ult === 'twinserpents') return ['vipers', o.vip >= 0 ? o.vip : f.t, 6]; return [{ whirlpool: 'whirl', sun: 'sun', skybreaker: 'sky', blizzard: 'blizzard', titan: 'titan', orchard: 'orchard', colossus: 'colossus', eruption: 'eruption', sandworm: 'sandworm', thundergod: 'thundergod', megamagnet: 'megamagnet', mechsuit: 'mechsuit' }[f.r.ult] || 'ult', f.t, 3];
     case 'bubble': return ['float', f.t, 6];
     case 'frozen': return ['frozen', f.t, 3];
     case 'win': return ['win', f.t, 10];
@@ -64,7 +64,7 @@ export class Fighter extends Golem {
     this.flash = Math.max(0, this.flash - dt * 9); this.cold = (this.cold || 0) + ((f.state === 'frozen' ? .20 : f.chill > 0 ? .10 : 0) - (this.cold || 0)) * Math.min(1, dt * 9); this.own.uFlashC.value.setRGB(1 - .55 * Math.min(1, this.cold * 8), 1 - .18 * Math.min(1, this.cold * 8), 1);       // blue with cold
     this.own.uFlash.value = this.cold + this.flash * (this.ahead ? .16 - .11 * (this.dusk || 0) : .16) + (f.back > 0 ? .14 + .12 * Math.sin(this.time * 24) : 0);
     const hurt = Math.max(0, 1 - (f.max ? f.hp / f.max : 1)); this.own.uDamage.value = hurt < .35 ? 0 : (hurt - .35) / .65;                        // cracks open as he loses health
-    const call = f.state === 'ult' ? f.r.ult === 'sandworm' ? 1.2 : f.r.ult === 'junkplanet' ? 1.6 : f.r.ult === 'kingslime' ? .8 : (f.r.ult === 'orchard' && f.t > 62 ? .5 : f.t < (ULTS[f.r.ult] || ULTS.titan).land + 8 ? 2.4 : 0) : f.state === 'ability' ? Math.min(1, f.t / ([ABILITIES[f.ab].at].flat()[0] || 12)) : f.r && f.ult >= ULTS[f.r.ult].need ? .5 + .35 * Math.sin(this.time * 6) : 0; this.charge = (this.charge || 0) + (call - (this.charge || 0)) * Math.min(1, dt * 10); this.own.uCharge.value = this.charge * .35; this.setGlow((1 + this.charge * .22) * (1 + (1.7 - .55 * this.charge) * (this.night || 0)));
+    const call = f.state === 'ult' ? f.r.ult === 'sandworm' ? 1.2 : f.r.ult === 'junkplanet' ? 1.6 : f.r.ult === 'twinserpents' ? 1.5 : (f.r.ult === 'orchard' && f.t > 62 ? .5 : f.t < (ULTS[f.r.ult] || ULTS.titan).land + 8 ? 2.4 : 0) : f.state === 'ability' ? Math.min(1, f.t / ([ABILITIES[f.ab].at].flat()[0] || 12)) : f.r && f.ult >= ULTS[f.r.ult].need ? .5 + .35 * Math.sin(this.time * 6) : 0; this.charge = (this.charge || 0) + (call - (this.charge || 0)) * Math.min(1, dt * 10); this.own.uCharge.value = this.charge * .35; this.setGlow((1 + this.charge * .22) * (1 + (1.7 - .55 * this.charge) * (this.night || 0)));
     this.update(dt);
   }
   /** Something has hold of him: it decides where he is and which way up, for this picture. Afterwards he slides back to where he should be. pivot: how far up his body it holds him. */

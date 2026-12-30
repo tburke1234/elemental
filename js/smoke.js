@@ -10,7 +10,7 @@ import { Fighter, standing } from './fighter.js';
 const rnd = (a = 0, b = 1) => a + (b - a) * Math.random(), V = () => new THREE.Vector3(), lerp = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, make = (n, f) => Array.from({ length: n }, (_, i) => f(i)), GLOW = '#b9aee6', EMBERS = '#ff8a3a', BIG = 2.7;
 
 /** A tile of soft haze: three different patterns, from big and slow to fine. */
-function haze(N = 256) {
+export function haze(N = 256) {
   const D = new Uint8Array(N * N * 4), m = (a, n) => (a % n + n) % n, h = (x, y, k) => { let n = Math.imul(x + 1, 374761393) + Math.imul(y + 1, 668265263) + Math.imul(k, 144665); n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
   const one = (x, y, n, k) => { x *= n; y *= n; const cx = Math.floor(x), cy = Math.floor(y), u = ease(x - cx), w = ease(y - cy), g = (i, j) => h(m(cx + i, n), m(cy + j, n), k); return lerp(lerp(g(0, 0), g(1, 0), u), lerp(g(0, 1), g(1, 1), u), w); }, all = (x, y, k) => { let s = 0; for (let o = 0; o < 5; o++) s += one(x, y, 4 << o, k + o) * .5 ** (o + 1); return s / .97; };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) for (let c = 0; c < 4; c++) D[(j * N + i) * 4 + c] = c > 2 ? 255 : 255 * clamp(all(i / N, j / N, 11 + c * 20), 0, 1);
