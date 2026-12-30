@@ -1,5 +1,7 @@
 // All sound is made in code with WebAudio, so there are no audio files.
 let ctx, out, sfx, music, noise, muted = false, timer, beat = 0, nextAt = 0;
+/** Browsers only allow sound after the first tap or key. */
+export const running = () => ctx?.state === 'running';
 export function startAudio() {
   if (ctx) { ctx.resume?.().catch(() => {}); return; }
   try {

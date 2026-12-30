@@ -19,6 +19,7 @@ import { makeMixer } from './mixer.js';
 import { makeEssence } from './essence.js';
 import { S, save, toward } from './store.js';
 import { FAMILY, down, family, keyName, lean, padName, pads, readPad } from './controls.js';
+import * as couch from './couch.js';
 import * as UI from './ui.js';
 import * as net from './net.js';
 import { Duel, pack, delayFor } from './lockstep.js';
@@ -117,7 +118,7 @@ function setFighters(looks) {
 /** What stands behind a menu screen. spots: where on the screen each golem goes. */
 function stageMenu({ screen, looks, spots, map }) {
   if (startMatch.on || phase !== 'menu') return; layout = { screen, spots }; setFighters(looks); looks.forEach((l, i) => realm.tint(i, l.id)); rim.color.set(ELEMENTS[looks[0]?.id || 'fire'].colors.spark).lerp(WHITE, .35);
-  const [a, b] = looks; realm.set({ home: screen === 'home', left: screen === 'fight' || screen === 'moves' || screen === 'lab' ? a.id : null, right: b?.id, dim: { home: 1, maps: .8, multi: .7, settings: .4, moves: .55, lab: .8 }[screen] || .62 });
+  const [a, b] = looks; realm.set({ home: screen === 'home', left: ['fight', 'join', 'moves', 'lab'].includes(screen) ? a.id : null, right: b?.id, dim: { home: 1, maps: .8, multi: .7, join: .62, settings: .4, moves: .55, lab: .8 }[screen] || .62 });
   if (map) setMap(map, true).catch(() => toast('That arena could not load. Check your connection.'));
 }
 // ---------- the Mixing Lab ----------
@@ -173,7 +174,7 @@ async function startMatch(m, saved) {
     M = m; M.fresh = !(m.kind === 'run' && run.n); const face = phase === 'menu' && m.kind !== 'test' ? faceOff(m) : null; await setMap(m.map); await face; if (M !== m) throw new Error('left'); inMenu = false; dress(); setFighters(m.players.map(p => ({ stone: p.stone, id: p.id }))); trails.forEach((t, i) => t.c.set(ELEMENTS[m.players[i].id].colors.trail));
     busy(true); await new Promise(r => setTimeout(r, 30)); fighters.forEach((b, i) => { b.show(standing(i ? 2.1 : -2.1, i ? -1 : 1), .02); }); for (const p of m.players) fx[p.id]?.ready?.(); warm(); if (m.net) { $('busy').textContent = 'Waiting for your friend…'; await net.loaded(m.key); if (M !== m) throw new Error('left'); } busy(false); $('busy').textContent = 'Loading…'; slowN = slowT = 0; restT = .8; wins = saved?.wins || [0, 0]; round = saved?.round || 1; paused = false; $('pause').hidden = true; $('over').hidden = true;
     brains = m.players.map(p => p.ctl === 'bot' ? makeBot(m.level) : null);
-    document.body.className = 'fight' + (m.players[1].ctl === 'p2' ? ' two' : ''); snd.pauseMusic(false); startRound(); $('view').focus();
+    document.body.className = 'fight' + (m.players[1].ctl === 'p2' ? ' two' : ''); if (m.kind === 'keys' && couch.duo()) { using('pad', couch.seats[0].id || ' '); pad2 = couch.seats[1].id || ' '; } snd.pauseMusic(false); startRound(); $('view').focus();
   } catch (e) { jobs = 0; busy(false); $('busy').textContent = 'Loading…'; if (e.message !== 'left') { console.error(e); if (m.net) over = 'That fight could not load. Check your connection and try again.'; else { toast('That fight could not load. Check your connection and try again.'); toMenu(); } } }
   startMatch.on = false; if (over) net.leave(over);
 }
@@ -191,12 +192,12 @@ function endRound() {
   if (M.kind === 'run') {
     if (won === 0) { run.hp = Math.min(1, W.f[0].hp / W.f[0].max + .35); run.n++; $('winner').textContent = `${run.n} down`; $('score').textContent = `${name(1)} is rubble. You patch up to ${Math.round(run.hp * 100)}% health before the next one.`; S.best = Math.max(S.best, run.n); S.wins++; yes = true; }
     else { $('winner').textContent = 'Gauntlet over'; $('score').textContent = `You beat ${run.n} ${run.n === 1 ? 'rival' : 'rivals'}. Your best is ${S.best}.`; run.n = 0; run.hp = 1; }
-  } else { $('winner').textContent = name(won) + ' wins'; $('score').textContent = `${wins[won]} rounds to ${wins[1 - won]}` + (M.net ? won === mine() ? '. You win!' : '. Your friend wins this one.' : M.kind === 'keys' ? `. Player ${won + 1} takes it.` : won === 0 ? ` against the ${LEVELS[M.level].label.toLowerCase()} bot.` : '. The bot takes this one.'); if (won === mine()) { S.wins++; yes = true; } }
+  } else { $('winner').textContent = (M.kind === 'keys' ? `Player ${won + 1}` : name(won)) + ' wins'; $('score').textContent = (M.kind === 'keys' ? `${name(won)}, ` : '') + `${wins[won]} rounds to ${wins[1 - won]}` + (M.net ? won === mine() ? '. You win!' : '. Your friend wins this one.' : M.kind === 'keys' ? '.' : won === 0 ? ` against the ${LEVELS[M.level].label.toLowerCase()} bot.` : '. The bot takes this one.'); if (won === mine()) { S.wins++; yes = true; } }
   $('prize').innerHTML = UI.prize(yes); $('prize').className = yes && !toward() ? 'new' : ''; if (yes && !toward()) snd.play('bell', { n: 2 }); $('tolab').hidden = !!M.net || !UI.canMix();
-  save(); $('over').dataset.el = M.players[won].id; $('overpic').src = UI.face(M.players[won].stone, M.players[won].id); $('again').textContent = M.kind === 'run' ? run.n ? 'Next rival' : 'Start over' : M.net ? net.theyWantAgain() ? 'Rematch? They want one' : 'Rematch' : 'Fight again'; $('again').disabled = false; $('relobby').hidden = !M.net; $('tomenu').textContent = M.net ? 'Leave' : 'Back to menu'; $('over').hidden = false; snd.play('bell', { n: 3 }); $('again').focus();
+  save(); $('over').dataset.el = M.players[won].id; $('overpic').src = UI.face(M.players[won].stone, M.players[won].id); $('again').textContent = M.kind === 'run' ? run.n ? 'Next rival' : 'Start over' : M.net ? net.theyWantAgain() ? 'Rematch? They want one' : 'Rematch' : 'Fight again'; $('again').disabled = false; $('relobby').hidden = !M.net && M.kind !== 'keys'; $('tomenu').textContent = M.net ? 'Leave' : 'Back to menu'; $('over').hidden = false; snd.play('bell', { n: 3 }); $('again').focus();
 }
 function toMenu() { touch.clear(); phase = 'menu'; inMenu = true; M = D = old = null; veil = false; document.body.className = 'menu'; $('pause').hidden = true; $('over').hidden = true; paused = false; snd.pauseMusic(true); for (const k of ['rocks', 'lines', 'hills', 'beams', 'bubbles', 'whips', 'pods', 'balls', 'jets', 'suns', 'fires', 'dragons', 'blades', 'twisters', 'shards', 'prisons', 'crowns', 'rings', 'bombs', 'clouds', 'phantoms', 'plants', 'swings', 'vines', 'flowers', 'apples', 'arms', 'lavas', 'ripples', 'geysers', 'showers', 'meteors', 'lumps', 'drifts', 'moles', 'dusts', 'gales', 'zaps', 'zips', 'squalls', 'strikes', 'saws', 'anvils', 'knuckles', 'belts', 'fences', 'claws', 'burns', 'waves', 'missiles', 'lasers', 'clones', 'palms', 'wisps', 'halos', 'junk', 'minds', 'wrecks', 'slimes', 'cobras', 'globs', 'puddles', 'stinks']) W[k] = []; W.titan = W.tree = W.mount = W.worm = W.thunder = W.scrap = null; W.crater = W.pool = W.storm = W.night = W.planet = W.king = null; W.f.forEach(f => { f.state = 'idle'; f.burn = f.chill = f.grit = f.grip = f.sinks = f.shock = f.fists = f.fistN = f.plate = f.flat = f.mech = f.curse = f.debt = f.flip = f.venom = f.dose = f.pulse = f.goo = f.mire = f.reek = 0; f.scare = f.gone = false; f.kept = []; }); crater.reset(); fx.reset(); dress(); UI.draw(true); }
-function setPaused(p) { if (p && phase !== 'fight' && phase !== 'intro') return; const far = !!M?.net; paused = p && !far; veil = p && far; if (veil) { keys.clear(); touch.clear(); } $('pausehead').textContent = far ? 'Menu' : 'Paused'; $('pausetext').hidden = far; $('quit').textContent = far ? 'Leave the fight' : 'Quit to menu'; $('pause').hidden = !p; snd.pauseMusic(paused); if (p) $('resume').focus(); else $('view').focus(); }
+function setPaused(p) { if (p && phase !== 'fight' && phase !== 'intro') return; const far = !!M?.net; paused = p && !far; veil = p && far; if (veil) { keys.clear(); touch.clear(); } $('pausehead').textContent = far ? 'Menu' : 'Paused'; $('pausetext').hidden = far; $('pausetext').textContent = HELP; $('quit').textContent = far ? 'Leave the fight' : 'Quit to menu'; $('pause').hidden = !p; snd.pauseMusic(paused); if (p) $('resume').focus(); else $('view').focus(); }
 const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); };
 
 /** The jump button lights up: now! */
@@ -622,9 +623,9 @@ $('moved').addEventListener('click', () => arrange(false)); $('unmoved').addEven
 const page = document.documentElement, fullOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement), canFull = !!(page.requestFullscreen || page.webkitRequestFullscreen), alone = () => navigator.standalone === true || matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches;
 async function fullscreen() {
   if (fullOn()) { try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* it is gone already */ } return; }
-  try { const ask = page.requestFullscreen || page.webkitRequestFullscreen; if (!ask) throw 0; await ask.call(page, { navigationUI: 'hide' }); setTimeout(() => { if (!fullOn()) toast(NOFULL); }, 700); } catch { toast(NOFULL); return; } try { await screen.orientation?.lock?.('landscape'); } catch { /* only some phones can */ }
+  try { const ask = page.requestFullscreen || page.webkitRequestFullscreen; if (!ask) throw 0; await ask.call(page, { navigationUI: 'hide' }); setTimeout(() => { if (!fullOn()) toast(NOFULL); else if (IPAD && pads().length) toast('If L and R stop working in full screen, use the right stick for powers.'); }, 700); } catch { toast(NOFULL); return; } try { await screen.orientation?.lock?.('landscape'); } catch { /* only some phones can */ }
 }
-const IPHONE = /iPhone|iPod/.test(navigator.userAgent), NOFULL = IPHONE ? 'On an iPhone: tap Share, then Add to Home Screen. Open it from there and it fills the screen.' : 'This page isn\'t allowed to fill the screen here. Open the website version for that.';
+const IPAD = /iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1, IPHONE = /iPhone|iPod/.test(navigator.userAgent), NOFULL = IPHONE ? 'On an iPhone: tap Share, then Add to Home Screen. Open it from there and it fills the screen.' : 'This page isn\'t allowed to fill the screen here. Open the website version for that.';
 const fullWord = () => fullOn() ? 'Leave full screen' : 'Full screen'; for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => { $('full').textContent = fullWord(); if (phase === 'menu' && !startMatch.on) UI.draw(); });
 $('full').addEventListener('click', fullscreen); $('full').hidden = alone();
 
@@ -632,15 +633,22 @@ function readPlayer(k) {                             // k: 0 for player 1's keys
   const o = {}, solo = M.players[1].ctl !== 'p2'; if (veil) return o;
   ['p1', 'p2'].forEach((p, n) => { if (solo || n === k) for (const a in S.keys[p]) if (S.keys[p][a].some(c => keys.has(c) || tapped.has(c))) o[a] = true; });
   if (k === 0) for (const n of ['left', 'right', 'block', ...BUTTONS]) if (touch.has(n) && (n !== 'punch' || Math.floor(T * 60) % 12 < 6) || tapped.has('touch' + n)) o[n] = true;   // holding punch keeps punching
-  const all = pads(), g = all[k], mine = {}; if (g && !held.has(g.index)) { readPad(g, S.keys.pad, mine); if (Object.keys(mine).length) { if (k === 0) using('pad', g.id); else if (pad2 !== (g.id || ' ')) { pad2 = g.id || ' '; labels(); } } Object.assign(o, mine); }
+  const all = pads(), seated = couch.seats.some(Boolean); for (const g of solo ? all : [seated ? couch.padOf(k) : all[k]]) { if (!g || held.has(g.index)) continue; const mine = {}; readPad(g, S.keys.pad, mine); if (Object.keys(mine).length) { if (k === 0) using('pad', g.id || ' '); else if (pad2 !== (g.id || ' ')) { pad2 = g.id || ' '; labels(); } } Object.assign(o, mine); }
   return o;
 }
 // ---- controllers come and go. held: one whose buttons are still down from the menu, so that choosing something isn't also a punch
 const held = new Set(); let pausedBy = false;
-addEventListener('gamepadconnected', e => { toast(`${FAMILY[family(e.gamepad?.id)]} connected`); if (phase === 'menu' && !startMatch.on) { if (['settings', 'multi', 'fight'].includes(UI.now())) UI.draw(); } else if (pads().length < 2) using('pad', e.gamepad?.id || ''); });
-addEventListener('gamepaddisconnected', () => { pad2 = ''; labels(); toast('Controller disconnected'); if (phase === 'menu' && !startMatch.on) { if (UI.now() === 'settings') UI.draw(); } else if (device === 'pad') { using(thumbs ? 'touch' : 'keys'); if (typing() && !M?.net) setPaused(true); } });
+addEventListener('gamepadconnected', e => { toast(`${FAMILY[family(e.gamepad?.id)]} connected`); if (phase === 'menu' && !startMatch.on) { if (['settings', 'multi', 'fight', 'join'].includes(UI.now())) UI.draw(); } else if (pads().length < 2 && !couch.duo()) using('pad', e.gamepad?.id || ' '); });
+addEventListener('gamepaddisconnected', () => { if (M?.kind === 'keys' && couch.duo()) return; pad2 = ''; labels(); toast('Controller disconnected'); if (phase === 'menu' && !startMatch.on) { if (UI.now() === 'settings') UI.draw(); } else if (device === 'pad') { using(thumbs ? 'touch' : 'keys'); if (typing() && !M?.net) setPaused(true); } });
 /** The pause button of a controller, and letting go of the others. */
-function padPause() { const all = pads(); for (const g of all) if (held.has(g.index) && !g.buttons.some((b, n) => down(g, n))) held.delete(g.index); const on = all.some(g => S.keys.pad.pause.some(n => down(g, n))); if (on && !pausedBy && typing()) { const open = $('pause').hidden; if (open) using('pad', all[0].id); setPaused(open); } pausedBy = on; }
+/** One of two controllers went to sleep: everything waits, and when a button goes down on it, that player is back. */
+const HELP = $('pausetext').textContent;
+function seatCheck() {
+  const c = couch.check(); if (!c) return; const who = `Player ${(c.lost ?? c.back) + 1}`; if (phase === 'menu') { if (['join', 'fight'].includes(UI.now()) && !startMatch.on) UI.draw(); if (c.lost !== undefined) toast(`${who}'s controller disconnected`); return; }
+  if (M?.kind !== 'keys') return; if (c.lost !== undefined) { if (!typing()) return; setPaused(true); $('pausehead').textContent = who + '?'; $('pausetext').textContent = 'That controller is gone. Switch it on again and press any button on it.'; }
+  else { toast(`${who} is back`); letGo(); if (!$('pause').hidden) { $('pausehead').textContent = 'Paused'; $('pausetext').textContent = HELP; } }
+}
+function padPause() { const all = pads(); seatCheck(); for (const g of all) if (held.has(g.index) && !g.buttons.some((b, n) => down(g, n))) held.delete(g.index); const on = all.some(g => S.keys.pad.pause.some(n => down(g, n))); if (on && !pausedBy && typing()) { const open = $('pause').hidden; if (open && M?.players[1].ctl !== 'p2') using('pad', all[0].id || ' '); setPaused(open); } pausedBy = on; }
 const letGo = () => { for (const g of pads()) if (g.buttons.some((b, n) => down(g, n))) held.add(g.index); };
 
 // ---------- on-screen display ----------
@@ -648,7 +656,7 @@ function buildHud() {
   const top = $('top'), cap = (el, ctl, a) => { const e = el.querySelector('kbd'); if (e) kbds.push({ e, ctl, a, t: null }); }; top.textContent = ''; hud = []; kbds.length = 0;
   M.players.forEach((p, i) => {
     const el = document.createElement('div'), caps = !!S.keys[p.ctl]; el.className = 'card' + (i ? ' right' : '');
-    el.innerHTML = '<img class="pic" alt=""><div class="main"><div class="line"><span class="name"></span><span class="wins"></span><span class="pct">100%</span></div><div class="bar"><i class="lag"></i><i class="hp"></i></div><div class="ult"><i></i><b></b></div><div class="abil"></div></div><div class="combo"></div><div class="note"></div>';
+    el.innerHTML = '<img class="pic" alt=""><div class="main"><div class="line">' + (M.players[1].ctl === 'p2' ? `<i class="pn">P${i + 1}</i>` : '') + '<span class="name"></span><span class="wins"></span><span class="pct">100%</span></div><div class="bar"><i class="lag"></i><i class="hp"></i></div><div class="ult"><i></i><b></b></div><div class="abil"></div></div><div class="combo"></div><div class="note"></div>';
     const q = s => el.querySelector(s), h = hud[i] = { wins: q('.wins'), pct: q('.pct'), hp: q('.hp'), lag: q('.lag'), bar: q('.bar'), combo: q('.combo'), note: q('.note'), ult: q('.ult'), ultk: q('.ult i'), chips: [] }; const uname = ULTS[W.f[i].r.ult].name; h.ult.style.setProperty('--glow', tint(i).spark); q('.ult b').innerHTML = `${uname}${caps ? '<kbd hidden></kbd>' : ''}`; cap(q('.ult b'), p.ctl, 'ult'); h.ult.classList.toggle('full', W.f[i].ult >= ULTS[W.f[i].r.ult].need); q('.pic').src = UI.face(p.stone, p.id); q('.name').textContent = name(i) + (M.net && i === mine() ? ' (you)' : '');
     [...W.f[i].r.abilities, 'dash', 'guard'].forEach((id, n) => { const d = document.createElement('div'); d.className = 'chip'; d.innerHTML = `${UI.icon(id)}<u></u><s></s>${caps ? '<kbd hidden></kbd>' : ''}`; cap(d, p.ctl, id === 'dash' ? 'dash' : id === 'guard' ? 'block' : 'a' + (n + 1)); d.title = ABILITIES[id]?.name || (id === 'dash' ? 'Dash' : 'Block'); q('.abil').append(d); h.chips.push({ d, id, n, u: d.querySelector('u'), s: d.querySelector('s') }); });
     if (caps) { const g = document.createElement('div'); g.className = 'guide'; g.innerHTML = '<i></i>'.repeat(8); q('.main').append(g); h.guide = g; }
@@ -658,6 +666,14 @@ function buildHud() {
   hud[mine()].chips.forEach(c => { const b = document.querySelector(`#pad [data-b=${c.id === 'guard' ? 'block' : c.id === 'dash' ? 'dash' : 'a' + (c.n + 1)}]`); if (ABILITIES[c.id]) { b.innerHTML = UI.icon(c.id); b.setAttribute('aria-label', ABILITIES[c.id].name); } b.querySelectorAll('s').forEach(x => x.remove()); b.classList.remove('wait', 'pop1'); b.style.setProperty('--p', 0); c.b2 = b; c.s2 = b.appendChild(document.createElement('s')); });
 }
 const drawWins = () => hud.forEach((h, i) => { h.wins.innerHTML = M.kind === 'run' || M.kind === 'test' ? '' : [0, 1].map(n => `<i class="${wins[i] > n ? 'won' : ''}"></i>`).join(''); });
+/** Two people on one screen: a P1 and a P2 over their heads, also at the edge of the picture when somebody flies out of it. */
+const tags = [0, 1].map(i => { const e = document.createElement('i'); e.className = 'tag g' + i; e.textContent = 'P' + (i + 1); e.hidden = true; e.setAttribute('aria-hidden', 'true'); $('hud').append(e); return e; }), tagAt = new THREE.Vector3(); let barsH = 0, barsAt = 0;       // never over the health bars
+function tickTags() {
+  const on = M?.players[1].ctl === 'p2'; if (on && (barsAt += 1) % 20 === 1) barsH = $('top').offsetHeight + Math.max(...tags.map(e => e.offsetHeight)); tags.forEach((e, i) => {
+    const f = W.f[i], see = !!on && !!f && f.state !== 'ko' && !f.gone && (phase === 'intro' || W.live); if (e.on !== see) { e.on = see; e.hidden = !see; } if (!see) return; tagAt.set(f.x, f.y + (f.mech > 0 ? 4.3 : 1.98), 0).project(camera);
+    e.style.transform = `translate(${(clampN(tagAt.x, -.96, .96) * .5 + .5) * innerWidth}px,${clampN((.5 - tagAt.y * .5) * innerHeight, barsH, innerHeight * .96)}px) translate(-50%,-100%)`;
+  });
+}
 /** Other powers on the same four buttons: he got into his mech, or out of it. */
 function swapKit(i, ids) {
   const h = hud[i], first = !h.kit; h.kit = ids; if (first && h.chips[0].id === ids[0]) return;
@@ -667,6 +683,7 @@ function swapKit(i, ids) {
 const ticks = []; let tickN = 0; const tickAt = new THREE.Vector3();
 function ticker(x, y, n, color) { if (!ticks.length) for (let i = 0; i < 10; i++) { const e = document.createElement('b'); e.className = 'tick'; e.setAttribute('aria-hidden', 'true'); $('hud').append(e); ticks.push(e); } const e = ticks[tickN = (tickN + 1) % ticks.length]; tickAt.set(x + (Math.random() - .5) * .7, y + .35, .4).project(camera); if (Math.abs(tickAt.x) > .98 || Math.abs(tickAt.y) > .95) return; e.style.left = (tickAt.x * .5 + .5) * 100 + '%'; e.style.top = (.5 - tickAt.y * .5) * 100 + '%'; e.style.color = color; pop(e, n); }
 function tickHud(dt) {
+  tickTags();
   W.f.forEach((f, i) => {
     if (hud[i].kit !== powers(f)) swapKit(i, powers(f)); if (f.id === 'robot' && hud[i].on !== f.mech > 0) { hud[i].on = f.mech > 0; hud[i].ult.classList.toggle('mech', hud[i].on); if (i === mine()) $('pad').classList.toggle('mech', hud[i].on); }
     const h = hud[i], v = Math.max(0, f.hp / f.max); shown[i] = lerp(shown[i], v, damp(22, dt)); if (!['hit', 'launch'].includes(f.state)) lag[i] = lerp(lag[i], v, damp(4, dt));
@@ -682,12 +699,12 @@ function tickHud(dt) {
 const muted = () => $('mute').getAttribute('aria-pressed') === 'true';
 function mute() { const m = !muted(); $('mute').setAttribute('aria-pressed', m); $('mute').textContent = m ? 'Sound off' : 'Sound on'; snd.setMuted(m); }
 UI.init({
-  muted, mute, touch: () => document.documentElement.classList.contains('touch'), quality, setQuality, full: fullscreen, fullWord, canFull, alone, iphone: IPHONE, arrange: () => arrange(true), placed: placePad, touched: () => pointer === 'touch', pads: () => pads().map(g => g.id), sound: k => { snd.startAudio(); snd.play(k); },
+  muted, mute, touch: () => document.documentElement.classList.contains('touch'), quality, setQuality, full: fullscreen, fullWord, canFull, alone, iphone: IPHONE, arrange: () => arrange(true), placed: placePad, touched: () => pointer === 'touch', pads: () => pads().map(g => g.id), ipad: IPAD, silent: () => !snd.running(), still: letGo, sound: k => { snd.startAudio(); snd.play(k); },
   stage: stageMenu, mix: mixUp, buttons: top => realm.buttons(top), hover: id => realm.hover(id), picked: i => { proud[i] = 0; realm.burst(.35); }, toast: t => toast(t),
   async copy() { const url = location.origin + location.pathname + '#' + net.N.code; try { if (document.documentElement.classList.contains('touch') && navigator.share) await navigator.share({ title: 'Boulder Brawl', text: 'Fight me in Boulder Brawl. The code is ' + net.N.code, url }); else { await navigator.clipboard.writeText(url); toast('Link copied. Send it to your friend.'); } } catch (e) { if (e.name !== 'AbortError') toast('Copying didn\'t work here. The code is all they need.'); } },
   start(kind) { if (kind === 'run') Object.assign(run, { n: 0, hp: 1 }); startMatch(plan(kind)); },
 });
-$('again').addEventListener('click', () => { if (!M.net) return startMatch(M.kind === 'run' ? plan('run') : M); $('again').disabled = true; $('again').textContent = 'Waiting for your friend'; net.wantAgain(); }); $('relobby').addEventListener('click', net.toLobby); $('tolab').addEventListener('click', () => { toMenu(); UI.show('lab'); }); $('resume').addEventListener('click', () => { letGo(); setPaused(false); }); $('pausebtn').addEventListener('click', () => setPaused(true)); $('mute').addEventListener('click', mute); document.querySelectorAll('.tomenu').forEach(b => b.addEventListener('click', () => (M?.net ? net.leave() : toMenu())));
+$('again').addEventListener('click', () => { if (!M.net) return startMatch(M.kind === 'run' ? plan('run') : M); $('again').disabled = true; $('again').textContent = 'Waiting for your friend'; net.wantAgain(); }); $('relobby').addEventListener('click', () => (M?.net ? net.toLobby() : toMenu())); $('tolab').addEventListener('click', () => { toMenu(); UI.show('lab'); }); $('resume').addEventListener('click', () => { letGo(); setPaused(false); }); $('pausebtn').addEventListener('click', () => setPaused(true)); $('mute').addEventListener('click', mute); document.querySelectorAll('.tomenu').forEach(b => b.addEventListener('click', () => { if (M?.net) return net.leave(); const two = M?.kind === 'keys' && phase === 'over'; toMenu(); if (two) UI.show('home'); }));
 
 // ---------- a friend, over the internet ----------
 const kinds = w => Object.entries(makeWorld(M.players)).every(([k, v]) => Array.isArray(v) === Array.isArray(w[k]) && typeof v === typeof w[k] || v === null || w[k] === null && k === 'winner');
@@ -741,7 +758,9 @@ function tickCamera(dt) {
 
 /** A controller moves through the menus: stick or D-pad, A to press, B to go back. */
 let padWas = '', padAt = 0, padSeen = 0, padArmed = false; const nav = { l: () => UI.move(-1, 0), r: () => UI.move(1, 0), u: () => UI.move(0, -1), d: () => UI.move(0, 1), a: () => { const b = document.activeElement; if (b?.matches?.('button')) { letGo(); b.click(); } else UI.move(0, 1); }, b: () => { if (arranging()) arrange(false); else if (phase === 'menu' && UI.now() !== 'home') UI.back(); else if (typing() && !$('pause').hidden) { letGo(); setPaused(false); } } };
+const hands = couch.makeHands(); let handsOn = '';
 function padMenu() {
+  if (phase === 'menu') { seatCheck(); const own = startMatch.on ? 'wait' : UI.hands(); if (own !== handsOn) { handsOn = own; hands.reset(own !== 'join'); } if (own) { if (own !== 'wait') hands.tick(performance.now(), UI.hand); padWas = ''; return; } }
   const all = pads(), t = performance.now(); if (!all.length) { padWas = ''; return; } const any = n => all.some(g => down(g, n)), way = all.map(lean).find(([x, y]) => x || y) || [0, 0];
   if (UI.asks()) {                                   // the settings are waiting for a button: whichever goes down next is the one
     const n = all.flatMap(g => g.buttons.map((b, i) => down(g, i) ? i : -1)).find(i => i >= 0) ?? -1; if (n < 0) padArmed = true; else if (padArmed) { padArmed = false; UI.got('pad', n); } padWas = 'a'; padSeen = t; return;
@@ -749,6 +768,14 @@ function padMenu() {
   const now = any(0) ? 'a' : any(1) ? 'b' : any(14) || way[0] < 0 ? 'l' : any(15) || way[0] > 0 ? 'r' : any(12) || way[1] < 0 ? 'u' : any(13) || way[1] > 0 ? 'd' : '', fresh = t - padSeen > 250; padSeen = t; if (fresh) { padWas = now; padAt = t + 600; return; }     // a button still held from the fight doesn't count
   if (now !== padWas) { padWas = now; padAt = t + 420; if (now) { page.classList.add('navved'); nav[now](); } } else if (now && 'lrud'.includes(now) && t > padAt) { nav[now](); padAt = t + 130; }
 }
+
+// ---- a controller doesn't count as touching the screen, so an iPad would go dark in the middle of a fight. Five minutes without a button, and it may sleep
+let awake = null, asking = false, lastUse = 0; for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { lastUse = performance.now(); }, true);
+async function stayAwake() {
+  if (pads().some(g => couch.pressing(g) || lean(g).some(Boolean))) lastUse = performance.now(); const want = !document.hidden && performance.now() - lastUse < 3e5 && (typing() || pads().length > 0 || UI.now() === 'join');
+  if (want && !awake && !asking && navigator.wakeLock) { asking = true; try { awake = await navigator.wakeLock.request('screen'); awake.addEventListener('release', () => { awake = null; }); } catch { /* not allowed here, or not yet: the next tap asks again */ } asking = false; } else if (!want && awake) { const a = awake; awake = null; a.release().catch(() => {}); }
+}
+setInterval(stayAwake, 3000); addEventListener('click', () => { snd.startAudio(); stayAwake(); if (UI.now() === 'join') setTimeout(() => { if (phase === 'menu' && UI.now() === 'join') UI.draw(); }, 350); }); document.addEventListener('visibilitychange', stayAwake);
 
 // ---------- main loop ----------
 let last = 0, acc = 0, slideAt = 0, wispAt = 0, cine = false, polAt = 0, oozeAt = 0, honked = 0, rollAt = 0, sprayAt = 0, crackAt = 0, galeAt = 0, flapAt = 0; const root = new THREE.Vector3(), tip = new THREE.Vector3();

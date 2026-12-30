@@ -38,5 +38,11 @@ export const FAMILY = { xbox: 'Controller', ps: 'PlayStation controller', switch
 export function pads() { try { return [...(navigator.getGamepads?.() || [])].filter(g => g && g.connected !== false && g.buttons?.length); } catch { return []; } }
 export const down = (g, n) => { const b = g.buttons[n]; return !!b && (b.pressed || b.value > .35); };
 export const lean = g => { const x = g.axes[0] || 0, y = g.axes[1] || 0; return [x < -.4 ? -1 : x > .4 ? 1 : 0, y < -.6 ? -1 : y > .6 ? 1 : 0]; };
+/** The right stick throws the powers: up 1, right 2, down 3, left 4. Pushing the left one straight down blocks. iPads can switch L and R off while a page fills the screen, and with this nobody needs them. */
+export const STICK = ['a1', 'a2', 'a3', 'a4'];
+function extra(g, o) {
+  const x = g.axes[0] || 0, y = g.axes[1] || 0, a = g.axes[2] || 0, b = g.axes[3] || 0; if (y > .72 && Math.abs(x) < .45) o.block = true;
+  if (Math.hypot(a, b) > .62 && !down(g, 10) && !down(g, 11)) o[STICK[Math.abs(b) >= Math.abs(a) ? b < 0 ? 0 : 2 : a > 0 ? 1 : 3]] = true;
+}
 /** What a controller is asking for right now. */
-export function readPad(g, table, o = {}) { const [x] = lean(g); if (x < 0) o.left = true; if (x > 0) o.right = true; for (const a in table) if (a !== 'pause' && table[a].some(n => down(g, n))) o[a] = true; return o; }
+export function readPad(g, table, o = {}) { const [x] = lean(g); extra(g, o); if (x < 0) o.left = true; if (x > 0) o.right = true; for (const a in table) if (a !== 'pause' && table[a].some(n => down(g, n))) o[a] = true; return o; }
