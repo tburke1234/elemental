@@ -1,14 +1,14 @@
-// The rules of Magnet: junk that circles around him, a magnet that pulls and then pushes, a hand that lifts them without touching them, a ball on a chain, and a planet. No graphics in here.
-// Everything lives in lists on the world, as plain numbers: halos (the rings of junk), junk (pieces in flight), minds (who he is holding up), wrecks (the balls), and planet (one at a time).
-// On a fighter: flip = how much longer he can turn the magnet round, grip 8 = held in the air by nothing, 9 = floating, 10 = pressed to the floor.
+// The rules of Magnet: junk that circles around him, a magnet that pulls and then pushes, a hand that lifts them without touching them, and all the metal there is, packed into a ball around him until it bursts. His ultimate is the Mega Magnet, in metal-rules.js. No graphics in here.
+// Everything lives in lists on the world, as plain numbers: halos (the rings of junk), junk (pieces in flight), minds (who he is holding up), and hoards (the metal he has pulled in).
+// On a fighter: flip = how much longer he can turn the magnet round, grip 8 = held in the air by nothing.
 import * as Exact from './exact.js';
-import { ABILITIES, CHAIN, ULTS } from './data.js';
+import { ABILITIES, CHAIN, RULES } from './data.js';
 
 const ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); }, sign = x => x >= 0 ? 1 : -1;
-/** Where the wrecking ball hangs, t steps after he called it: its middle, and how far the chain leans. */
-export function wreckAt(q, t = q.t) {
-  const A = ABILITIES.wreckball, s = t - A.drop, all = A.pass * A.passes, k = Math.max(0, Math.min(all, s)) / A.pass, th = -q.dir * A.lean * Exact.cos(Math.PI * k), late = Math.max(0, s - all) / A.away, up = (1 - ease(t / A.drop)) * 7.5 + 9 * late * late;
-  return { th, x: q.x + A.len * Exact.sin(th), y: A.high - A.len * Exact.cos(th) + up, top: A.high + up };
+/** Where piece n of the metal is, s steps after he began to pull: x, y, and how far along it is, 0 to 1. They come from both sides in turn; the last two are the fridge and the car. */
+export function bitAt(q, n, s) {
+  const A = ABILITIES.implosion, big = n - A.n, side = (n % 2 ? -1 : 1) * q.dir, k = Math.max(0, Math.min(1, big < 0 ? (s - 2 - n * A.gap) / A.fly : (s - A.big.go[big]) / A.big.fly)), e = k * (.25 + .75 * k), x0 = side * (RULES.edge + 2.8), h = big < 0 ? A.high[n % A.high.length] : A.big.high[big];
+  return [x0 + (q.x - x0) * e, h + (q.y - h) * k * k * k, k];
 }
 
 export function polarRules({ strike, hurt, set, emit, other, over, footing, clamp, armored, EDGE, G, FLOORED }) {
@@ -84,57 +84,46 @@ export function polarRules({ strike, hurt, set, emit, other, over, footing, clam
     foe.y = Math.max(.04, q.sy * (1 - Exact.sq(m / A.fall)) + .25 * Exact.sin(Math.min(1, m / A.fall) * Math.PI)); if (m >= A.fall) { foe.y = .04; off(); emit(w, 'polslam', { x: foe.x, i: foe.i }); strike(w, by, foe, K('mindgrab', { ...A.slam, grab: true, juggle: true, away: sign(foe.x - by.x) })); w.stop = Math.max(w.stop, 9); } return true;
   }
 
-  // ---------- Wrecking Ball ----------
-  function swing(w, q) {
-    const A = ABILITIES.wreckball, by = w.f[q.by], foe = other(w, by), s = ++q.t - A.drop, all = A.pass * A.passes; if (s >= all + A.away) return false; const p = wreckAt(q); q.y = p.y; q.bx = p.x; if (s < 0 || s >= all) { if (s === all) emit(w, 'polwreckoff', { x: p.x, y: p.y }); return true; }
-    const n = Math.floor(s / A.pass), dir = n % 2 ? -q.dir : q.dir; if (s % A.pass === 0) emit(w, 'polswish', { x: p.x, y: p.y, n, dir }); if (q.hit === n || !w.live || !loose(foe) || foe.back > 0 || !(foe.inv <= 0 || foe.juggle && !foe.safe)) return true;
-    const cy = clamp(p.y, foe.y + .25, foe.y + 1.65); if (Exact.hypot(foe.x - p.x, cy - p.y) > A.r + .22) return true; const res = strike(w, by, foe, K('wreckball', { dmg: A.dmg[n], knock: A.knock, up: A.up, spin: true, hard: false, away: dir })); if (res !== 'miss') { q.hit = n; emit(w, 'polbonk', { x: (foe.x + p.x) / 2, y: cy, dir, hit: res === 'hit' }); w.stop = Math.max(w.stop, res === 'hit' ? 12 : 5); }
+  // ---------- Implosion ----------
+  /** All the metal comes flying to him and hurts whoever is in its way (ph 0), it is a ball with him in it, he crushes it together, and then it flies apart (ph 1). */
+  function hoard(w, q) {
+    const A = ABILITIES.implosion, by = w.f[q.by], foe = other(w, by), s = ++q.t; if (q.out) return ++q.out < 60; const mine = by.state === 'ability' && by.ab === 'implosion';
+    if (q.ph) {                                                // the pieces fly out, and hit whoever they get to
+      q.m++; q.r = 1.2 + A.v * q.m; if (!q.hit && w.live && loose(foe) && (foe.inv <= 0 || foe.juggle && !foe.safe) && Math.abs(foe.x - q.x) <= q.r && Math.abs(foe.y + 1 - q.y) < 2.4) { const s = sign(foe.x - q.x), res = strike(w, by, foe, K('implosion', { ...A.shard, away: s })); if (res !== 'miss') { q.hit = 1; emit(w, 'polshard', { x: foe.x - s * .4, y: foe.y + 1.1, dir: s }); if (foe.state === 'hit') foe.vx = s * A.shard.push; } } return q.m < 80;
+    }
+    if (!mine || !w.live) { q.out = 1; emit(w, 'polspill', { i: q.by, x: q.x, y: q.y }); return true; } q.x = by.x; q.y = by.y + 1.12;
+    for (let n = 0; n < A.n + 2; n++) {
+      if (q.got[n]) continue; const [x, y, k] = bitAt(q, n, s), [px] = bitAt(q, n, s - 1); if (k <= 0) continue; const big = n >= A.n, go = sign(q.x - x), wide = big ? .95 : .42; if (k >= 1) { q.got[n] = 1; emit(w, 'polclank', { i: q.by, x: q.x - go * .9, y: q.y, n, big }); continue; }
+      if (!loose(foe) || !(foe.inv <= 0 || foe.juggle && !foe.safe) || foe.x < Math.min(x, px) - wide || foe.x > Math.max(x, px) + wide || y < foe.y - (big ? .7 : .15) || y > foe.y + (big ? 2.5 : 2.1)) continue;
+      const D = big ? A.big : A, calm = foe.y < .15 && !FLOORED.has(foe.state); q.got[n] = 2; let res = 'hit'; if (calm) res = strike(w, by, foe, K('implosion', { dmg: D.dmg, stun: D.stun, push: 0, small: !big, away: go })); else { graze(w, by, foe, D.dmg, 'implosion', y); if (foe.state === 'launch') foe.float = Math.max(foe.float, 7); }
+      if (res === 'miss') q.got[n] = 0; else { emit(w, 'polpelt', { x: foe.x - go * .3, y: clamp(y, foe.y + .3, foe.y + 1.8), n, big, dir: go }); if (foe.state === 'hit') foe.vx = go * A.drag; if (big && res === 'hit') w.stop = Math.max(w.stop, 6); }
+    }
+    if (s === A.crush) { emit(w, 'polcrush', { i: q.by, x: q.x, y: q.y }); if (loose(foe) && Math.abs(foe.x - q.x) < 1.95 && Math.abs(foe.y - by.y) < 2) { if (foe.y < .15 && foe.inv <= 0) strike(w, by, foe, K('implosion', { dmg: A.squash, stun: A.burst - A.crush + 6, push: 0, small: true, away: sign(foe.x - q.x) })); else if (foe.juggle && !foe.safe) { graze(w, by, foe, A.squash, 'implosion'); foe.float = Math.max(foe.float, A.burst - A.crush); } } }
+    if (s >= A.burst) {
+      q.ph = 1; q.m = 0; emit(w, 'polburst', { i: q.by, x: q.x, y: q.y }); w.stop = Math.max(w.stop, 8); const dx = foe.x - q.x;
+      if (Math.abs(dx) < A.r && Math.abs(foe.y - by.y) < 3 && loose(foe) && (foe.inv <= 0 || foe.juggle && !foe.safe) && strike(w, by, foe, K('implosion', { ...A.blast, spin: true, away: Math.abs(dx) > .1 ? sign(dx) : by.face })) !== 'miss') q.hit = 1;
+    }
     return true;
-  }
-
-  // ---------- Junk Planet ----------
-  function planet(w, f) {
-    const u = ULTS.junkplanet, t = f.t, foe = other(w, f); f.vx = f.vy = 0;
-    if (t === 1) { if (w.planet && !w.planet.out) { f.ult = u.need; f.inv = 0; set(f, 'idle'); return; } w.planet = { by: f.i, t: 0, n: -1, half: false, heavy: false, out: 0, x: 0, x0: f.x, s: 1, y: 0, hold: 0 }; emit(w, 'polcall', { i: f.i, x: f.x }); }      // only one at a time
-    const q = w.planet, up = ease((t - 6) / 26); if (q.n < u.land) f.y += (u.high * up + .08 * Exact.sin(t * .08) * up - f.y) * .2; f.inv = q.n < u.land ? 999 : 20;
-    if (t < u.call) return; if (t === u.call) emit(w, 'polwave', { i: f.i, x: f.x, y: f.y + 1.2 });
-    const over_ = () => { if (foe.grip >= 9 && foe.grip <= 10) { foe.grip = 0; foe.t = 0; foe.vy = 0; } f.inv = 0; set(f, 'idle'); f.jumps = 1; emit(w, 'poloff', { i: f.i }); };
-    if (q.n < 0) {
-      if (!w.live || t > u.call + 240) return over_(); if (foe.gone || ['ko', 'ult', 'held'].includes(foe.state) || foe.y < -.2 || foe.back > 60) return;
-      q.n = 0; q.half = foe.state === 'guard'; q.heavy = foe.mech > 0; q.x = foe.x; q.y0 = foe.y; q.s = foe.x > f.x ? 1 : -1; emit(w, 'polcaught', { i: foe.i, x: foe.x, half: q.half }); if (!q.heavy) { foe.link = -1; foe.move = foe.ab = null; foe.path = null; foe.vx = 0; foe.hitStep = -1; set(foe, 'launch'); foe.inv = 999; foe.y = Math.max(foe.y, .02); foe.grip = 9; }
-    }
-    const n = ++q.n, KU = { kind: 'ability', ability: 'junkplanet', ult: true, step: -1, grab: true }, half = q.half ? u.blocked : 1, hold = g => { if (foe.state !== 'launch') { set(foe, 'launch'); foe.inv = 999; } foe.grip = g; foe.vx = 0; foe.vy = G; foe.t = Math.min(foe.t, 9); foe.spin = false; };
-    if (n < u.land && (!w.live || foe.state === 'ko')) return over_();
-    if (n < u.land) { const home = footing(w, clamp(q.x, -3.2, 3.2) - q.s * u.far, .6); f.x += clamp((home - f.x) * .06, -.09, .09); f.face = sign(q.x - f.x); }
-    if (n < u.land) {
-      const goal = clamp(q.x, -3.2, 3.2); q.x += clamp(goal - q.x, -.05, .05); const hit = u.things.indexOf(n);
-      if (hit >= 0) { q.hold = n; q.side = hit % 2 ? -1 : 1; const d = Math.min(Math.round(u.thing * half), Math.ceil(foe.hp) - 1); emit(w, 'polthing', { x: foe.x, y: foe.y + 1.1, n: hit, side: q.side }); if (d > 0 && (!q.heavy || loose(foe))) strike(w, f, foe, { ...KU, dmg: d, knock: .01, up: .01, stun: 9 }); w.stop = Math.max(w.stop, 9); }
-      if (n === u.down) { emit(w, 'poldown', { x: foe.x, i: foe.i }); if (!q.heavy) { const d = Math.min(Math.round(u.press * half), Math.ceil(foe.hp) - 1); if (d > 0) strike(w, f, foe, { ...KU, dmg: d, knock: .01, up: .01, stun: 9 }); } }
-      if (!q.heavy) {
-        const k = q.hold ? Exact.cube(Math.max(0, 1 - (n - q.hold) / 26)) : 0; hold(n < u.down ? 9 : 10); const y = n < u.down ? u.lift * ease(n / 34) * (n > u.down - 9 ? 1 - Exact.sq((n - u.down + 9) / 9) : 1) + .12 * Exact.sin(n * .09) : 0; foe.y = Math.max(.02, q.y0 * (1 - ease(n / 34)) + y + k * .35); foe.x = q.x + (q.side || 0) * k * 1.1;
-      }
-      return;
-    }
-    if (n === u.land) { emit(w, 'polland', { x: q.x, i: f.i }); foe.grip = 0; if (loose(foe)) strike(w, f, foe, { ...KU, ...u.last, dmg: Math.round(u.last.dmg * half), spin: true, away: Math.abs(q.x) > 1.2 ? -sign(q.x) : q.s }); w.stop = Math.max(w.stop, 20); return; }
-    f.y = Math.max(0, f.y - .010 * Math.max(0, n - u.land - 10)); if (n >= u.total) { f.y = 0; f.jumps = 1; f.inv = 0; set(f, 'idle'); }
   }
 
   return {
     use(w, f, foe, a, id) {
-      if (id === 'scrapshot') return shootRing(w, f, foe, a); if (id === 'polarpull') return pull(w, f, foe, a); if (id === 'polarpush') return push(w, f, foe, a); if (id === 'mindgrab') return reach(w, f, foe, a); const A = f.air && a.air ? a.air : a; if (f.air && a.air) f.float = 2; if (f.t !== A.at) return;
+      if (id === 'scrapshot') return shootRing(w, f, foe, a); if (id === 'polarpull') return pull(w, f, foe, a); if (id === 'polarpush') return push(w, f, foe, a); if (id === 'mindgrab') return reach(w, f, foe, a); const A = f.air && a.air ? a.air : a;
+      if (id === 'implosion') {                                // he hangs in the middle of it
+        const s = f.t - a.at; if (s < a.burst) { f.vx = 0; f.vy = 0; if (s > 0 || f.air) f.float = 2; if (!f.air) f.y = a.lift * ease((s - 12) / 34); } if (s === 0) { w.hoards = w.hoards.filter(q => q.by !== f.i || q.ph || q.out); w.hoards.push({ by: f.i, dir: f.face, x: f.x, y: f.y + 1.12, t: 0, ph: 0, m: 0, r: 0, hit: 0, out: 0, got: Array(a.n + 2).fill(0) }); emit(w, 'polsuck', { i: f.i, x: f.x, y: f.y + 1.1 }); } return;
+      }
+      if (f.air && a.air) f.float = 2; if (f.t !== A.at) return;
       if (id === 'scrapring') { w.halos = w.halos.filter(q => q.by !== f.i); w.halos.push({ by: f.i, t: 0, a: 0, cool: 0, out: 0, list: Array(a.n).fill(1) }); f.cds[slot(f, id)] = a.wait; emit(w, 'polring', { i: f.i, x: f.x, y: f.y + 1 }); }
-      else if (id === 'wreckball') { w.wrecks = w.wrecks.filter(q => q.by !== f.i); w.wrecks.push({ by: f.i, dir: f.face, x: 0, t: 0, hit: -1, y: 9, bx: 0 }); emit(w, 'polwreck', { i: f.i, x: -f.face * 6 }); }
     },
     total(f, a, id) {
       if (id === 'scrapshot') return f.last ? f.last + a.after : 999; if (id === 'polarpull') return f.path ? f.path.t + a.pull + 3 : f.air ? a.air.total : a.total; if (id === 'mindgrab') return f.swept === 'hit' ? 999 : f.last ? f.last + a.after : a.total; return f.air && a.air ? a.air.total ?? a.total : a.total;
     },
     /** The ring is shot off with the button that made it, and the magnet that pulls also pushes. */
     which: (w, f, id) => id === 'scrapring' && halo(w, f) ? 'scrapshot' : id === 'polarpull' && f.flip > 0 ? 'polarpush' : id,
-    ult: planet, spot,
+    spot,
     run(w) {
       for (const f of w.f) if (f.flip > 0 && !--f.flip && f.r.abilities.includes('polarpull')) f.cds[slot(f, 'polarpull')] = Math.max(0, ABILITIES.polarpull.cd - ABILITIES.polarpull.flip);
-      w.halos = w.halos.filter(q => circle(w, q)); w.junk = w.junk.filter(j => fly(w, j)); w.minds = w.minds.filter(q => lift(w, q)); w.wrecks = w.wrecks.filter(q => swing(w, q));
-      const q = w.planet; if (q) { q.t++; if (w.f[q.by].state !== 'ult' && ++q.out > ULTS.junkplanet.fade) w.planet = null; }
+      w.halos = w.halos.filter(q => circle(w, q)); w.junk = w.junk.filter(j => fly(w, j)); w.minds = w.minds.filter(q => lift(w, q)); w.hoards = w.hoards.filter(q => hoard(w, q));
     },
   };
 }

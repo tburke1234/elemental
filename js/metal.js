@@ -1,10 +1,11 @@
-// The Metal powers: the saw that comes back, the plates he wears, the steel ball and the anvil. The Mega Magnet is in magnet.js. Rules in metal-rules.js, numbers in data.js.
+// The Metal powers: the saw that comes back, the plates he wears, the steel ball and the anvil. The wrecking ball he rides is in wreck.js, the Mega Magnet in magnet.js: that one is Magnet's now. Rules in metal-rules.js, numbers in data.js.
 // All of it is steel (steel.js), and what flies off it are golden sparks and splinters. Magnetism is drawn as small arcs (arcs.js).
 // Nothing here is built until somebody plays Metal: see ready().
 import * as THREE from 'three';
 import { ABILITIES } from './data.js';
 import { Arcs, hash } from './arcs.js';
 import { makeMagnet } from './magnet.js';
+import { makeWreck } from './wreck.js';
 import { floorAt, ground } from './stage.js';
 import { block, forge, steel, uDay } from './steel.js';
 
@@ -53,10 +54,10 @@ export function makeMetal(scene, flow, circle, kit, small) {
   const clang = (x, y, k = 1) => { sparks(x, y, 20 * k, 7 * k); flash(x, y, WHITE, 12 * k); ring(x, y, WHITE, .8 * k, .16); };
   /** One plate comes off and flies away. */
   function shed(p, speed, x, y) { const d = K.debris[K.debAt = (K.debAt + 1) % K.debris.length]; p.m.updateWorldMatrix(true, false); p.m.matrixWorld.decompose(d.m.position, d.q, O.scale); d.m.geometry = p.m.geometry; d.m.quaternion.copy(d.q); d.m.scale.setScalar(1); d.m.visible = true; d.life = rnd(1.1, 1.7); d.v.set(d.m.position.x - x, d.m.position.y - y, d.m.position.z).normalize().multiplyScalar(speed * rnd(.7, 1.2)); d.v.x += rnd(-.6, .6); d.v.y += speed * .3 + 1.2; d.v.z = d.v.z * .5 + rnd(-.5, .9); d.w.set(rnd(-10, 10), rnd(-10, 10), rnd(-10, 10)); }
-  const axis = V();
+  const axis = V(); let ride = null; const ball = () => { ready(); ride ||= makeWreck(scene, flow, circle, kit, small); };
 
   function draw(w, dt, golems = []) {
-    if (!K) { if (w.f.some(f => f.id === 'metal')) ready(); else return; } clock += dt; const step = Math.floor(clock * 22), S = step * 3.7, F = K.arcs, L = K.lines; F.begin(); L.begin();
+    if (!ride && w.f.some(f => f.r?.ult === 'wreckingball')) ball(); if (!K) { if (w.f.some(f => f.r?.ult === 'megamagnet')) ready(); else return; } clock += dt; const step = Math.floor(clock * 22), S = step * 3.7, F = K.arcs, L = K.lines; F.begin(); L.begin();
 
     // ---- the saw, first in his hand and then in the air
     const list = w.saws.map(q => q); w.f.forEach((f, i) => { if (f.state === 'ability' && f.ab === 'sawblade' && f.t < (f.air ? ABILITIES.sawblade.air.at : ABILITIES.sawblade.at) && golems[i]) { golems[i].tip(H, 'fist', 'N'); const k = f.t / (f.air ? ABILITIES.sawblade.air.at : ABILITIES.sawblade.at); list.push({ hand: true, x: H.x, y: H.y, z: H.z + .06, k, a: clock * 24 * k * f.face, by: i, vx: 0 }); if (Math.random() < dt * 40) sparks(H.x, H.y, 2, 3); } });
@@ -92,7 +93,7 @@ export function makeMetal(scene, flow, circle, kit, small) {
        if (up > 0) { for (let n = 0; n < 3; n++) { A.set(q.x + rnd(-.7, .7), y + 1.2, .2); B.set(A.x + rnd(-.3, .3), y + 2.4, .1); F.spark(A, B, { w: .014, amp: .14, seed: S + n * 9, k: 1 - up * .5 }); } }
     });
 
-    K.magnet.draw(w, dt, golems, api.sub);
+    K.magnet.draw(w, dt, golems, api.sub); api.view = null; api.cine = false; if (ride) { ride.aspect = api.aspect; ride.draw(w, dt, golems, api.sub); api.view = ride.view; api.cine = ride.cine; }
 
     // ---- plates and splinters on their way
     for (const d of K.debris) { if (d.life <= 0) { d.m.visible = false; continue; } d.life -= dt; const p = d.m.position; d.v.y -= 15 * dt; p.addScaledVector(d.v, dt); const y = .10 + ground(p.x, p.z); if (p.y < y && p.y > y - .5 && floorAt(p.x, p.z)) { p.y = y; if (d.v.y < -1.2) { sparks(p.x, y, 3, 2.5); api.clack?.(0, .5); } d.v.y *= -.38; d.v.x *= .7; d.v.z *= .7; d.w.multiplyScalar(.55); } const l = d.w.length(); if (l > .05) d.m.quaternion.premultiply(Q.setFromAxisAngle(axis.copy(d.w).divideScalar(l), l * dt)); d.m.scale.setScalar(Math.max(.001, Math.min(1, d.life * 4))); }
@@ -102,12 +103,16 @@ export function makeMetal(scene, flow, circle, kit, small) {
   function strip(W) { if (W.list) for (const p of W.list) p.m.removeFromParent(); W.list = null; W.golem = null; W.was = false; W.on = 0; }
 
   const api = {
-    day: uDay.value, clack: null, sub: 1, ready, draw, sparks, chips, clang,
+    day: uDay.value, clack: null, sub: 1, aspect: 1.7, view: null, cine: false, ready: ball, magnet: ready, draw, sparks, chips, clang,
     /** The plates burst off him. */
     blast(x, y) { if (!K) return; sparks(x, y + 1.1, 60, 12); chips(x, y + 1.1, 24, 9); flash(x, y + 1.1, SPARK, 32); ring(x, y + 1.1, WHITE, 2.4, .28); ring(x, .06, SPARK, 2.9, .4, true); dust(x, 8, 1.1, 1.1, 1.3, '#c9c4ba'); },
     thud(x) { if (!K) return; chips(x, .3, 12, 6); sparks(x, .1, 40, 9, { dir: Math.PI / 2, spread: 1.7 }); rubble(x, .1, 16, 7, { wide: .8, size: .9 }); dust(x, 14, 1.3, 1.4, 1.2, '#c9c4ba'); ring(x, .06, WHITE, 2.8, .45, true); ring(x, .06, SPARK, 1.8, .3, true); flash(x, .6, WHITE, 22); },
     land(x) { if (!K) return; K.magnet.land(x); chips(x, .5, 40, 10); },
-    reset() { if (!K) return; for (const s of K.saws) { s.G.visible = false; s.path.length = 0; s.q = null; } K.wear.forEach(strip); for (const d of K.debris) { d.life = 0; d.m.visible = false; } for (const c of K.chip) c.life = 0; for (const b of K.balls) { b.G.visible = false; b.grow = 0; } for (const a of K.anvils) a.G.visible = false; for (const c of K.marks) c.g.visible = false; K.magnet.reset(); for (const a of [K.arcs, K.lines]) { a.begin(); a.done(); } O.scale.setScalar(0); O.updateMatrix(); for (let i = 0; i < K.chip.length; i++) K.chips.setMatrixAt(i, O.matrix); K.chips.instanceMatrix.needsUpdate = true; },
+    bonk(x, y, dir) { if (!ride) return; ride.hit(x, y, dir); chips(x, y, 14, 8, { dir: dir > 0 ? .5 : 2.6, spread: 1.2 }); },
+    crash(x) { if (!ride) return; ride.land(x); chips(x, .4, 40, 11); },
+    /** The chain breaks. */
+    snap(x, y) { chips(x, y, 18, 8); sparks(x, y, 50, 9); ring(x, y, WHITE, 1.5, .2); flash(x, y, SPARK, 26); },
+    reset() { api.view = null; api.cine = false; if (!K) return; ride?.reset(); for (const s of K.saws) { s.G.visible = false; s.path.length = 0; s.q = null; } K.wear.forEach(strip); for (const d of K.debris) { d.life = 0; d.m.visible = false; } for (const c of K.chip) c.life = 0; for (const b of K.balls) { b.G.visible = false; b.grow = 0; } for (const a of K.anvils) a.G.visible = false; for (const c of K.marks) c.g.visible = false; K.magnet.reset(); for (const a of [K.arcs, K.lines]) { a.begin(); a.done(); } O.scale.setScalar(0); O.updateMatrix(); for (let i = 0; i < K.chip.length; i++) K.chips.setMatrixAt(i, O.matrix); K.chips.instanceMatrix.needsUpdate = true; },
   };
   return api;
 }

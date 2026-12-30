@@ -228,6 +228,7 @@ export function play(name, o = {}) {
     // Magnet: a push is a deep "vwoom", a pull is the same thing backwards
     case 'polpulse': { const k = o.k || 1; tone(t, .30 + .12 * k, .75 * Math.min(1.2, k), 'sine', 240 * r, 38); tone(t, .22, .11 * k, 'sawtooth', 150, 46); hiss(t, .26, .5 * k, 'bandpass', 500, 2600, 1.1); hiss(t + .03, .34, .35 * k, 'lowpass', 1400, 140); break; }
     case 'poldraw': { const k = o.k || 1; tone(t, .36, .50 * k, 'sine', 52, 250 * r); tone(t, .34, .09 * k, 'sawtooth', 58, 176); hiss(t, .34, .30 * k, 'bandpass', 2600, 420, 1.4); break; }
+    case 'suckin': tone(t, 1.35, .62, 'sine', 42, 310); tone(t, 1.35, .09, 'sawtooth', 48, 240); hiss(t, 1.35, .55, 'bandpass', 300, 5200, 1.1); hiss(t + .5, .85, .40, 'highpass', 1200, 7000, .7); rumble(t, 1.3, .6); break;
     case 'mind': { const k = o.k || 1; for (const [f, d] of [[392, 0], [494, .05], [587, .10], [784, .15]]) { tone(t + d, .55, .055 * k, 'sine', f * r, f * r * 1.05); tone(t + d, .55, .045 * k, 'sine', f * r * 1.012, f * r * 1.075); } hiss(t, .5, .10 * k, 'bandpass', 1800, 3600, 4); break; }
     case 'chain': { const k = o.k || 1, n = o.n || 6; for (let i = 0; i < n; i++) clang(t + i * .045 + Math.random() * .02, 1100 + Math.random() * 900, .085 * k, .13); break; }
     case 'bigswish': hiss(t, .42, .55, 'bandpass', 150 * r, 950, .9); hiss(t + .38, .46, .50, 'bandpass', 900, 160, .9); tone(t, .8, .42, 'sine', 44, 78); break;
